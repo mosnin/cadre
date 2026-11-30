@@ -1,0 +1,13 @@
+{
+  "runtime": {
+    "electron": "43.4.0",
+    "chrome": "150.0.7871.224",
+    "platform": "linux"
+  },
+  "renderer": {
+    "sandbox": true,
+    "contextIsolation": true,
+    "nodeIntegration": false
+  },
+  "headlessOzone": true
+}

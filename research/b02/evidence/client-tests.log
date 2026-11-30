@@ -1,0 +1,4 @@
+  ✓  1 [chromium] › e2e/burst-sessions.spec.ts:160:1 › web concurrent Burst sessions through normal group entry (26.8s)
+  ✓  2 [chromium] › e2e/burst-sessions.spec.ts:163:1 › desktop concurrent Burst sessions through normal Electron renderer (22.8s)
+::notice title=🎭 Playwright Run Summary::  2 passed (52.6s)
+  2 passed (52.6s)

@@ -1,0 +1,9 @@
+
+ RUN  v4.1.10 /workspace/cadre-b02
+
+
+ Test Files  8 passed (8)
+      Tests  123 passed (123)
+   Start at  22:22:51
+   Duration  5.13s (transform 4.28s, setup 87ms, import 13.26s, tests 249ms, environment 1ms)
+

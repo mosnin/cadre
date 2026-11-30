@@ -1,0 +1,4 @@
+
+> @cadre/desktop@0.1.1 build /workspace/cadre-b02/apps/desktop
+> tsc -p tsconfig.json && node scripts/copy-static.mjs
+

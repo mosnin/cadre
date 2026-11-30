@@ -1,0 +1,145 @@
+{
+  "burst_sha": "9d154a7cfb6f434a7c110efdce7eee21e8469dcf",
+  "cadre_sha": "c33d91ad54f16be06c587bd74474b5bda02609a9",
+  "evidence": "deterministic fixtures in real clients; zero live completed model turns",
+  "clients": {
+    "web": {
+      "overlap_ms": 1731,
+      "runs": [
+        {
+          "run_id": "cmx3u4ks4000h7kt6n1qwua1e",
+          "session_id": "cc505a3c9611aeca48267e1b6feac2022f4d34a16cb1a7e6f9117f9b4a5d7f59",
+          "provider": "fixture",
+          "model": "alpha",
+          "status": "cancelled",
+          "started": "2026-11-30T22:23:47.942+00:00",
+          "first_output": "2026-11-30T22:23:48.293+00:00",
+          "ended": "2026-11-30T22:23:49.985+00:00",
+          "wall_ms": 2044,
+          "output_chars": 31,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        },
+        {
+          "run_id": "cmx3u4l3s000n7kt6gadsvzj3",
+          "session_id": "cd97bb550f3e35b960538c11ca1ec7e019084b5574b6fde90d19bc2bd14f75e3",
+          "provider": "fixture",
+          "model": "beta",
+          "status": "completed",
+          "started": "2026-11-30T22:23:48.254+00:00",
+          "first_output": "2026-11-30T22:23:48.605+00:00",
+          "ended": "2026-11-30T22:23:56.746+00:00",
+          "wall_ms": 8485,
+          "output_chars": 161,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        },
+        {
+          "run_id": "cmx3u4tr9001p7kt6h6c0ck4h",
+          "session_id": "cd97bb550f3e35b960538c11ca1ec7e019084b5574b6fde90d19bc2bd14f75e3",
+          "provider": "fixture",
+          "model": "beta",
+          "status": "completed",
+          "started": "2026-11-30T22:23:59.531+00:00",
+          "first_output": "2026-11-30T22:23:59.883+00:00",
+          "ended": "2026-11-30T22:24:04.470+00:00",
+          "wall_ms": 4939,
+          "output_chars": 103,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        },
+        {
+          "run_id": "cmx3u4trc001r7kt6t3w1ids0",
+          "session_id": "ed62b6abde2971441e2997338b282fce7515f121a47db7cdcfb034af455ef853",
+          "provider": "fixture",
+          "model": "unavailable",
+          "status": "failed",
+          "started": "2026-11-30T22:23:59.521+00:00",
+          "first_output": null,
+          "ended": "2026-11-30T22:23:59.523+00:00",
+          "wall_ms": 1,
+          "output_chars": 0,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        }
+      ],
+      "cancelled_independently": true,
+      "reload_ids_preserved": true,
+      "renderer_errors": 0,
+      "total_observed_run_wall_ms": 15469
+    },
+    "desktop": {
+      "overlap_ms": 1395,
+      "runs": [
+        {
+          "run_id": "cmx3u532t002w7kt6hoogzwzw",
+          "session_id": "23db41f0fee234e12aa37c9fe78e39546d989e1f58ac51b58edf155d77e3aa9d",
+          "provider": "fixture",
+          "model": "alpha",
+          "status": "cancelled",
+          "started": "2026-11-30T22:24:11.546+00:00",
+          "first_output": "2026-11-30T22:24:11.897+00:00",
+          "ended": "2026-11-30T22:24:13.365+00:00",
+          "wall_ms": 1820,
+          "output_chars": 31,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        },
+        {
+          "run_id": "cmx3u53c700327kt6wku1m2ky",
+          "session_id": "f557ab6be0dcf6989eb7cb56c11e691110fc45071f2324d71ea224b56c1f0c29",
+          "provider": "fixture",
+          "model": "beta",
+          "status": "completed",
+          "started": "2026-11-30T22:24:11.970+00:00",
+          "first_output": "2026-11-30T22:24:12.322+00:00",
+          "ended": "2026-11-30T22:24:20.419+00:00",
+          "wall_ms": 8448,
+          "output_chars": 161,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        },
+        {
+          "run_id": "cmx3u5bwg00447kt6eg1lkzes",
+          "session_id": "f557ab6be0dcf6989eb7cb56c11e691110fc45071f2324d71ea224b56c1f0c29",
+          "provider": "fixture",
+          "model": "beta",
+          "status": "completed",
+          "started": "2026-11-30T22:24:23.002+00:00",
+          "first_output": "2026-11-30T22:24:23.353+00:00",
+          "ended": "2026-11-30T22:24:27.927+00:00",
+          "wall_ms": 4923,
+          "output_chars": 103,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        },
+        {
+          "run_id": "cmx3u5bwi00467kt69b1n6dc8",
+          "session_id": "55e4277349dd2f0dbfdb355017d6de527b08062123fb36ee76be57e419c17a1c",
+          "provider": "fixture",
+          "model": "unavailable",
+          "status": "failed",
+          "started": "2026-11-30T22:24:23.004+00:00",
+          "first_output": null,
+          "ended": "2026-11-30T22:24:23.005+00:00",
+          "wall_ms": 1,
+          "output_chars": 0,
+          "input_tokens": null,
+          "output_tokens": null,
+          "provider_cost_usd": null
+        }
+      ],
+      "cancelled_independently": true,
+      "reload_ids_preserved": true,
+      "renderer_errors": 0,
+      "total_observed_run_wall_ms": 15192
+    }
+  }
+}
