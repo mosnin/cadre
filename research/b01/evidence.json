@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-30",
+  "cadre_base": "478c9d4ee529fa444bb9c93197abfd2d6b2a2fa2",
+  "client_implementation": "c9687347",
+  "burst_runtime_source": "cdba06df",
+  "protocol": "burst.runtime/0.1",
+  "package": "burst-runtime-research==0.1.0",
+  "tests": {
+    "passed": 3,
+    "failed": 0
+  },
+  "computed_output": [
+    [
+      32,
+      42,
+      52
+    ]
+  ],
+  "states": [
+    "pending",
+    "running",
+    "completed"
+  ],
+  "idempotent_restart": true,
+  "platform_denial": true,
+  "runtime_denial": true,
+  "model_turns": 0,
+  "production_defaults_changed": false
+}
