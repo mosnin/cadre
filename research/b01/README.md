@@ -8,7 +8,7 @@ The worker currently selects PiAgentRuntime or ScriptedAgentRuntime. `packages/a
 
 `burst-client.mjs` is an opt-in process client for `burst.runtime/0.1`, pinned to runtime 0.1.0. It projects actual child events and computed output to existing Cadre progress/checkpoint/usage/done shapes. It requires explicit platform authorization and sends an independent runtime grant. It is a restricted artifact integration, not a general AgentRuntime replacement: tools, model turns, approval negotiation and in-flight cancellation are not supplied. No duplicate execution engine is implemented here.
 
-Install Burst's `runtime/` package from `mosnin/burst` branch `codex/independent-reconstruction` in a fresh virtual environment. Then run:
+Install Burst's `runtime/` package from `mosnin/burst` at `cdba06df` (research package 0.1.0) in a fresh virtual environment. This commit pin supplements the protocol/package version; no floating release is selected in production. Then run:
 
 ```sh
 BURST_RESEARCH_BINARY=/path/to/venv/bin/burst-runtime node --test research/b01/contract.test.mjs
