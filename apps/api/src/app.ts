@@ -11,6 +11,7 @@ import type {
 } from "@cadre/adapter-kit";
 import {
   applyMessagingOutboundStatus,
+  BurstAgentRuntime,
   ChatSdkMessagingSurface,
   CompanyWorkspaces,
   type ComposioProvider,
@@ -288,7 +289,11 @@ export async function createApp(
   void stack.composio?.warmDirectory().catch(() => undefined);
   void pipedream?.warmDirectory?.().catch(() => undefined);
   const runtime =
-    env.agentRuntime === "scripted" ? new ScriptedAgentRuntime() : new PiAgentRuntime();
+    env.agentRuntime === "burst"
+      ? new BurstAgentRuntime()
+      : env.agentRuntime === "scripted"
+        ? new ScriptedAgentRuntime()
+        : new PiAgentRuntime();
   const notifications = new ExpoPushProvider(env.dataDir);
   const companyOsOAuth = companyOsOAuthFromEnv();
   const auth = createAuth(prisma, {

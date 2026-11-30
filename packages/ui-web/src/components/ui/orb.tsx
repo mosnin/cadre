@@ -226,6 +226,7 @@ function Scene({
 
   useEffect(() => {
     const canvas = gl.domElement
+    if (!canvas) return // The renderer may already be disposed during unmount.
     const onContextLost = (event: Event) => {
       event.preventDefault()
       setTimeout(() => {

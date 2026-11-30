@@ -18,6 +18,21 @@ function releaseOrb(): void {
   for (const listener of budgetListeners) listener();
 }
 
+// The decorative animation must not prevent a conversation from mounting on a
+// device without WebGL2 (including headless Electron). Keep the existing gradient.
+let webGLAvailable: boolean | undefined;
+function canRenderOrb() {
+  if (webGLAvailable !== undefined) return webGLAvailable;
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    webGLAvailable = Boolean(gl);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+    webGLAvailable = false;
+  }
+  return webGLAvailable;
+}
+
 function agentStateFor(state: OrbState): AgentState {
   if (state === "listening") return "listening";
   if (state === "speaking") return "talking";
@@ -54,30 +69,28 @@ export function LiveOrb({
     return () => observer.disconnect();
   }, []);
 
-  const [budgetEpoch, setBudgetEpoch] = useState(0);
   useEffect(() => {
-    const bump = () => setBudgetEpoch((value) => value + 1);
-    budgetListeners.add(bump);
-    return () => {
-      budgetListeners.delete(bump);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!onScreen) {
+    if (!onScreen || !canRenderOrb()) {
       setHasBudget(false);
       return;
     }
-    if (!claimOrb()) {
-      setHasBudget(false);
-      return;
-    }
-    setHasBudget(true);
+    let claimed = false;
+    const acquire = () => {
+      if (!claimed && claimOrb()) {
+        claimed = true;
+        setHasBudget(true);
+      }
+    };
+    budgetListeners.add(acquire);
+    acquire();
     return () => {
-      releaseOrb();
+      // Remove before release: a notification must not reacquire this instance
+      // or make existing holders release and reacquire in a feedback loop.
+      budgetListeners.delete(acquire);
+      if (claimed) releaseOrb();
       setHasBudget(false);
     };
-  }, [onScreen, budgetEpoch]);
+  }, [onScreen]);
 
   return (
     <div

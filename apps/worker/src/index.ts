@@ -4,6 +4,7 @@ import { loadRootEnv } from "@cadre/core/node/load-root-env";
 loadRootEnv();
 
 import {
+  BurstAgentRuntime,
   ChatSdkMessagingSurface,
   CompanyWorkspaces,
   ConnectedMemoryProviderResolver,
@@ -69,7 +70,11 @@ async function main() {
     runSecretWriter: createRunSecretWriter(secrets),
   });
   const runtime =
-    process.env.AGENT_RUNTIME === "scripted" ? new ScriptedAgentRuntime() : new PiAgentRuntime();
+    process.env.AGENT_RUNTIME === "burst"
+      ? new BurstAgentRuntime()
+      : process.env.AGENT_RUNTIME === "scripted"
+        ? new ScriptedAgentRuntime()
+        : new PiAgentRuntime();
   const dataDir = process.env.DATA_DIR ?? "./data";
   // Same resolver the API uses, so both processes agree on provider, model and key.
   const { key: deploymentModelKey } = resolveDeploymentModel();

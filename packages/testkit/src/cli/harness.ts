@@ -27,8 +27,8 @@ if (!["fake", "e2b", "daytona", "box"].includes(sandboxProvider)) {
 if (integration && sandboxProvider !== "fake") {
   throw new Error("Integration tests only support the fake sandbox");
 }
-if (agentRuntime !== "pi" && agentRuntime !== "scripted") {
-  throw new Error('Runtime must be "pi" or "scripted"');
+if (agentRuntime !== "pi" && agentRuntime !== "scripted" && agentRuntime !== "burst") {
+  throw new Error('Runtime must be "pi", "scripted", or "burst"');
 }
 if (sandboxProvider === "e2b" && !process.env.E2B_API_KEY) {
   throw new Error("E2B_API_KEY is required when --sandbox=e2b");

@@ -15,9 +15,34 @@ export function activeBotId(page: Page) {
   return id;
 }
 
+// Electron uses partitioned cookies that Playwright's APIRequestContext does not inherit.
+const rendererRpcPages = new WeakSet<Page>();
+export function useRendererRpc(page: Page) {
+  rendererRpcPages.add(page);
+}
 export async function rpc<T>(page: Page, procedure: string, body?: unknown): Promise<T> {
   const spaceId = await page.evaluate(() => localStorage.getItem("cadre:space-id"));
-  const response = await page.request.post(`/rpc/${procedure}`, {
+  if (rendererRpcPages.has(page)) {
+    const result = await page.evaluate(
+      async ({ procedure, body, spaceId }) => {
+        const response = await fetch(`/rpc/${procedure}`, {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "content-type": "application/json",
+            ...(spaceId ? { "x-cadre-space-id": spaceId } : {}),
+          },
+          body: JSON.stringify({ json: body }),
+        });
+        return { ok: response.ok, status: response.status, parsed: await response.json() };
+      },
+      { procedure, body, spaceId },
+    );
+    if (!result.ok || result.parsed.error)
+      throw new Error(`${procedure} ${result.status}: RPC failed`);
+    return result.parsed.json as T;
+  }
+  const response = await page.request.post(new URL(`/rpc/${procedure}`, page.url()).href, {
     data: { json: body },
     headers: spaceId ? { "x-cadre-space-id": spaceId } : {},
   });
@@ -85,7 +110,9 @@ export async function signup(
   name: string,
   testInfo?: TestInfo,
 ) {
-  await page.goto("/sign-up");
+  await page.goto(
+    new URL("/sign-up", process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:5173").href,
+  );
   await expect(page.getByRole("heading", { name: "Create your Cadre" })).toBeVisible();
   if (testInfo) await captureScreenshot(page, testInfo, "01-sign-up");
   await page.getByLabel("Name", { exact: true }).fill(name);
@@ -180,7 +207,7 @@ export async function createNamedBot(
     notifyOnFinish: true,
     computerMode: options.computerMode ?? "team",
   });
-  await page.goto(`/app/${bot.id}`);
+  await page.goto(new URL(`/app/${bot.id}`, page.url()).href);
   await expect(page.getByPlaceholder(`Message ${name}`)).toBeVisible();
   return bot.id;
 }

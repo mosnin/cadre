@@ -41,7 +41,7 @@ export async function loadMessagePage(
       const messages = includePeerRuns ? rows : await withoutPeerRunMessages(prisma, rows);
       return {
         threadId,
-        messages: messages.map(toThreadMessage),
+        messages: await withRunModels(prisma, messages.map(toThreadMessage)),
         olderCursor: hasOlder ? (first?.seq ?? null) : null,
       };
     }
@@ -68,7 +68,7 @@ export async function loadMessagePage(
     if (hasSubstantive || includePeerReceipts || !hasOlder || includePeerRuns) {
       return {
         threadId,
-        messages: visibleRows.map(toThreadMessage),
+        messages: await withRunModels(prisma, visibleRows.map(toThreadMessage)),
         olderCursor: hasOlder ? (pageRows[0]?.seq ?? null) : null,
       };
     }
@@ -164,4 +164,25 @@ function toThreadMessage(row: {
     thumbsUp: row.thumbsUp,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+async function withRunModels(
+  prisma: MessageDb,
+  messages: ThreadMessage[],
+): Promise<ThreadMessage[]> {
+  const ids = [
+    ...new Set(messages.filter((m) => m.role === "bot" && m.runId).map((m) => m.runId!)),
+  ];
+  if (!ids.length) return messages;
+  const rows = await prisma.run.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, modelProvider: true, modelId: true },
+  });
+  const models = new Map(rows.map((row) => [row.id, row]));
+  return messages.map((message) => {
+    const run = message.runId ? models.get(message.runId) : undefined;
+    return message.role === "bot" && run?.modelProvider && run.modelId
+      ? { ...message, modelProvider: run.modelProvider, modelId: run.modelId }
+      : message;
+  });
 }

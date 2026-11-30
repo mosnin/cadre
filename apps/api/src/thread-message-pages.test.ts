@@ -297,6 +297,11 @@ describe("thread message pages", () => {
     ]);
     const prisma = {
       message: { findMany, count: vi.fn(async () => 0) },
+      run: {
+        findMany: vi.fn(async () => [
+          { id: "run-peer", modelProvider: "fixture", modelId: "alpha" },
+        ]),
+      },
     } as unknown as PrismaClient;
 
     const page = await loadMessagePage(
@@ -309,6 +314,7 @@ describe("thread message pages", () => {
     );
 
     expect(page.messages.map((message) => message.id)).toEqual(["message-peer"]);
+    expect(page.messages[0]).toMatchObject({ modelProvider: "fixture", modelId: "alpha" });
   });
 
   it("scans past a page containing only peer-run output", async () => {
@@ -333,7 +339,7 @@ describe("thread message pages", () => {
         findMany: vi
           .fn()
           .mockResolvedValueOnce([{ id: "run-peer" }])
-          .mockResolvedValueOnce([]),
+          .mockResolvedValue([]),
       },
     } as unknown as PrismaClient;
 
@@ -413,7 +419,7 @@ describe("thread message pages", () => {
         findMany: vi
           .fn()
           .mockResolvedValueOnce([{ id: "run-peer" }])
-          .mockResolvedValueOnce([]),
+          .mockResolvedValue([]),
       },
     } as unknown as PrismaClient;
 

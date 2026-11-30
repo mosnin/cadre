@@ -689,7 +689,9 @@ export function createRunExecutor(deps: ExecutorDeps) {
       ]);
       // Keep provider/model/credential as one unit — never pair an override
       // provider with a Space or deployment secret from another provider.
-      const useOverride = Boolean(hasOverride && overrideCredential);
+      const useOverride = Boolean(
+        hasOverride && (overrideCredential || deps.runtime.describe().id === "burst"),
+      );
       const credential = useOverride ? overrideCredential : defaultCredential;
       const deployment = deps.deploymentModelKey ? resolveDeploymentModel() : null;
       let provider =
@@ -957,23 +959,25 @@ export function createRunExecutor(deps: ExecutorDeps) {
         data: { status: "running", startedAt: current.startedAt ?? new Date() },
       });
       if (started.count !== 1) return;
+      const textOnlyBurst = deps.runtime.describe().id === "burst";
       const leaseTarget = await deps.prisma.bot.findUniqueOrThrow({
         where: { id: run.botId },
         select: { computerId: true, computerSwitching: true },
       });
       if (!leaseTarget.computerId) throw new Error("Bot has no computer");
-      if (leaseTarget.computerSwitching) {
+      if (!textOnlyBurst && leaseTarget.computerSwitching) {
         await requeueComputerRun(deps, runId, workerId, fence, resumeCheckpoint);
         return;
       }
       let computerLease: ComputerExecutionLease | null = null;
       try {
-        computerLease = await acquireComputerExecutionLease(deps.prisma, {
-          computerId: leaseTarget.computerId,
-          runId,
-          botId: run.botId,
-          resumeHeldLease: resumeFromTakeover,
-        });
+        if (!textOnlyBurst)
+          computerLease = await acquireComputerExecutionLease(deps.prisma, {
+            computerId: leaseTarget.computerId,
+            runId,
+            botId: run.botId,
+            resumeHeldLease: resumeFromTakeover,
+          });
       } catch (error) {
         if (!(error instanceof ComputerBusyError)) throw error;
         await requeueComputerRun(deps, runId, workerId, fence, resumeCheckpoint);
@@ -1120,14 +1124,18 @@ export function createRunExecutor(deps: ExecutorDeps) {
         ]);
         const ownerName = userPreferences?.name?.trim() ?? "";
         const localeLine = describeUserLocale(userPreferences);
-        const hasModelOverride = Boolean(bot.modelProvider && bot.modelId);
+        const selectedProvider = run.modelProvider ?? bot.modelProvider;
+        const selectedModel = run.modelId ?? bot.modelId;
+        const hasModelOverride = Boolean(selectedProvider && selectedModel);
         const overrideCredential =
-          hasModelOverride && bot.modelProvider
-            ? await findModelCredential(deps.prisma, run, bot.modelProvider)
+          hasModelOverride && selectedProvider
+            ? await findModelCredential(deps.prisma, run, selectedProvider)
             : null;
         // Keep provider/model/credential as one unit — never use the Space
         // default secret for a different override provider.
-        const useModelOverride = Boolean(hasModelOverride && overrideCredential);
+        const useModelOverride = Boolean(
+          hasModelOverride && (overrideCredential || deps.runtime.describe().id === "burst"),
+        );
         const credential = useModelOverride ? overrideCredential! : defaultCredential;
         runAbortController = new AbortController();
         if (!leaseValid) runAbortController.abort();
@@ -1292,13 +1300,13 @@ export function createRunExecutor(deps: ExecutorDeps) {
         const runDeployment = deps.deploymentModelKey ? resolveDeploymentModel() : null;
         const runtimeFallback = runtimeFallbackModel(deps.runtime);
         const runModelProvider =
-          (useModelOverride ? bot.modelProvider : null) ??
+          (useModelOverride ? selectedProvider : null) ??
           credential?.provider ??
           settings?.defaultModelProvider ??
           runDeployment?.provider ??
           runtimeFallback?.provider;
         const chosenModelId =
-          (useModelOverride ? bot.modelId : null) ??
+          (useModelOverride ? selectedModel : null) ??
           credential?.defaultModel ??
           settings?.defaultModelId;
         let runModelId = chosenModelId ?? runDeployment?.model ?? runtimeFallback?.id;
@@ -1370,10 +1378,25 @@ export function createRunExecutor(deps: ExecutorDeps) {
         if (!bot.computer) throw new Error("Bot has no computer");
         const storedComputer = bot.computer;
         const computerMode = parseComputerMode(storedComputer.scope);
-        const computer = await provisionComputer(deps, storedComputer.id, context, "bot");
-        keepAliveTarget = computer;
-        screenRelease = { computer, context };
-        scheduleComputerSleep(deps.jobs, storedComputer.id);
+        // Text sessions have no computer capability and must not serialize on the shared screen.
+        const computer = textOnlyBurst
+          ? {
+              id: storedComputer.providerRef ?? storedComputer.id,
+              botId: storedComputer.homeKey,
+              kind: storedComputer.kind as ComputerRef["kind"],
+              providerRef: storedComputer.providerRef ?? storedComputer.id,
+            }
+          : await provisionComputer(deps, storedComputer.id, context, "bot");
+        if (!textOnlyBurst) {
+          keepAliveTarget = computer;
+          screenRelease = { computer, context };
+          scheduleComputerSleep(deps.jobs, storedComputer.id);
+        }
+        if (
+          textOnlyBurst &&
+          turnBlocks?.some((block) => block.kind === "file" || block.kind === "image")
+        )
+          throw new Error("Burst text sessions do not support attachments yet");
         const workspaceCheckpoint = createRunWorkspaceCheckpoint(() =>
           checkpointAfterComputerWork(deps, storedComputer, computer, context),
         );
@@ -4591,6 +4614,7 @@ async function resolveModelKey(
   modifyOAuth?: ModifyModelOAuthCredential;
   redact: string[];
 }> {
+  if (deps.runtime.describe().id === "burst") return { redact: [] };
   if (credential) {
     const row = await deps.prisma.secret.findFirst({
       where: { id: credential.secretId, userId, spaceId: null },

@@ -819,9 +819,11 @@ description: Prepare standup notes
         })),
       },
     } as unknown as PrismaClient;
-    const executor = createRunExecutor({ prisma, jobs: { enqueue } } as unknown as Parameters<
-      typeof createRunExecutor
-    >[0]);
+    const executor = createRunExecutor({
+      prisma,
+      runtime: { describe: () => ({ id: "pi" }) },
+      jobs: { enqueue },
+    } as unknown as Parameters<typeof createRunExecutor>[0]);
 
     await executor.continueRun("run-1", "worker-1");
 
@@ -968,6 +970,7 @@ description: Prepare standup notes
     } as unknown as PrismaClient;
     const executor = createRunExecutor({
       prisma,
+      runtime: { describe: () => ({ id: "pi", capabilities: { scripted: false } }) },
       secretStore: { load: vi.fn(), put: vi.fn() },
     } as unknown as Parameters<typeof createRunExecutor>[0]);
 
@@ -1019,6 +1022,7 @@ description: Prepare standup notes
     } as unknown as PrismaClient;
     const executor = createRunExecutor({
       prisma,
+      runtime: { describe: () => ({ id: "pi", capabilities: { scripted: false } }) },
       secretStore: { load: vi.fn(), put: vi.fn() },
       deploymentModelKey: "deployment-openrouter-key",
     } as unknown as Parameters<typeof createRunExecutor>[0]);
@@ -1062,6 +1066,7 @@ description: Prepare standup notes
     } as unknown as PrismaClient;
     const executor = createRunExecutor({
       prisma,
+      runtime: { describe: () => ({ id: "pi", capabilities: { scripted: false } }) },
       secretStore: { load: vi.fn(), put: vi.fn() },
       // PI_DEFAULT_PROVIDER is unset here, so this key belongs to OpenRouter.
       deploymentModelKey: "deployment-openrouter-key",
@@ -1098,6 +1103,7 @@ description: Prepare standup notes
     } as unknown as PrismaClient;
     const executor = createRunExecutor({
       prisma,
+      runtime: { describe: () => ({ id: "pi", capabilities: { scripted: false } }) },
       secretStore: { load: vi.fn(), put: vi.fn() },
     } as unknown as Parameters<typeof createRunExecutor>[0]);
 

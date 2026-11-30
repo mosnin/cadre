@@ -391,7 +391,7 @@ describe("threadSnapshot", () => {
           status: { in: ["failed", "completed", "cancelled"] },
         },
         orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        take: 50,
+        distinct: ["botId"],
       }),
     );
     expect(findManyRuns).toHaveBeenCalledWith(
@@ -883,4 +883,42 @@ describe("stopThreadRuns", () => {
       expect.objectContaining({ where: { executionRunId: { in: ["run-a", "run-b"] } } }),
     );
   });
+});
+
+it("scopes selected-run cancellation and rejects another thread before mutation", async () => {
+  const tx = {
+    $queryRaw: vi.fn(),
+    run: {
+      findFirst: vi.fn().mockResolvedValue({ id: "run-a" }),
+      findMany: vi.fn().mockResolvedValue([{ id: "run-a" }]),
+      updateMany: vi.fn(),
+    },
+    steeringMessage: { deleteMany: vi.fn() },
+  };
+  const prisma = {
+    $transaction: vi.fn(async (fn: any) => fn(tx)),
+    computer: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn() },
+    computerExecutionLease: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn() },
+    event: { deleteMany: vi.fn() },
+  } as unknown as PrismaClient;
+  const target = {
+    kind: "group",
+    threadId: "thread-a",
+    memberBotIds: ["bot-a", "bot-b"],
+  } as ThreadTarget;
+  const deps = { prisma, sandbox: {} as SandboxProvider };
+  const actor = { spaceId: "space-a", userId: "user-a" } as Actor;
+  expect(await stopThreadRuns(deps, actor, target, "run-a")).toEqual(["run-a"]);
+  expect(tx.run.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({ id: "run-a", threadId: "thread-a" }),
+    }),
+  );
+  expect(tx.steeringMessage.deleteMany).toHaveBeenCalledWith(
+    expect.objectContaining({ where: expect.objectContaining({ runId: "run-a" }) }),
+  );
+  tx.run.findFirst.mockResolvedValue(null);
+  tx.run.updateMany.mockClear();
+  await expect(stopThreadRuns(deps, actor, target, "foreign-run")).rejects.toThrow();
+  expect(tx.run.updateMany).not.toHaveBeenCalled();
 });

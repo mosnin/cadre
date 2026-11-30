@@ -4166,3 +4166,37 @@ msgstr "Seu sistema operacional não pedirá permissão extra se você permitir 
 #: src/components/ComputerNavigationControls.tsx:154
 msgid "Zoom"
 msgstr ""
+
+#. placeholder {0}: member.name
+#: src/components/GroupSessions.tsx:111
+msgid "Model for {0}"
+msgstr ""
+
+#: src/components/GroupSessions.tsx:76
+msgid "Model sessions"
+msgstr ""
+
+#: src/components/GroupSessions.tsx:108
+msgid "Ready"
+msgstr ""
+
+#: src/components/GroupSessions.tsx:46
+msgid "Runner connection unavailable"
+msgstr ""
+
+#: src/components/GroupSessions.tsx:127
+msgid "Select model"
+msgstr ""
+
+#: src/components/GroupSessions.tsx:68
+msgid "Session update failed"
+msgstr ""
+
+#. placeholder {0}: member.name
+#: src/components/GroupSessions.tsx:160
+msgid "Stop {0}"
+msgstr ""
+
+#: src/components/GroupSessions.tsx:78
+msgid "Text sessions · Shared group context"
+msgstr ""

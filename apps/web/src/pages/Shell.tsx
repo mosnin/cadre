@@ -137,6 +137,7 @@ import {
   ComputersUnavailableHint,
   computersAreUnavailable,
 } from "../components/ComputersUnavailableHint";
+import { GroupSessions } from "../components/GroupSessions";
 import { MessageDayStamp } from "../components/MessageDayStamp";
 import { MessageHoverMetadata } from "../components/MessageHoverMetadata";
 import { SkillDraftCard } from "../components/teach/SkillDraftCard";
@@ -1952,8 +1953,22 @@ export function ShellPage() {
     rememberSeenRunErrorId(runId);
   }, []);
   const transcriptMessages = useMemo(
-    () => userVisibleMessages(activeSnapshot?.messages ?? [], { includePeerReceipts: true }),
-    [activeSnapshot?.messages],
+    () =>
+      userVisibleMessages(activeSnapshot?.messages ?? [], { includePeerReceipts: true }).map(
+        (message) => {
+          const run = [
+            ...(activeSnapshot?.activeRuns ?? []),
+            ...(activeSnapshot?.sessionRuns ?? []),
+          ].find((run) => run.id === message.runId);
+          return message.role === "bot" &&
+            !message.modelId &&
+            run?.modelProvider &&
+            run.modelId
+            ? { ...message, modelProvider: run.modelProvider, modelId: run.modelId }
+            : message;
+        },
+      ),
+    [activeSnapshot?.messages, activeSnapshot?.activeRuns, activeSnapshot?.sessionRuns],
   );
   const transcriptArtifactTarget = useMemo<ArtifactTarget>(
     () => (inGroup ? { groupId: groupId ?? "" } : { botId: active?.id ?? "" }),
@@ -3710,6 +3725,15 @@ export function ShellPage() {
             ) : null}
           </div>
         </div>
+        {inGroup && groupId ? (
+          <GroupSessions
+            key={groupId}
+            groupId={groupId}
+            members={transcriptMembers ?? []}
+            bots={bots}
+            onChanged={refreshBots}
+          />
+        ) : null}
         {!active && !inGroup ? (
           <SpaceHome
             bots={bots}
@@ -4932,7 +4956,9 @@ const Transcript = memo(function Transcript({
                     peerReceipt
                       ? undefined
                       : message.role === "bot"
-                        ? memberName?.(message.botId)
+                        ? [memberName?.(message.botId), message.modelProvider, message.modelId]
+                            .filter(Boolean)
+                            .join(" · ")
                         : undefined
                   }
                   memberName={memberName}

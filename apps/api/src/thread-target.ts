@@ -405,15 +405,15 @@ export async function threadSnapshot(
         include: { sourceMessage: { select: { blocks: true } } },
         orderBy: { createdAt: "desc" },
       }),
-      // Recently updated terminals (completion bumps updatedAt). pickLatestTerminalRun then
-      // ranks by completedAt ?? createdAt so null timestamps cannot revive a stale failure.
+      // Retain one terminal per member even when another member has many newer turns.
+      // pickLatestTerminalRun still ranks by completedAt ?? createdAt.
       tx.run.findMany({
         where: {
           threadId: target.threadId,
           status: { in: ["failed", "completed", "cancelled"] },
         },
         orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        take: 50,
+        distinct: ["botId"],
       }),
     ]);
     const progressRuns = activeRuns.filter(
@@ -435,6 +435,9 @@ export async function threadSnapshot(
       last,
       activeRuns,
       terminalRun: pickLatestTerminalRun(recentTerminals),
+      sessionRuns: [...activeRuns, ...recentTerminals].filter(
+        (run, index, all) => all.findIndex((other) => other.botId === run.botId) === index,
+      ),
       liveEvents,
     };
   });
@@ -455,6 +458,7 @@ export async function threadSnapshot(
           ? mapRun(core.activeRuns[0])
           : null,
     activeRuns: core.activeRuns.map(mapRun),
+    sessionRuns: core.sessionRuns.map(mapRun),
   };
 }
 
@@ -714,9 +718,14 @@ export async function sendThreadMessage(
             status: "queued",
           },
         });
+        const selectedModel = await tx.bot.findUniqueOrThrow({
+          where: { id: botId },
+          select: { modelProvider: true, modelId: true },
+        });
         const run = await tx.run.create({
           data: {
             spaceId: actor.spaceId,
+            ...selectedModel,
             botId,
             threadId: target.threadId,
             taskId: task.id,
@@ -847,13 +856,23 @@ export async function stopThreadRuns(
   },
   actor: Actor,
   target: ThreadTarget,
+  selectedRunId?: string,
 ) {
   const runIds = await deps.prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR UPDATE`;
+    if (
+      selectedRunId &&
+      !(await tx.run.findFirst({
+        where: { id: selectedRunId, threadId: target.threadId },
+        select: { id: true },
+      }))
+    )
+      throw new IsolationError();
     const ids = (
       await tx.run.findMany({
         where: {
           threadId: target.threadId,
+          ...(selectedRunId ? { id: selectedRunId } : {}),
           status: { in: [...ACTIVE_RUN_STATUSES] },
         },
         select: { id: true },
@@ -867,6 +886,7 @@ export async function stopThreadRuns(
       where: {
         botId: { in: target.kind === "bot" ? [target.botId] : target.memberBotIds },
         message: { threadId: target.threadId },
+        ...(selectedRunId ? { runId: selectedRunId } : {}),
       },
     });
     return ids;
@@ -928,6 +948,7 @@ export async function stopThreadRuns(
       runId: { in: runIds },
     },
   });
+  return runIds;
 }
 
 export async function setThreadUnreadState(

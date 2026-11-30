@@ -81,16 +81,19 @@ describe("model setup gate", () => {
     });
   });
 
-  it("does not require a model credential for the scripted test runtime", async () => {
-    const { actor, handler } = modelGateDeps({ agentRuntime: "scripted" });
+  it.each(["scripted", "burst"])(
+    "does not require a Cadre model credential for %s",
+    async (agentRuntime) => {
+      const { actor, handler } = modelGateDeps({ agentRuntime });
 
-    const response = await call(handler, actor, "me", null);
+      const response = await call(handler, actor, "me", null);
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      json: expect.objectContaining({ needsModel: false }),
-    });
-  });
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        json: expect.objectContaining({ needsModel: false }),
+      });
+    },
+  );
 
   it("accepts a deployment model key as model configuration", async () => {
     const { actor, handler } = modelGateDeps({

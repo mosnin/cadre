@@ -20,8 +20,10 @@ import {
   applyTeachingDesktopInput,
   archiveBot,
   BotDeletionBusyError,
+  BurstAgentRuntime,
   buildMcpCredentialBlob,
   buildModelConnectPlaintext,
+  burstRunnerStatus,
   type ComposioProvider,
   ComputerBusyError,
   type ComputerExecutionLease,
@@ -539,6 +541,7 @@ export function createRouter(deps: RouterDeps) {
       }),
     },
     models: {
+      runner: authed.models.runner.handler(async () => burstRunnerStatus()),
       list: authed.models.list.handler(async () => [...listPiCatalog(), scriptedCatalogEntry]),
       credentials: authed.models.credentials.handler(async ({ context }) => {
         const rows = await deps.prisma.userModelCredential.findMany({
@@ -756,14 +759,20 @@ export function createRouter(deps: RouterDeps) {
             context.actor,
             input.modelProvider,
           );
-          if (!credential) {
-            throw new ORPCError("BAD_REQUEST", { message: "Connect that model provider first" });
+          const runner = await burstRunnerStatus();
+          const onRunner =
+            runner.available &&
+            runner.models.some((m) => m.provider === input.modelProvider && m.id === input.modelId);
+          if (!credential && !onRunner) {
+            throw new ORPCError("BAD_REQUEST", {
+              message: "Connect that model provider or choose an available Burst model",
+            });
           }
           const knownModels = [...listPiCatalog(), scriptedCatalogEntry];
           const inCatalog = knownModels.some(
             (item) => item.provider === input.modelProvider && item.id === input.modelId,
           );
-          if (!inCatalog && credential.defaultModel !== input.modelId) {
+          if (!onRunner && !inCatalog && credential?.defaultModel !== input.modelId) {
             throw new ORPCError("BAD_REQUEST", { message: "Unknown model for that provider" });
           }
         }
@@ -1163,7 +1172,21 @@ export function createRouter(deps: RouterDeps) {
       }),
       stop: authed.threads.stop.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
-        await stopThreadRuns(deps, context.actor, target);
+        const stopped = await stopThreadRuns(deps, context.actor, target, input.runId);
+        if (process.env.AGENT_RUNTIME === "burst") {
+          const runtime = new BurstAgentRuntime();
+          try {
+            // Retry a selected cancellation even if Cadre already recorded its terminal state.
+            await Promise.all(
+              (input.runId ? [input.runId] : stopped).map((id) => runtime.abort(id)),
+            );
+          } catch {
+            throw new ORPCError("BAD_GATEWAY", {
+              message:
+                "Cancellation recorded in Cadre, but the Burst runner could not be reached. Check the runner before submitting another turn.",
+            });
+          }
+        }
         return { ok: true as const };
       }),
       clear: authed.threads.clear.handler(async ({ context, input }) => {
@@ -4123,7 +4146,8 @@ async function modelSetup(deps: RouterDeps, actor: Actor) {
   return {
     credential,
     settings,
-    needsModel: deps.env.agentRuntime !== "scripted" && !credential && !hasDeployment,
+    needsModel:
+      !["scripted", "burst"].includes(deps.env.agentRuntime) && !credential && !hasDeployment,
   };
 }
 

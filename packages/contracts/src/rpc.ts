@@ -172,6 +172,23 @@ export const appContract = {
     apply: oc.input(ServerUpdateRequestSchema).output(ServerUpdateRunSchema),
   },
   models: {
+    runner: oc.output(
+      z.object({
+        available: z.boolean(),
+        runner: z.string(),
+        protocol: z.string().nullable(),
+        error: z.string().nullable(),
+        models: z.array(
+          z.object({
+            provider: z.string(),
+            id: z.string(),
+            label: z.string(),
+            evidence: z.enum(["live", "fixture"]),
+            readiness: z.string(),
+          }),
+        ),
+      }),
+    ),
     list: oc.output(z.array(ModelCatalogEntrySchema)),
     credentials: oc.output(z.array(ModelCredentialSchema)),
     connect: oc.input(ModelConnectInputSchema).output(ModelCredentialSchema),
@@ -293,7 +310,9 @@ export const appContract = {
         }),
       )
       .output(z.object({ ok: z.literal(true) })),
-    stop: oc.input(threadTarget).output(z.object({ ok: z.literal(true) })),
+    stop: oc
+      .input(threadTarget.safeExtend({ runId: Id.optional() }))
+      .output(z.object({ ok: z.literal(true) })),
     followUp: oc
       .input(threadTarget.safeExtend({ text: z.string().min(1) }))
       .output(z.object({ ok: z.literal(true) })),

@@ -270,6 +270,8 @@ export const ThreadMessageSchema = z.object({
   botId: Id.optional(),
   replyToMessageId: Id.optional(),
   runId: Id.optional(),
+  modelProvider: z.string().optional(),
+  modelId: z.string().optional(),
   thumbsUp: z.boolean().optional(),
   createdAt: z.string(),
 });
