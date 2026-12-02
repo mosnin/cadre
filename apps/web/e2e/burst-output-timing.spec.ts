@@ -391,7 +391,7 @@ test("desktop output timing", async () => {
     args: [".", "--ozone-platform=headless"],
     env: {
       ...process.env,
-      CADRE_WEB_URL: process.env.PLAYWRIGHT_BASE_URL!,
+      CADRE_WEB_URL: new URL("/sign-up", process.env.PLAYWRIGHT_BASE_URL!).href,
       CADRE_DISABLE_AUTO_UPDATE: "1",
       CADRE_PERFORMANCE_USER_DATA: path.resolve(
         "../../test-report/b05-" + Date.now(),
@@ -430,7 +430,9 @@ test("desktop output timing", async () => {
     }
     if (!page)
       throw new Error("Could not identify visible Electron product window");
-    await page.locator('[data-cadre-app-state="ready"]').waitFor();
+    await expect(
+      page.getByRole("heading", { name: "Create your Cadre" }),
+    ).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 900 });
     useRendererRpc(page);
     await exercise(
