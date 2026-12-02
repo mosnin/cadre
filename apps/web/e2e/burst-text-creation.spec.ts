@@ -39,8 +39,11 @@ async function createTextAgent(page: Page, name: string, modelId: string, client
   const label = host.models.find((m) => m.provider === binding.provider && m.id === modelId)?.label;
   expect(label).toBeTruthy();
   await page.getByRole("option", { name: label!, exact: true }).click();
+  await expect(page.getByRole("listbox")).toBeHidden();
+  await expect(selector).toContainText(label!);
   if (name === "Alpha")
     await page.screenshot({
+      animations: "disabled",
       path: path.join(evidence, `${client}-creation.png`),
     });
   await page.getByRole("button", { name: "Create agent", exact: true }).click();
@@ -65,26 +68,15 @@ async function exercise(page: Page, client: string) {
   page.on("pageerror", (e) => errors.push(e.message));
   await signup(page, `b04-${client}-${Date.now()}@cadre.test`, "password12", "Research fixture");
   await page.waitForURL(/\/(onboarding|app)/);
-  // Existing assigned bot provides the positive control and a signed-in workspace.
-  const control = await createNamedBot(page, "Computer control");
+  await page.goto(new URL("/onboarding", page.url()).href);
+  await page.getByRole("button", { name: "Close setup" }).click();
+  await page.waitForURL(/setup-paused=1/);
+  const { spaceId } = await rpc<{ spaceId: string }>(page, "me", {});
   const db = createDb(process.env.DATABASE_URL!);
   try {
-    const assigned = await db.prisma.bot.findUniqueOrThrow({
-      where: { id: control },
-      select: { spaceId: true, computerId: true },
-    });
-    expect(assigned.computerId).toBeTruthy();
-    const computers = () =>
-      db.prisma.computer.findMany({
-        where: { spaceId: assigned.spaceId },
-        select: { id: true, providerRef: true, state: true },
-        orderBy: { id: "asc" },
-      });
-    const boot = await rpc<{ state: string }>(page, "computer/boot", {
-      botId: control,
-    });
-    expect(boot.state).toBe("running");
+    const computers = () => db.prisma.computer.count({ where: { spaceId } });
     const before = await computers();
+    expect(before).toBe(0);
     const alpha = await createTextAgent(page, "Alpha", binding.alpha, client);
     const beta = await createTextAgent(page, "Beta", binding.beta, client);
     expect(alpha).not.toBe(beta);
@@ -248,7 +240,18 @@ async function exercise(page: Page, client: string) {
         where: { botId: { in: [alpha, beta] } },
       }),
     ).toBe(0);
-    expect(await computers()).toEqual(before);
+    const after = await computers();
+    expect(after).toBe(0);
+    const control = await createNamedBot(page, "Computer control");
+    const assigned = await db.prisma.bot.findUniqueOrThrow({
+      where: { id: control },
+      select: { spaceId: true, computerId: true },
+    });
+    expect(assigned.spaceId).toBe(spaceId);
+    expect(assigned.computerId).toBeTruthy();
+    const boot = await rpc<{ state: string }>(page, "computer/boot", { botId: control });
+    expect(boot.state).toBe("running");
+    expect(await computers()).toBe(1);
     await writeFile(
       path.join(evidence, `${client}-trace.json`),
       JSON.stringify(
@@ -262,8 +265,9 @@ async function exercise(page: Page, client: string) {
           computerControl: {
             authorizedBoot: boot.state,
             unassignedBootHttp: 404,
-            computerRecordsBefore: before.length,
-            computerRecordsAfter: (await computers()).length,
+            computerRecordsBefore: before,
+            computerRecordsAfterTextTurns: after,
+            computerRecordsAfterAssignedControl: await computers(),
             textAgentLeaseCount: 0,
           },
           individualTrace,
