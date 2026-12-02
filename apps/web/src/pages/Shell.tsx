@@ -4936,6 +4936,7 @@ const Transcript = memo(function Transcript({
               {showDay ? <MessageDayStamp createdAt={message.createdAt} /> : null}
               <div
                 data-message-id={message.id}
+                data-run-id={message.role === "bot" ? message.runId : undefined}
                 className={
                   peerReceipt ? "relative py-0.5" : "group/message relative pt-9 hover:z-20"
                 }
