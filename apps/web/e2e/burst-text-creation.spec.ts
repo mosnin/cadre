@@ -358,3 +358,50 @@ test("desktop B04 text session protocol", async () => {
     await app.close();
   }
 });
+
+// Intervene only in this regression check. The client evidence above uses normal requests.
+test("creation keeps its conversation when an earlier workspace list arrives late", async ({
+  page,
+}) => {
+  await signup(page, `b04-list-${Date.now()}@cadre.test`, "password12", "Research fixture");
+  await page.waitForURL(/\/(onboarding|app)/);
+  await createNamedBot(page, "Existing");
+  await openNewBot(page);
+  await page.getByLabel("Name", { exact: true }).fill("New conversation");
+  let notifyHeld!: () => void;
+  const held = new Promise<void>((resolve) => {
+    notifyHeld = resolve;
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/rpc/spaces/list",
+    async (route) => {
+      const response = await route.fetch();
+      notifyHeld();
+      await gate;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await held;
+    await page.getByRole("button", { name: "Create agent", exact: true }).click();
+    await expect(page.getByPlaceholder("Message New conversation")).toBeVisible();
+    const arrived = page.waitForResponse((res) => res.url().endsWith("/rpc/spaces/list"));
+    release();
+    await arrived;
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(page.getByPlaceholder("Message New conversation")).toBeVisible();
+  } finally {
+    release();
+  }
+});

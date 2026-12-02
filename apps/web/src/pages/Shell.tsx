@@ -2522,6 +2522,9 @@ export function ShellPage() {
       computerMode: input.computerMode,
       textModel: input.textModel,
     });
+    // The new bot is authoritative. A list or bootstrap requested before creation
+    // may omit it and redirect the conversation to an older bot.
+    botsRefreshApplied.current = ++botsRefreshEpoch.current;
     setBots((current) =>
       current.some((item) => item.id === bot.id) ? current : [bot, ...current],
     );
