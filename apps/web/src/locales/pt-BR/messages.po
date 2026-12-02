@@ -4200,3 +4200,7 @@ msgstr ""
 #: src/components/GroupSessions.tsx:78
 msgid "Text sessions · Shared group context"
 msgstr ""
+
+#: src/pages/shell/bot-panel.tsx
+msgid "Text only"
+msgstr "Somente texto"

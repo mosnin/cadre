@@ -66,7 +66,7 @@ function mapBot(
     threadId: bot.thread.id,
     preview,
     status,
-    computerMode: bot.computer ? parseComputerMode(bot.computer.scope) : "team",
+    computerMode: bot.computer ? parseComputerMode(bot.computer.scope) : "none",
     createdAt: bot.createdAt.toISOString(),
     updatedAt: bot.updatedAt.toISOString(),
     voiceId: bot.voiceId ?? null,
@@ -330,7 +330,7 @@ export function createRepos(prisma: PrismaClient) {
         notifyOnFinish: boolean;
         color?: string;
         parentBotId?: string | null;
-        computerMode?: ComputerMode;
+        computerMode?: Bot["computerMode"];
         spawnKey?: string;
         modelProvider?: string | null;
         modelId?: string | null;
@@ -376,12 +376,15 @@ export function createRepos(prisma: PrismaClient) {
           where: { spaceId: actor.spaceId, userId: actor.userId },
           _max: { position: true },
         });
-        const teamComputer = await ensureComputerRecord(tx, {
-          mode: "team",
-          spaceId: actor.spaceId,
-          userId: actor.userId,
-          kind,
-        });
+        const teamComputer =
+          input.computerMode === "none"
+            ? null
+            : await ensureComputerRecord(tx, {
+                mode: "team",
+                spaceId: actor.spaceId,
+                userId: actor.userId,
+                kind,
+              });
         const created = await tx.bot.create({
           data: {
             spaceId: actor.spaceId,
@@ -394,7 +397,7 @@ export function createRepos(prisma: PrismaClient) {
             color,
             position: (positions._max.position ?? -1) + 1,
             parentBotId: input.parentBotId ?? null,
-            computerId: teamComputer.id,
+            computerId: teamComputer?.id ?? null,
             spawnKey: input.spawnKey,
             modelProvider,
             modelId,

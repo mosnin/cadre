@@ -1,6 +1,6 @@
 import type {
   Bot,
-  ComputerMode,
+  CreateBotInput,
   Me,
   ModelCatalogEntry,
   ModelCredential,
@@ -41,16 +41,18 @@ const fieldLabelClass = "mt-4 block text-[14px] text-muted-foreground";
 function ComputerModePicker({
   value,
   onChange,
+  allowTextOnly = false,
 }: {
-  value: ComputerMode;
-  onChange: (value: ComputerMode) => void;
+  value: Bot["computerMode"];
+  onChange: (value: Bot["computerMode"]) => void;
+  allowTextOnly?: boolean;
 }) {
   return (
     <div className="mt-4">
       <div className="text-[14px] text-muted-foreground">
         <Trans>Computer</Trans>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-2">
+      <div className="mt-2 flex flex-wrap gap-2">
         {(["team", "dedicated"] as const).map((mode) => (
           <Toggle
             key={mode}
@@ -64,6 +66,17 @@ function ComputerModePicker({
             {mode === "team" ? <Trans>Team</Trans> : <Trans>Private</Trans>}
           </Toggle>
         ))}
+        {allowTextOnly && (
+          <Toggle
+            variant="outline"
+            pressed={value === "none"}
+            onPressedChange={(pressed) => {
+              if (pressed) onChange("none");
+            }}
+          >
+            <Trans>Text only</Trans>
+          </Toggle>
+        )}
       </div>
     </div>
   );
@@ -73,12 +86,9 @@ export function CreateBotForm({
   onCreate,
   onCancel,
 }: {
-  onCreate: (input: {
-    name: string;
-    title: string;
-    description: string;
-    computerMode: ComputerMode;
-  }) => Promise<void>;
+  onCreate: (
+    input: Pick<CreateBotInput, "name" | "title" | "description" | "computerMode" | "textModel">,
+  ) => Promise<void>;
   onCancel: () => void;
 }) {
   const { t } = useLingui();
@@ -86,13 +96,28 @@ export function CreateBotForm({
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [computerMode, setComputerMode] = useState<ComputerMode>("team");
+  const [computerMode, setComputerMode] = useState<Bot["computerMode"]>("team");
+  const [models, setModels] = useState<Awaited<ReturnType<typeof rpc.models.runner>>["models"]>([]);
+  const [modelKey, setModelKey] = useState("");
+  const selected = models.find((model) => modelOptionKey(model.provider, model.id) === modelKey);
+  useEffect(() => {
+    let active = true;
+    void rpc.models
+      .runner()
+      .then((runner) => {
+        if (active && runner.available) setModels(runner.models);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit() {
-    if (!name.trim() || submittingRef.current) return;
+    if (!name.trim() || submittingRef.current || (computerMode === "none" && !selected)) return;
     submittingRef.current = true;
     setError(null);
     setSubmitting(true);
@@ -102,6 +127,10 @@ export function CreateBotForm({
         title: title.trim(),
         description: description.trim(),
         computerMode,
+        textModel:
+          computerMode === "none" && selected
+            ? { provider: selected.provider, id: selected.id }
+            : undefined,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : t`Could not create bot`);
@@ -174,11 +203,33 @@ export function CreateBotForm({
             className="mt-2"
           />
         </label>
-        <ComputerModePicker value={computerMode} onChange={setComputerMode} />
+        <ComputerModePicker
+          value={computerMode}
+          onChange={setComputerMode}
+          allowTextOnly={models.length > 0}
+        />
+        {computerMode === "none" && (
+          <NativeSelect
+            aria-label={t`Model`}
+            value={modelKey}
+            onChange={(e) => setModelKey(e.target.value)}
+            className="mt-2 w-full"
+          >
+            <NativeSelectOption value="">{t`Select model`}</NativeSelectOption>
+            {models.map((m) => (
+              <NativeSelectOption
+                key={modelOptionKey(m.provider, m.id)}
+                value={modelOptionKey(m.provider, m.id)}
+              >
+                {m.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
       </Disclosure>
       <Button
         className="mt-5"
-        disabled={!name.trim() || submitting}
+        disabled={!name.trim() || submitting || (computerMode === "none" && !selected)}
         onClick={() => void handleSubmit()}
       >
         {submitting ? <Trans>Creating…</Trans> : <Trans>Create agent</Trans>}
@@ -203,7 +254,7 @@ export function BotSettings({
     description?: string;
     instructions?: string;
     color?: string;
-    computerMode: ComputerMode;
+    computerMode: Bot["computerMode"];
     memoryScope?: "isolated" | "shared" | null;
     autoSpeak?: boolean;
     voiceId?: string | null;
@@ -413,7 +464,13 @@ export function BotSettings({
           </span>
         }
       >
-        <ComputerModePicker value={computerMode} onChange={setComputerMode} />
+        {bot.computerMode === "none" ? (
+          <p>
+            <Trans>Text only</Trans>
+          </p>
+        ) : (
+          <ComputerModePicker value={computerMode} onChange={setComputerMode} />
+        )}
         <Suspense fallback={null}>
           <ScratchpadSection botId={bot.id} />
         </Suspense>

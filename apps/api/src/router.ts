@@ -689,8 +689,33 @@ export function createRouter(deps: RouterDeps) {
         return found;
       }),
       create: authed.bots.create.handler(async ({ context, input }) => {
-        const created = await repos.createBot(context.actor, input);
-        if (deps.sandbox.describe().capabilities.persistentRunning) {
+        const { textModel, ...profile } = input;
+        if (profile.computerMode === "none") {
+          const runner = await burstRunnerStatus();
+          if (
+            !runner.available ||
+            !textModel ||
+            !runner.models.some(
+              (model) => model.provider === textModel.provider && model.id === textModel.id,
+            )
+          )
+            throw new ORPCError("BAD_REQUEST", {
+              message: "Select an available Burst text model.",
+            });
+        } else if (textModel) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "Text model requires a text-only agent.",
+          });
+        }
+        const created = await repos.createBot(context.actor, {
+          ...profile,
+          modelProvider: textModel?.provider,
+          modelId: textModel?.id,
+        });
+        if (
+          created.computerMode !== "none" &&
+          deps.sandbox.describe().capabilities.persistentRunning
+        ) {
           const bot = await repos.getBot(context.actor, created.id);
           if (bot.computer)
             await deps.jobs.enqueue({
@@ -710,7 +735,7 @@ export function createRouter(deps: RouterDeps) {
           instructions: source.instructions,
           notifyOnFinish: source.notifyOnFinish,
           color: source.color,
-          computerMode: source.computer?.scope === "dedicated" ? "dedicated" : "team",
+          computerMode: source.computer ? parseComputerMode(source.computer.scope) : "none",
           modelProvider: source.modelProvider,
           modelId: source.modelId,
           thinkingLevel: source.thinkingLevel,
@@ -1382,7 +1407,10 @@ export function createRouter(deps: RouterDeps) {
       ),
       boot: authed.computer.boot.handler(async ({ context, input, signal }) => {
         const bot = await repos.getBot(context.actor, input.botId);
-        if (!bot.computer) throw new IsolationError();
+        if (!bot.computer)
+          throw new ORPCError("NOT_FOUND", {
+            message: "This agent has no assigned computer.",
+          });
         if (bot.computerSwitching)
           throw new ORPCError("CONFLICT", {
             message: "Computer is switching. Try again in a moment.",

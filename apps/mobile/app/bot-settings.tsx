@@ -2,7 +2,6 @@ import {
   BOT_DESCRIPTION_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   BOT_TITLE_MAX_LENGTH,
-  type ComputerMode,
   normalizeCreateBotProfile,
 } from "@cadre/contracts";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -26,7 +25,7 @@ export default function BotSettingsScreen() {
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [computerMode, setComputerMode] = useState<ComputerMode>("team");
+  const [computerMode, setComputerMode] = useState<MobileBot["computerMode"]>("team");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -63,7 +62,7 @@ export default function BotSettingsScreen() {
         // Keep instructions in sync with description (same as web BotSettings).
         input.instructions = profile.instructions;
       }
-      if (computerMode !== bot.computerMode) {
+      if (computerMode !== "none" && computerMode !== bot.computerMode) {
         await rpc("bots/setComputer", { botId, mode: computerMode });
       }
       // Use key presence so clearing title/description to "" still persists.
@@ -139,7 +138,11 @@ export default function BotSettingsScreen() {
             textAlignVertical: "top",
           }}
         />
-        <ComputerModePicker value={computerMode} onChange={setComputerMode} />
+        {computerMode === "none" ? (
+          <Text style={{ color: tokens.foreground }}>{t("Text only")}</Text>
+        ) : (
+          <ComputerModePicker value={computerMode} onChange={setComputerMode} />
+        )}
         {error ? <Text style={{ color: tokens.destructive, marginTop: 16 }}>{error}</Text> : null}
         <Pressable
           onPress={() => void save()}

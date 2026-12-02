@@ -52,6 +52,8 @@ export const ThinkingLevelSchema = z.enum([
 ]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
+const BotComputerModeSchema = z.union([ComputerModeSchema, z.literal("none")]);
+
 export const BotSchema = z.object({
   id: Id,
   spaceId: Id,
@@ -70,7 +72,7 @@ export const BotSchema = z.object({
   threadId: Id,
   preview: z.string(),
   status: z.string(),
-  computerMode: ComputerModeSchema,
+  computerMode: BotComputerModeSchema,
   updatedAt: z.string(),
   createdAt: z.string(),
   voiceId: z.string().nullable(),
@@ -220,7 +222,8 @@ export const CreateBotInput = z.object({
   instructions: z.string().max(BOT_INSTRUCTIONS_MAX_LENGTH).default(""),
   notifyOnFinish: z.boolean().default(true),
   color: z.string().optional(),
-  computerMode: ComputerModeSchema.default("team"),
+  computerMode: BotComputerModeSchema.default("team"),
+  textModel: z.object({ provider: z.string().min(1), id: z.string().min(1) }).optional(),
 });
 export type CreateBotInput = z.infer<typeof CreateBotInput>;
 

@@ -3,7 +3,7 @@ import type {
   AgentSkillCatalogEntry,
   Bot,
   BotSection,
-  ComputerMode,
+  CreateBotInput,
   ComputerReleaseReason,
   ComputerStatus,
   Connection,
@@ -1960,10 +1960,7 @@ export function ShellPage() {
             ...(activeSnapshot?.activeRuns ?? []),
             ...(activeSnapshot?.sessionRuns ?? []),
           ].find((run) => run.id === message.runId);
-          return message.role === "bot" &&
-            !message.modelId &&
-            run?.modelProvider &&
-            run.modelId
+          return message.role === "bot" && !message.modelId && run?.modelProvider && run.modelId
             ? { ...message, modelProvider: run.modelProvider, modelId: run.modelId }
             : message;
         },
@@ -2515,17 +2512,15 @@ export function ShellPage() {
     writeRailCollapsed(collapsed);
   }
 
-  async function createBot(input: {
-    name: string;
-    title: string;
-    description: string;
-    computerMode: ComputerMode;
-  }) {
+  async function createBot(
+    input: Pick<CreateBotInput, "name" | "title" | "description" | "computerMode" | "textModel">,
+  ) {
     const isFirstBot = botsRef.current.length === 0;
     const bot = await rpc.bots.create({
       ...normalizeCreateBotProfile(input),
       notifyOnFinish: true,
       computerMode: input.computerMode,
+      textModel: input.textModel,
     });
     setBots((current) =>
       current.some((item) => item.id === bot.id) ? current : [bot, ...current],
@@ -3700,7 +3695,7 @@ export function ShellPage() {
                 </span>
               </Button>
             ) : null}
-            {!inGroup && active ? (
+            {!inGroup && active && active.computerMode !== "none" ? (
               <button
                 type="button"
                 title={t`Agent computer`}
@@ -4060,7 +4055,7 @@ export function ShellPage() {
                 bot={active}
                 memoryProviderConfigured={memoryProviderConfig != null}
                 onSave={async ({ computerMode, ...patch }) => {
-                  if (computerMode !== active.computerMode) {
+                  if (computerMode !== "none" && computerMode !== active.computerMode) {
                     await rpc.bots.setComputer({
                       botId: active.id,
                       mode: computerMode,

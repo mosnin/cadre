@@ -4200,3 +4200,7 @@ msgstr "Stop {0}"
 #: src/components/GroupSessions.tsx:78
 msgid "Text sessions · Shared group context"
 msgstr "Text sessions · Shared group context"
+
+#: src/pages/shell/bot-panel.tsx
+msgid "Text only"
+msgstr "Text only"
