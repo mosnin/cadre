@@ -796,6 +796,37 @@ description: Prepare standup notes
     );
   });
 
+  it.each(["pi", "burst"])("still requires a computer when %s can use tools", async (runtimeId) => {
+    const runtimeRun = vi.fn();
+    const prisma = {
+      user: { findUnique: vi.fn(async () => ({ suspendedAt: null })) },
+      run: {
+        findUnique: vi.fn(async () => ({
+          id: "run-1",
+          botId: "bot-1",
+          status: "queued",
+          leaseFence: 0,
+        })),
+        findUniqueOrThrow: vi.fn(async () => ({ status: "leased", startedAt: null })),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+      bot: {
+        findUniqueOrThrow: vi.fn(async () => ({ computerId: null, computerSwitching: false })),
+      },
+      computerExecutionLease: { create: vi.fn() },
+    };
+    const executor = createRunExecutor({
+      prisma,
+      runtime: {
+        describe: () => ({ id: runtimeId, capabilities: { tools: true } }),
+        run: runtimeRun,
+      },
+    } as unknown as Parameters<typeof createRunExecutor>[0]);
+    await expect(executor.continueRun("run-1", "worker-1")).rejects.toThrow("Bot has no computer");
+    expect(runtimeRun).not.toHaveBeenCalled();
+    expect(prisma.computerExecutionLease.create).not.toHaveBeenCalled();
+  });
+
   it("restores a takeover checkpoint when a switching computer requeues the run", async () => {
     const updateMany = vi.fn(async () => ({ count: 1 }));
     const enqueue = vi.fn(async () => undefined);
