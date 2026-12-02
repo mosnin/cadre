@@ -112,7 +112,7 @@ async function exercise(page: Page, client: string) {
         [beta, binding.beta, binding.provider],
       ]),
     );
-    const individual = page.getByPlaceholder("Message Beta");
+    const individual = page.getByRole("combobox", { name: "Message Beta", exact: true });
     await individual.fill("Reply briefly to confirm that this text-only session works.");
     await individual.press("Enter");
     const directRun = () =>
