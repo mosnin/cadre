@@ -224,7 +224,6 @@ async function exercise(page: Page, client: string) {
     expect(
       await db.prisma.computerExecutionLease.count({ where: { botId: { in: [alpha, beta] } } }),
     ).toBe(0);
-    expect(errors).toEqual([]);
     await page.screenshot({
       path: path.join(evidence, `${client}-shared-selection.png`),
       fullPage: true,
@@ -254,6 +253,7 @@ async function exercise(page: Page, client: string) {
         2,
       ),
     );
+    expect(errors).toEqual([]);
   } finally {
     await db.prisma.$disconnect();
     await db.pool.end();

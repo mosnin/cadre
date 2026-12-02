@@ -42,6 +42,8 @@ export function Orb({
   return (
     <div className={className ?? "relative h-full w-full"} style={{ width: "100%", height: "100%" }}>
       <Canvas
+        // Decorative only: avoid pointer listeners attaching after async teardown.
+        events={() => ({ enabled: false, priority: 0 })}
         resize={{ debounce: resizeDebounce }}
         style={{
           pointerEvents: "none",
