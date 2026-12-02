@@ -1,0 +1,29 @@
+{
+  "stage": "B02 implementation baseline",
+  "assignment": [
+    {
+      "id": "cmx5w0i620003evqfvc6it0eo",
+      "computerId": "cmx5w0i600002evqfq7yt3hor"
+    }
+  ],
+  "intervention": "Only synthetic Alpha computerId cleared via database; no product detach exists",
+  "run": {
+    "id": "cmx5w0lrt000jevqfjxzhhyv2",
+    "botId": "cmx5w0i620003evqfvc6it0eo",
+    "threadId": "cmx5w0k1y000gevqfy0zt94dk",
+    "taskId": "cmx5w0lrl000ievqfcynwfu1m",
+    "status": "running",
+    "trigger": "user",
+    "routineId": null,
+    "modelProvider": "fixture",
+    "modelId": "alpha",
+    "error": null,
+    "startedAt": "2026-12-02T08:52:14.073Z",
+    "completedAt": null,
+    "createdAt": "2026-12-02T08:52:14.009Z"
+  },
+  "burst": {
+    "status": "not_submitted"
+  },
+  "errors": []
+}

@@ -1,0 +1,178 @@
+{
+  "tested_burst_runtime_sha": "9d154a7cfb6f434a7c110efdce7eee21e8469dcf",
+  "burst_base_sha": "218adbdc88a8ba5565852bc4243e99cf9d50ebc3",
+  "tested_cadre_sha": "3f3d68d811679d45cb77256795f84da12804f7c4",
+  "evidence": "deterministic fixtures in real clients; no live model completion",
+  "clients": {
+    "web": {
+      "pairs": [
+        {
+          "phase": "complete",
+          "run_overlap_ms": 8785,
+          "overlap_after_both_emitted_ms": 8434,
+          "runs": [
+            {
+              "run_id": "cmx5wbw47000jggqfg4hbp7or",
+              "session_id": "a42464e54333288cd6cb8acd48ad7dd32832be0b03ca517d653f1869ed2de352",
+              "provider": "fixture",
+              "model": "alpha",
+              "status": "completed",
+              "start": "2026-12-02T09:01:00.814+00:00",
+              "first_output": "2026-12-02T09:01:01.165+00:00",
+              "end": "2026-12-02T09:01:09.949+00:00",
+              "wall_ms": 9136,
+              "output_chars": 186,
+              "cost_usd": null,
+              "tokens": null
+            },
+            {
+              "run_id": "cmx5wbwgc000pggqf9fab4zk2",
+              "session_id": "7df683b03d1d2a92d65d8119cac56cdd18ed41b19ab8f0eb748171439743a803",
+              "provider": "fixture",
+              "model": "beta",
+              "status": "completed",
+              "start": "2026-12-02T09:01:01.164+00:00",
+              "first_output": "2026-12-02T09:01:01.515+00:00",
+              "end": "2026-12-02T09:01:11.004+00:00",
+              "wall_ms": 9839,
+              "output_chars": 187,
+              "cost_usd": null,
+              "tokens": null
+            }
+          ],
+          "same_ids_after_reload": true
+        },
+        {
+          "phase": "cancel",
+          "run_overlap_ms": 1974,
+          "overlap_after_both_emitted_ms": 1623,
+          "runs": [
+            {
+              "run_id": "cmx5wc59m002jggqfzeij2i97",
+              "session_id": "a42464e54333288cd6cb8acd48ad7dd32832be0b03ca517d653f1869ed2de352",
+              "provider": "fixture",
+              "model": "alpha",
+              "status": "cancelled",
+              "start": "2026-12-02T09:01:12.641+00:00",
+              "first_output": "2026-12-02T09:01:13.002+00:00",
+              "end": "2026-12-02T09:01:15.663+00:00",
+              "wall_ms": 3023,
+              "output_chars": 56,
+              "cost_usd": null,
+              "tokens": null
+            },
+            {
+              "run_id": "cmx5wc633002rggqf9u6gxpp7",
+              "session_id": "7df683b03d1d2a92d65d8119cac56cdd18ed41b19ab8f0eb748171439743a803",
+              "provider": "fixture",
+              "model": "beta",
+              "status": "completed",
+              "start": "2026-12-02T09:01:13.689+00:00",
+              "first_output": "2026-12-02T09:01:14.040+00:00",
+              "end": "2026-12-02T09:01:23.559+00:00",
+              "wall_ms": 9870,
+              "output_chars": 187,
+              "cost_usd": null,
+              "tokens": null
+            }
+          ],
+          "same_ids_after_reload": true
+        }
+      ],
+      "shared_bot_in_distinct_groups": true,
+      "final_computer_assignments": [
+        null,
+        null
+      ],
+      "renderer_errors": [],
+      "packaged": null,
+      "package_evidence": "web browser",
+      "total_fixture_run_wall_ms": 36789
+    },
+    "desktop": {
+      "pairs": [
+        {
+          "phase": "complete",
+          "run_overlap_ms": 8738,
+          "overlap_after_both_emitted_ms": 8388,
+          "runs": [
+            {
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "status": "completed",
+              "start": "2026-12-02T09:01:39.826+00:00",
+              "first_output": "2026-12-02T09:01:40.178+00:00",
+              "end": "2026-12-02T09:01:48.963+00:00",
+              "wall_ms": 9137,
+              "output_chars": 186,
+              "cost_usd": null,
+              "tokens": null
+            },
+            {
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "status": "completed",
+              "start": "2026-12-02T09:01:40.225+00:00",
+              "first_output": "2026-12-02T09:01:40.575+00:00",
+              "end": "2026-12-02T09:01:50.064+00:00",
+              "wall_ms": 9839,
+              "output_chars": 187,
+              "cost_usd": null,
+              "tokens": null
+            }
+          ],
+          "same_ids_after_reload": true
+        },
+        {
+          "phase": "cancel",
+          "run_overlap_ms": 1573,
+          "overlap_after_both_emitted_ms": 1222,
+          "runs": [
+            {
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "status": "cancelled",
+              "start": "2026-12-02T09:01:51.594+00:00",
+              "first_output": "2026-12-02T09:01:51.945+00:00",
+              "end": "2026-12-02T09:01:53.532+00:00",
+              "wall_ms": 1939,
+              "output_chars": 31,
+              "cost_usd": null,
+              "tokens": null
+            },
+            {
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "status": "completed",
+              "start": "2026-12-02T09:01:51.959+00:00",
+              "first_output": "2026-12-02T09:01:52.310+00:00",
+              "end": "2026-12-02T09:02:01.808+00:00",
+              "wall_ms": 9849,
+              "output_chars": 187,
+              "cost_usd": null,
+              "tokens": null
+            }
+          ],
+          "same_ids_after_reload": true
+        }
+      ],
+      "shared_bot_in_distinct_groups": true,
+      "final_computer_assignments": [
+        null,
+        null
+      ],
+      "renderer_errors": [],
+      "packaged": false,
+      "package_evidence": "Electron launched from repository main/preload with local web entry",
+      "total_fixture_run_wall_ms": 35678
+    }
+  }
+}

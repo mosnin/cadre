@@ -1,0 +1,46 @@
+{
+  "cadre_source": "3f3d68d811679d45cb77256795f84da12804f7c4",
+  "burst_runtime_source": "9d154a7cfb6f434a7c110efdce7eee21e8469dcf",
+  "date_utc": "2026-12-02",
+  "native_clients": {
+    "passed": 2,
+    "duration_reported": "1.3m",
+    "web": "42.2s",
+    "desktop": "36.3s",
+    "command": "corepack pnpm exec tsx packages/testkit/src/cli/harness.ts --e2e --runtime=burst --spec=burst-independence.spec.ts",
+    "flags": "B03_DESKTOP=1 B03_HEADLESS_ELECTRON=1; loopback runner with explicit fixtures; see README"
+  },
+  "regressions": {
+    "passed": 211,
+    "files": 11,
+    "seconds": 5.16,
+    "coverage": [
+      "executor (including computer-required Pi and tool-capable Burst)",
+      "Pi runtime",
+      "scripted runtime",
+      "Burst adapter",
+      "computer lifecycle and fencing leases",
+      "computer control and takeover",
+      "computer screens",
+      "group mentions",
+      "thread targets",
+      "thread message pages",
+      "RPC router"
+    ]
+  },
+  "typechecks": [
+    "@cadre/adapters passed",
+    "@cadre/ui-web passed"
+  ],
+  "burst_tests": {
+    "passed": 11,
+    "seconds": 2.407
+  },
+  "not_run": [
+    "packaged clients",
+    "successful live provider pair",
+    "production deployment",
+    "full repository test sweep"
+  ],
+  "defaults_changed": false
+}

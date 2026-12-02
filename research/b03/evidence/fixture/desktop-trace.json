@@ -1,0 +1,1502 @@
+{
+  "evidence": "deterministic fixtures; not live models",
+  "client": "desktop",
+  "assignment": [
+    {
+      "id": "cmx5wco5n004oggqfz6s4c0cj",
+      "computerId": "cmx5wco5m004nggqfv3qu5xzb"
+    },
+    {
+      "id": "cmx5wcowy004sggqfd40t25sj",
+      "computerId": "cmx5wco5m004nggqfv3qu5xzb"
+    }
+  ],
+  "intervention": "Synthetic bot computerId cleared through database before normal composer execution; product creation still assigns computers",
+  "after": [
+    {
+      "id": "cmx5wcowy004sggqfd40t25sj",
+      "computerId": null,
+      "modelProvider": "fixture",
+      "modelId": "beta"
+    },
+    {
+      "id": "cmx5wco5n004oggqfz6s4c0cj",
+      "computerId": null,
+      "modelProvider": "fixture",
+      "modelId": "beta"
+    }
+  ],
+  "pairs": [
+    {
+      "phase": "complete",
+      "reattached": [
+        "cmx5wcqaj0054ggqfge0v5p0i",
+        "cmx5wcqjz005aggqf8rmnv6uq"
+      ],
+      "reopenedRunIds": [
+        "cmx5wcqjz005aggqf8rmnv6uq",
+        "cmx5wcqaj0054ggqfge0v5p0i"
+      ],
+      "traces": [
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+          "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+          "provider": "fixture",
+          "model": "alpha",
+          "status": "completed",
+          "events": [
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 1,
+              "timestamp": "2026-12-02T09:01:39.825+00:00",
+              "type": "state",
+              "status": "queued",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 2,
+              "timestamp": "2026-12-02T09:01:39.826+00:00",
+              "type": "state",
+              "status": "running",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 3,
+              "timestamp": "2026-12-02T09:01:40.178+00:00",
+              "type": "text",
+              "text": "[Fixture "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 4,
+              "timestamp": "2026-12-02T09:01:40.531+00:00",
+              "type": "text",
+              "text": "alpha; "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 5,
+              "timestamp": "2026-12-02T09:01:40.883+00:00",
+              "type": "text",
+              "text": "no "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 6,
+              "timestamp": "2026-12-02T09:01:41.235+00:00",
+              "type": "text",
+              "text": "live "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 7,
+              "timestamp": "2026-12-02T09:01:41.586+00:00",
+              "type": "text",
+              "text": "model] "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 8,
+              "timestamp": "2026-12-02T09:01:41.937+00:00",
+              "type": "text",
+              "text": "Received: "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 9,
+              "timestamp": "2026-12-02T09:01:42.288+00:00",
+              "type": "text",
+              "text": "@Alpha "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 10,
+              "timestamp": "2026-12-02T09:01:42.639+00:00",
+              "type": "text",
+              "text": "Explain "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 11,
+              "timestamp": "2026-12-02T09:01:42.990+00:00",
+              "type": "text",
+              "text": "session "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 12,
+              "timestamp": "2026-12-02T09:01:43.341+00:00",
+              "type": "text",
+              "text": "identity "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 13,
+              "timestamp": "2026-12-02T09:01:43.692+00:00",
+              "type": "text",
+              "text": "and "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 14,
+              "timestamp": "2026-12-02T09:01:44.043+00:00",
+              "type": "text",
+              "text": "independent "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 15,
+              "timestamp": "2026-12-02T09:01:44.396+00:00",
+              "type": "text",
+              "text": "cancellation "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 16,
+              "timestamp": "2026-12-02T09:01:44.747+00:00",
+              "type": "text",
+              "text": "in "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 17,
+              "timestamp": "2026-12-02T09:01:45.098+00:00",
+              "type": "text",
+              "text": "this "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 18,
+              "timestamp": "2026-12-02T09:01:45.449+00:00",
+              "type": "text",
+              "text": "project "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 19,
+              "timestamp": "2026-12-02T09:01:45.800+00:00",
+              "type": "text",
+              "text": "with "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 20,
+              "timestamp": "2026-12-02T09:01:46.151+00:00",
+              "type": "text",
+              "text": "enough "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 21,
+              "timestamp": "2026-12-02T09:01:46.503+00:00",
+              "type": "text",
+              "text": "detail "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 22,
+              "timestamp": "2026-12-02T09:01:46.854+00:00",
+              "type": "text",
+              "text": "to "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 23,
+              "timestamp": "2026-12-02T09:01:47.205+00:00",
+              "type": "text",
+              "text": "observe "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 24,
+              "timestamp": "2026-12-02T09:01:47.557+00:00",
+              "type": "text",
+              "text": "overlapping "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 25,
+              "timestamp": "2026-12-02T09:01:47.908+00:00",
+              "type": "text",
+              "text": "output "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 26,
+              "timestamp": "2026-12-02T09:01:48.259+00:00",
+              "type": "text",
+              "text": "from "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 27,
+              "timestamp": "2026-12-02T09:01:48.610+00:00",
+              "type": "text",
+              "text": "two "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 28,
+              "timestamp": "2026-12-02T09:01:48.961+00:00",
+              "type": "text",
+              "text": "sessions. "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 29,
+              "timestamp": "2026-12-02T09:01:48.962+00:00",
+              "type": "accounting",
+              "wall_ms": 9137,
+              "output_chars": 186,
+              "cost_usd": null,
+              "token_usage": "reported separately when available"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqaj0054ggqfge0v5p0i",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 30,
+              "timestamp": "2026-12-02T09:01:48.963+00:00",
+              "type": "state",
+              "status": "completed"
+            }
+          ]
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+          "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+          "provider": "fixture",
+          "model": "beta",
+          "status": "completed",
+          "events": [
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 1,
+              "timestamp": "2026-12-02T09:01:40.223+00:00",
+              "type": "state",
+              "status": "queued",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 2,
+              "timestamp": "2026-12-02T09:01:40.225+00:00",
+              "type": "state",
+              "status": "running",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 3,
+              "timestamp": "2026-12-02T09:01:40.575+00:00",
+              "type": "text",
+              "text": "[Fixture "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 4,
+              "timestamp": "2026-12-02T09:01:40.928+00:00",
+              "type": "text",
+              "text": "beta; "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 5,
+              "timestamp": "2026-12-02T09:01:41.279+00:00",
+              "type": "text",
+              "text": "no "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 6,
+              "timestamp": "2026-12-02T09:01:41.630+00:00",
+              "type": "text",
+              "text": "live "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 7,
+              "timestamp": "2026-12-02T09:01:41.983+00:00",
+              "type": "text",
+              "text": "model] "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 8,
+              "timestamp": "2026-12-02T09:01:42.336+00:00",
+              "type": "text",
+              "text": "Received: "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 9,
+              "timestamp": "2026-12-02T09:01:42.687+00:00",
+              "type": "text",
+              "text": "@Beta "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 10,
+              "timestamp": "2026-12-02T09:01:43.037+00:00",
+              "type": "text",
+              "text": "Explain "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 11,
+              "timestamp": "2026-12-02T09:01:43.388+00:00",
+              "type": "text",
+              "text": "separately "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 12,
+              "timestamp": "2026-12-02T09:01:43.739+00:00",
+              "type": "text",
+              "text": "why "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 13,
+              "timestamp": "2026-12-02T09:01:44.091+00:00",
+              "type": "text",
+              "text": "one "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 14,
+              "timestamp": "2026-12-02T09:01:44.441+00:00",
+              "type": "text",
+              "text": "session "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 15,
+              "timestamp": "2026-12-02T09:01:44.796+00:00",
+              "type": "text",
+              "text": "may "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 16,
+              "timestamp": "2026-12-02T09:01:45.147+00:00",
+              "type": "text",
+              "text": "continue "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 17,
+              "timestamp": "2026-12-02T09:01:45.498+00:00",
+              "type": "text",
+              "text": "while "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 18,
+              "timestamp": "2026-12-02T09:01:45.849+00:00",
+              "type": "text",
+              "text": "another "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 19,
+              "timestamp": "2026-12-02T09:01:46.201+00:00",
+              "type": "text",
+              "text": "stops "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 20,
+              "timestamp": "2026-12-02T09:01:46.552+00:00",
+              "type": "text",
+              "text": "and "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 21,
+              "timestamp": "2026-12-02T09:01:46.903+00:00",
+              "type": "text",
+              "text": "why "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 22,
+              "timestamp": "2026-12-02T09:01:47.254+00:00",
+              "type": "text",
+              "text": "reopening "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 23,
+              "timestamp": "2026-12-02T09:01:47.605+00:00",
+              "type": "text",
+              "text": "the "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 24,
+              "timestamp": "2026-12-02T09:01:47.956+00:00",
+              "type": "text",
+              "text": "workspace "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 25,
+              "timestamp": "2026-12-02T09:01:48.308+00:00",
+              "type": "text",
+              "text": "must "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 26,
+              "timestamp": "2026-12-02T09:01:48.658+00:00",
+              "type": "text",
+              "text": "preserve "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 27,
+              "timestamp": "2026-12-02T09:01:49.009+00:00",
+              "type": "text",
+              "text": "the "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 28,
+              "timestamp": "2026-12-02T09:01:49.360+00:00",
+              "type": "text",
+              "text": "original "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 29,
+              "timestamp": "2026-12-02T09:01:49.712+00:00",
+              "type": "text",
+              "text": "run "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 30,
+              "timestamp": "2026-12-02T09:01:50.063+00:00",
+              "type": "text",
+              "text": "identity. "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 31,
+              "timestamp": "2026-12-02T09:01:50.063+00:00",
+              "type": "accounting",
+              "wall_ms": 9839,
+              "output_chars": 187,
+              "cost_usd": null,
+              "token_usage": "reported separately when available"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wcqjz005aggqf8rmnv6uq",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 32,
+              "timestamp": "2026-12-02T09:01:50.064+00:00",
+              "type": "state",
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "cancel",
+      "reattached": [
+        "cmx5wczds0074ggqf207klflg",
+        "cmx5wczno007aggqff9g8k0k4"
+      ],
+      "reopenedRunIds": [
+        "cmx5wczno007aggqff9g8k0k4",
+        "cmx5wczds0074ggqf207klflg"
+      ],
+      "traces": [
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wczds0074ggqf207klflg",
+          "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+          "provider": "fixture",
+          "model": "alpha",
+          "status": "cancelled",
+          "events": [
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 1,
+              "timestamp": "2026-12-02T09:01:51.593+00:00",
+              "type": "state",
+              "status": "queued",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 2,
+              "timestamp": "2026-12-02T09:01:51.594+00:00",
+              "type": "state",
+              "status": "running",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 3,
+              "timestamp": "2026-12-02T09:01:51.945+00:00",
+              "type": "text",
+              "text": "[Fixture "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 4,
+              "timestamp": "2026-12-02T09:01:52.295+00:00",
+              "type": "text",
+              "text": "alpha; "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 5,
+              "timestamp": "2026-12-02T09:01:52.651+00:00",
+              "type": "text",
+              "text": "no "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 6,
+              "timestamp": "2026-12-02T09:01:53.002+00:00",
+              "type": "text",
+              "text": "live "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 7,
+              "timestamp": "2026-12-02T09:01:53.353+00:00",
+              "type": "text",
+              "text": "model] "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 8,
+              "timestamp": "2026-12-02T09:01:53.532+00:00",
+              "type": "state",
+              "status": "cancelled"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczds0074ggqf207klflg",
+              "session_id": "195dd406917639d9fa72a70f45e18d28daf22161712a920dc4e59a251bc1b566",
+              "provider": "fixture",
+              "model": "alpha",
+              "seq": 9,
+              "timestamp": "2026-12-02T09:01:53.533+00:00",
+              "type": "accounting",
+              "wall_ms": 1939,
+              "output_chars": 31,
+              "cost_usd": null,
+              "token_usage": "reported separately when available"
+            }
+          ]
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wczno007aggqff9g8k0k4",
+          "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+          "provider": "fixture",
+          "model": "beta",
+          "status": "completed",
+          "events": [
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 1,
+              "timestamp": "2026-12-02T09:01:51.955+00:00",
+              "type": "state",
+              "status": "queued",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 2,
+              "timestamp": "2026-12-02T09:01:51.959+00:00",
+              "type": "state",
+              "status": "running",
+              "evidence": "fixture"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 3,
+              "timestamp": "2026-12-02T09:01:52.310+00:00",
+              "type": "text",
+              "text": "[Fixture "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 4,
+              "timestamp": "2026-12-02T09:01:52.661+00:00",
+              "type": "text",
+              "text": "beta; "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 5,
+              "timestamp": "2026-12-02T09:01:53.013+00:00",
+              "type": "text",
+              "text": "no "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 6,
+              "timestamp": "2026-12-02T09:01:53.363+00:00",
+              "type": "text",
+              "text": "live "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 7,
+              "timestamp": "2026-12-02T09:01:53.720+00:00",
+              "type": "text",
+              "text": "model] "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 8,
+              "timestamp": "2026-12-02T09:01:54.071+00:00",
+              "type": "text",
+              "text": "Received: "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 9,
+              "timestamp": "2026-12-02T09:01:54.422+00:00",
+              "type": "text",
+              "text": "@Beta "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 10,
+              "timestamp": "2026-12-02T09:01:54.773+00:00",
+              "type": "text",
+              "text": "Explain "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 11,
+              "timestamp": "2026-12-02T09:01:55.124+00:00",
+              "type": "text",
+              "text": "separately "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 12,
+              "timestamp": "2026-12-02T09:01:55.475+00:00",
+              "type": "text",
+              "text": "why "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 13,
+              "timestamp": "2026-12-02T09:01:55.826+00:00",
+              "type": "text",
+              "text": "one "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 14,
+              "timestamp": "2026-12-02T09:01:56.182+00:00",
+              "type": "text",
+              "text": "session "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 15,
+              "timestamp": "2026-12-02T09:01:56.533+00:00",
+              "type": "text",
+              "text": "may "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 16,
+              "timestamp": "2026-12-02T09:01:56.885+00:00",
+              "type": "text",
+              "text": "continue "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 17,
+              "timestamp": "2026-12-02T09:01:57.236+00:00",
+              "type": "text",
+              "text": "while "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 18,
+              "timestamp": "2026-12-02T09:01:57.588+00:00",
+              "type": "text",
+              "text": "another "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 19,
+              "timestamp": "2026-12-02T09:01:57.939+00:00",
+              "type": "text",
+              "text": "stops "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 20,
+              "timestamp": "2026-12-02T09:01:58.289+00:00",
+              "type": "text",
+              "text": "and "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 21,
+              "timestamp": "2026-12-02T09:01:58.641+00:00",
+              "type": "text",
+              "text": "why "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 22,
+              "timestamp": "2026-12-02T09:01:58.993+00:00",
+              "type": "text",
+              "text": "reopening "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 23,
+              "timestamp": "2026-12-02T09:01:59.344+00:00",
+              "type": "text",
+              "text": "the "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 24,
+              "timestamp": "2026-12-02T09:01:59.694+00:00",
+              "type": "text",
+              "text": "workspace "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 25,
+              "timestamp": "2026-12-02T09:02:00.045+00:00",
+              "type": "text",
+              "text": "must "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 26,
+              "timestamp": "2026-12-02T09:02:00.397+00:00",
+              "type": "text",
+              "text": "preserve "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 27,
+              "timestamp": "2026-12-02T09:02:00.749+00:00",
+              "type": "text",
+              "text": "the "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 28,
+              "timestamp": "2026-12-02T09:02:01.104+00:00",
+              "type": "text",
+              "text": "original "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 29,
+              "timestamp": "2026-12-02T09:02:01.456+00:00",
+              "type": "text",
+              "text": "run "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 30,
+              "timestamp": "2026-12-02T09:02:01.807+00:00",
+              "type": "text",
+              "text": "identity. "
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 31,
+              "timestamp": "2026-12-02T09:02:01.808+00:00",
+              "type": "accounting",
+              "wall_ms": 9849,
+              "output_chars": 187,
+              "cost_usd": null,
+              "token_usage": "reported separately when available"
+            },
+            {
+              "protocol": "burst.runtime/0.2",
+              "run_id": "cmx5wczno007aggqff9g8k0k4",
+              "session_id": "17e795293612223157fa6fb8e38447d59b4b2eb1b2fb0f2282ac27dff7c57213",
+              "provider": "fixture",
+              "model": "beta",
+              "seq": 32,
+              "timestamp": "2026-12-02T09:02:01.808+00:00",
+              "type": "state",
+              "status": "completed"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "sharedSelection": {
+    "groupId": "cmx5wcpes004yggqft8omni8c",
+    "secondGroupId": "cmx5wd8ts008dggqfktwjgzka",
+    "botId": "cmx5wco5n004oggqfz6s4c0cj",
+    "scope": "Bot.modelProvider/modelId",
+    "previousRuns": [
+      {
+        "id": "cmx5wczno007aggqff9g8k0k4",
+        "botId": "cmx5wcowy004sggqfd40t25sj",
+        "threadId": "cmx5wcpeu0051ggqfm96vmh4j",
+        "taskId": "cmx5wcznl0079ggqf2gksk571",
+        "status": "completed",
+        "trigger": "user",
+        "routineId": null,
+        "modelProvider": "fixture",
+        "modelId": "beta",
+        "error": null,
+        "startedAt": "2026-12-02T09:01:51.892Z",
+        "completedAt": "2026-12-02T09:02:01.820Z",
+        "createdAt": "2026-12-02T09:01:51.876Z"
+      },
+      {
+        "id": "cmx5wczds0074ggqf207klflg",
+        "botId": "cmx5wco5n004oggqfz6s4c0cj",
+        "threadId": "cmx5wcpeu0051ggqfm96vmh4j",
+        "taskId": "cmx5wczdq0073ggqfw6w4bhqf",
+        "status": "cancelled",
+        "trigger": "user",
+        "routineId": null,
+        "modelProvider": "fixture",
+        "modelId": "alpha",
+        "error": null,
+        "startedAt": "2026-12-02T09:01:51.534Z",
+        "completedAt": "2026-12-02T09:01:53.523Z",
+        "createdAt": "2026-12-02T09:01:51.520Z"
+      }
+    ],
+    "subsequent": {
+      "protocol": "burst.runtime/0.2",
+      "run_id": "cmx5wda42008jggqfyc73v836",
+      "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+      "provider": "fixture",
+      "model": "beta",
+      "status": "completed",
+      "events": [
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 1,
+          "timestamp": "2026-12-02T09:02:05.500+00:00",
+          "type": "state",
+          "status": "queued",
+          "evidence": "fixture"
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 2,
+          "timestamp": "2026-12-02T09:02:05.501+00:00",
+          "type": "state",
+          "status": "running",
+          "evidence": "fixture"
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 3,
+          "timestamp": "2026-12-02T09:02:05.852+00:00",
+          "type": "text",
+          "text": "[Fixture "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 4,
+          "timestamp": "2026-12-02T09:02:06.203+00:00",
+          "type": "text",
+          "text": "beta; "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 5,
+          "timestamp": "2026-12-02T09:02:06.553+00:00",
+          "type": "text",
+          "text": "no "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 6,
+          "timestamp": "2026-12-02T09:02:06.905+00:00",
+          "type": "text",
+          "text": "live "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 7,
+          "timestamp": "2026-12-02T09:02:07.256+00:00",
+          "type": "text",
+          "text": "model] "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 8,
+          "timestamp": "2026-12-02T09:02:07.606+00:00",
+          "type": "text",
+          "text": "Received: "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 9,
+          "timestamp": "2026-12-02T09:02:07.957+00:00",
+          "type": "text",
+          "text": "@Alpha "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 10,
+          "timestamp": "2026-12-02T09:02:08.308+00:00",
+          "type": "text",
+          "text": "Confirm "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 11,
+          "timestamp": "2026-12-02T09:02:08.659+00:00",
+          "type": "text",
+          "text": "the "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 12,
+          "timestamp": "2026-12-02T09:02:09.010+00:00",
+          "type": "text",
+          "text": "selected "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 13,
+          "timestamp": "2026-12-02T09:02:09.361+00:00",
+          "type": "text",
+          "text": "model "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 14,
+          "timestamp": "2026-12-02T09:02:09.712+00:00",
+          "type": "text",
+          "text": "in "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 15,
+          "timestamp": "2026-12-02T09:02:10.063+00:00",
+          "type": "text",
+          "text": "this "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 16,
+          "timestamp": "2026-12-02T09:02:10.414+00:00",
+          "type": "text",
+          "text": "group "
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 17,
+          "timestamp": "2026-12-02T09:02:10.415+00:00",
+          "type": "accounting",
+          "wall_ms": 4914,
+          "output_chars": 88,
+          "cost_usd": null,
+          "token_usage": "reported separately when available"
+        },
+        {
+          "protocol": "burst.runtime/0.2",
+          "run_id": "cmx5wda42008jggqfyc73v836",
+          "session_id": "f2893f7c87b5e12024839be065e7ac269c89a2056bbb01ed4e472cf0df812352",
+          "provider": "fixture",
+          "model": "beta",
+          "seq": 18,
+          "timestamp": "2026-12-02T09:02:10.415+00:00",
+          "type": "state",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

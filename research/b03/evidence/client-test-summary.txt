@@ -1,0 +1,3 @@
+  ✓  1 [chromium] › e2e/burst-independence.spec.ts:262:1 › web B03 text session protocol (42.2s)
+  ✓  2 [chromium] › e2e/burst-independence.spec.ts:265:1 › desktop B03 text session protocol (36.3s)
+  2 passed (1.3m)
