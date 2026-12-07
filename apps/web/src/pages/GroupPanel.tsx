@@ -53,7 +53,7 @@ function MemberPicker({
               checked ? "bg-muted" : "hover:bg-accent"
             }`}
           >
-            <BotAvatar color={bot.color} identity={bot.id} size={32} status={bot.status} />
+            <BotAvatar name={bot.name} identity={bot.id} size={32} status={bot.status} />
             <span className="flex-1 text-[15px] text-foreground" dir="auto">
               {bot.name}
             </span>

@@ -7,8 +7,9 @@
  * underneath is the agent's colour gradient, not a second invented orb.
  */
 import { LIVE_ORB_MIN_SIZE, orbGradientStops } from "@cadre/core";
-import { lazy, memo, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, memo, Suspense, useEffect, useState } from "react";
 import { cn } from "./lib/utils.js";
+import { useReducedMotion } from "./reduced-motion.js";
 import "./styles.css";
 
 export type OrbState = "idle" | "connecting" | "listening" | "speaking" | "muted";
@@ -17,23 +18,6 @@ const LiveOrb = lazy(async () => {
   const module = await import("./orb-avatar-live.js");
   return { default: module.LiveOrb };
 });
-
-function subscribeToReducedMotion(onChange: () => void) {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return () => undefined;
-  }
-  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-
-function reducedMotionSnapshot() {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
 
 export interface OrbAvatarProps {
   /** The agent's colour. Every stop the orb draws comes from it. */
@@ -52,11 +36,7 @@ export const OrbAvatar = memo(function OrbAvatar({
   volume = 0,
   className,
 }: OrbAvatarProps) {
-  const reducedMotion = useSyncExternalStore(
-    subscribeToReducedMotion,
-    reducedMotionSnapshot,
-    () => false,
-  );
+  const reducedMotion = useReducedMotion();
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     setHydrated(true);

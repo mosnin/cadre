@@ -514,7 +514,7 @@ function Thread() {
             />
           ) : currentBot ? (
             <BotAvatar
-              color={currentBot.color}
+              name={currentBot.name}
               identity={currentBot.id}
               size={34}
               status={currentBotStatus}
@@ -1415,7 +1415,7 @@ function Thread() {
           {activityBotId ? (
             <View style={{ paddingTop: 22 }}>
               <BotAvatar
-                color={activityBot?.color ?? tokens.mutedForeground}
+                name={activityBot?.name ?? ""}
                 identity={activityBotId}
                 size={inGroup ? 20 : 28}
                 status={activityStatus}
@@ -1440,7 +1440,6 @@ function Thread() {
                 groupId={groupId}
                 message={message}
                 botName={name}
-                bots={mentionBots}
                 members={snap?.members}
                 replyPreview={
                   message.replyToMessageId ? messagesById.get(message.replyToMessageId) : undefined
@@ -1485,7 +1484,7 @@ function Thread() {
         }}
       >
         <BotAvatar
-          color={currentBot.color}
+          name={currentBot.name}
           identity={currentBot.id}
           size={28}
           status={currentBotStatus}
@@ -1514,7 +1513,7 @@ function Thread() {
                 zIndex: workingGroupBots.length - index,
               }}
             >
-              <BotAvatar color={bot.color} identity={bot.botId} size={28} status={bot.status} />
+              <BotAvatar name={bot.name} identity={bot.botId} size={28} status={bot.status} />
             </View>
           ))}
         </View>
@@ -2271,7 +2270,6 @@ type MessageActionProps = Pick<
 const MessageBubble = memo(function MessageBubble({
   botId,
   botName,
-  bots,
   groupId,
   message,
   members,
@@ -2284,7 +2282,6 @@ const MessageBubble = memo(function MessageBubble({
 }: {
   botId: string;
   botName?: string;
-  bots: MobileBot[];
   groupId?: string;
   message: MobileMessage;
   members?: MobileSnapshot["members"];
@@ -2357,10 +2354,6 @@ const MessageBubble = memo(function MessageBubble({
     const label = sent
       ? t("Messaged {peer}", { peer: peer ?? t("Bot") })
       : t("Message from {peer}", { peer: peer ?? t("Bot") });
-    const peerColor =
-      bots.find((bot) => bot.id === peerBotId)?.color ??
-      members?.find((member) => member.botId === peerBotId)?.color ??
-      tokens.mutedForeground;
     // Compact receipt only: peer bodies stay out of the human thread.
     // Full view-only peer chat is web-first; mobile keeps the chip without expand.
     return (
@@ -2377,7 +2370,7 @@ const MessageBubble = memo(function MessageBubble({
           gap: 6,
         }}
       >
-        <BotAvatar color={peerColor} identity={peerBotId} size={16} />
+        <BotAvatar name={peer ?? ""} identity={peerBotId} size={16} />
         <Text
           numberOfLines={1}
           style={{ color: tokens.mutedForeground, fontSize: 13.5, flexShrink: 1 }}

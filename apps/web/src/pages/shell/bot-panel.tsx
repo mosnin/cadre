@@ -14,11 +14,11 @@ import {
 } from "@cadre/contracts";
 import { ORB_PRESETS } from "@cadre/core";
 import {
-  BotAvatar,
   Button,
   Input,
   NativeSelect,
   NativeSelectOption,
+  OrbAvatar,
   Switch,
   Textarea,
   Toggle,
@@ -337,9 +337,11 @@ export function BotSettings({
   return (
     <div data-testid="bot-settings">
       <div className="flex justify-center">
-        {/* Draws the colour being chosen, not the saved one, so the swatches
-            below are a preview rather than a promise. */}
-        <BotAvatar color={color} identity={bot.id} size={64} status={bot.status} />
+        {/* The colour is the agent's voice: it paints the orb of a call, while
+            its cell everywhere else is honey. Draws the colour being chosen,
+            not the saved one, so the swatches below are a preview rather than
+            a promise. */}
+        <OrbAvatar color={color} size={64} />
       </div>
       <fieldset className="mt-4">
         <legend className="sr-only">

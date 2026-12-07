@@ -42,7 +42,55 @@ export type ColorTokens = {
   overlay: string;
   scrollbar: string;
   scrollbarHover: string;
+  /**
+   * Honey is Cadre's identity colour. It fills the honeycomb cell that draws
+   * an agent, a group or a workspace, from `honeyFrom` at the top to
+   * `honeyTo` at the bottom, with `honeyInk` initials and a `honeySheen`
+   * highlight. Nothing else in the app is honey.
+   */
+  honeyFrom: string;
+  honeyTo: string;
+  honeyInk: string;
+  honeySheen: string;
+  /**
+   * The blueprint art behind the rail's header. `railArtTop`, `railArtMid`
+   * and `railArtBottom` are the paper, deep on the left so
+   * `railArtForeground` reads on it; the rest are its glows and linework.
+   */
+  railArtTop: string;
+  railArtMid: string;
+  railArtBottom: string;
+  railArtHighlight: string;
+  railArtSecondary: string;
+  railArtTertiary: string;
+  railArtGlow: string;
+  railArtGlowSecondary: string;
+  railArtGlowWarm: string;
+  railArtLine: string;
+  railArtGrid: string;
+  railArtForeground: string;
 };
+
+/** Pigments that read on both themes, so light and dark share them. */
+const sharedHoney = {
+  honeyInk: "#2D1A0A",
+  honeySheen: "#FFFFFF",
+  railArtHighlight: "#FFF6C9",
+  railArtSecondary: "#F6BB3F",
+  railArtTertiary: "#E97904",
+  railArtGlow: "#FFF9BE",
+  railArtGlowSecondary: "#F2CE59",
+  railArtGlowWarm: "#FFE1B6",
+  railArtLine: "#FFF7D9",
+  railArtGrid: "#FFF8E6",
+  railArtForeground: "#FFFFFF",
+} as const;
+
+/** Tokens whose light and dark values are the same on purpose. */
+export const THEME_INDEPENDENT_TOKENS: readonly (keyof ColorTokens)[] = [
+  "destructiveForeground",
+  ...(Object.keys(sharedHoney) as (keyof typeof sharedHoney)[]),
+];
 
 export const darkTokens = {
   background: "#1C1C1C",
@@ -75,6 +123,12 @@ export const darkTokens = {
   overlay: "rgba(0, 0, 0, 0.62)",
   scrollbar: "#444444",
   scrollbarHover: "#686868",
+  honeyFrom: "#F2C53A",
+  honeyTo: "#D07B00",
+  railArtTop: "#BC8800",
+  railArtMid: "#9A5B00",
+  railArtBottom: "#572A00",
+  ...sharedHoney,
 } as const satisfies ColorTokens;
 
 export const lightTokens = {
@@ -108,6 +162,12 @@ export const lightTokens = {
   overlay: "rgba(20, 20, 22, 0.45)",
   scrollbar: "#C8C8C8",
   scrollbarHover: "#A8A8A8",
+  honeyFrom: "#FFDC4C",
+  honeyTo: "#ED9300",
+  railArtTop: "#EBB00F",
+  railArtMid: "#CA7500",
+  railArtBottom: "#894100",
+  ...sharedHoney,
 } as const satisfies ColorTokens;
 
 /** Dark palette. Prefer `tokensForAppearance` when theme-aware. */

@@ -2876,7 +2876,7 @@ export function ShellPage() {
               <div className="app-no-drag flex shrink-0 items-center gap-2">
                 <Popover open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
                   <PopoverTrigger
-                    className="app-no-drag inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-foreground hover:bg-muted md:size-7 md:justify-center md:rounded-md md:px-0"
+                    className="app-no-drag inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-rail-art-foreground hover:bg-rail-art-foreground/15 md:size-7 md:justify-center md:rounded-md md:px-0"
                     title={t`Create`}
                     aria-label={t`Create`}
                     data-testid="create-menu-trigger"
@@ -3379,7 +3379,7 @@ export function ShellPage() {
                             >
                               {item.kind === "bot" ? (
                                 <BotAvatar
-                                  color={item.chat.color}
+                                  name={item.chat.name}
                                   identity={item.chat.id}
                                   size={pinnedShelf ? 82 : desktopLayout ? 28 : 46}
                                   status={item.chat.status}
@@ -3518,7 +3518,7 @@ export function ShellPage() {
                           className="flex items-center gap-2 rounded-lg px-2.5 py-2"
                         >
                           <BotAvatar
-                            color={bot.color}
+                            name={bot.name}
                             identity={bot.id}
                             size={28}
                             status={bot.status}
@@ -3659,7 +3659,7 @@ export function ShellPage() {
                 />
               ) : active ? (
                 <BotAvatar
-                  color={active.color}
+                  name={active.name}
                   identity={active.id}
                   size={26}
                   status={active.status}
@@ -3817,7 +3817,6 @@ export function ShellPage() {
               setPeerConversation(peer);
             }}
             memberName={resolveTranscriptMemberName}
-            peerBot={resolveTranscriptBot}
             onRefresh={refreshActiveThread}
             onBotChanged={refreshBots}
             onAddRoutine={addSkillRoutine}
@@ -4542,12 +4541,8 @@ export function ShellPage() {
           <PeerMessagesOverlay
             botId={active.id}
             botName={active.name}
-            botColor={active.color}
             peerBotId={peerConversation.peerBotId}
             peerBotName={peerConversation.peerBotName}
-            peerBotColor={
-              resolveTranscriptBot(peerConversation.peerBotId)?.color ?? FALLBACK_BOT_COLOR
-            }
             onClose={() => setPeerConversation(null)}
           />
         ) : null}
@@ -4596,12 +4591,7 @@ export function ShellPage() {
               <PanelLeftOpen size={20} aria-hidden="true" />
             </Button>
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <BotAvatar
-                color={active.color}
-                identity={active.id}
-                size={28}
-                status={active.status}
-              />
+              <BotAvatar name={active.name} identity={active.id} size={28} status={active.status} />
               {recordingSkill ? (
                 <TeachRecordingChrome
                   recording={recordingSkill}
@@ -4776,7 +4766,6 @@ const Transcript = memo(function Transcript({
   onJumpToMessage,
   onOpenPeerMessages,
   memberName,
-  peerBot,
   onRefresh,
   onBotChanged,
   onAddRoutine,
@@ -4800,7 +4789,6 @@ const Transcript = memo(function Transcript({
   onJumpToMessage: (messageId: string) => void;
   onOpenPeerMessages: (peer: { peerBotId: string; peerBotName: string }) => void;
   memberName?: (botId: string | undefined) => string | undefined;
-  peerBot: (botId: string) => { color: string; status?: string } | undefined;
   onRefresh: () => Promise<void>;
   onBotChanged: () => Promise<void>;
   onAddRoutine: (name: string, prompt: string) => void;
@@ -4990,7 +4978,6 @@ const Transcript = memo(function Transcript({
                         : undefined
                   }
                   memberName={memberName}
-                  peerBot={peerBot}
                   replyPreview={
                     message.replyToMessageId ? messageById.get(message.replyToMessageId) : undefined
                   }
@@ -5710,7 +5697,7 @@ function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
       </span>
     );
   }
-  return <BotAvatar color={mention.color ?? FALLBACK_BOT_COLOR} identity={mention.id} size={16} />;
+  return <BotAvatar name={mention.name} identity={mention.id} size={16} />;
 }
 
 function MentionChipIcon({ mention }: { mention: ComposerMention }) {
@@ -5727,7 +5714,7 @@ function MentionChipIcon({ mention }: { mention: ComposerMention }) {
       </span>
     );
   }
-  return <BotAvatar color={mention.color ?? FALLBACK_BOT_COLOR} identity={mention.id} size={16} />;
+  return <BotAvatar name={mention.name} identity={mention.id} size={16} />;
 }
 
 function previewMessageText(message: ThreadMessage): string {
@@ -5863,7 +5850,6 @@ const MessageView = memo(function MessageView({
   onOpenPeerMessages,
   speakerName,
   memberName,
-  peerBot,
   replyPreview,
   replyToMessageId,
   onJumpToMessage,
@@ -5882,7 +5868,6 @@ const MessageView = memo(function MessageView({
   onOpenPeerMessages: (peer: { peerBotId: string; peerBotName: string }) => void;
   speakerName?: string;
   memberName?: (botId: string | undefined) => string | undefined;
-  peerBot: (botId: string) => { color: string; status?: string } | undefined;
   replyPreview?: ThreadMessage;
   replyToMessageId?: string;
   onJumpToMessage?: (messageId: string) => void;
@@ -5988,7 +5973,7 @@ const MessageView = memo(function MessageView({
             <CollaborationMarker
               key={i}
               ariaLabel={label}
-              color={peerBot(peerBotId)?.color ?? FALLBACK_BOT_COLOR}
+              name={peer}
               identity={peerBotId}
               label={label}
               onClick={() => onOpenPeerMessages({ peerBotId, peerBotName: peer })}

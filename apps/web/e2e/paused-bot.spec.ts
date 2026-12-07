@@ -43,9 +43,9 @@ for (const width of [390, 1440] as const) {
 
     const header = page.getByTestId("bot-settings-trigger");
     // A phone header has no room for the word, so it is only read out there;
-    // the still orb and Resume show it.
+    // the colourless cell and Resume show it.
     await expect(header.getByTestId("bot-paused")).toHaveText("Paused");
-    await expect(header.locator('.cadre-orb[data-orb-state="muted"]')).toHaveCount(1);
+    await expect(header.locator('.cadre-bot-cell[data-avatar-state="muted"]')).toHaveCount(1);
     const resume = page.getByRole("button", { name: "Resume", exact: true });
     await expect(resume).toBeVisible();
 
@@ -54,18 +54,18 @@ for (const width of [390, 1440] as const) {
       await page.evaluate((value) => localStorage.setItem("cadre.uiAppearance", value), theme);
       await page.reload();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(header.locator('.cadre-orb[data-orb-state="muted"]')).toHaveCount(1);
+      await expect(header.locator('.cadre-bot-cell[data-avatar-state="muted"]')).toHaveCount(1);
       if (width >= 640) await expect(header.getByTestId("bot-paused")).toBeVisible();
       const row = page.locator(`[data-roster-bot-id="${chiefId}"]`);
       if (width >= 768) {
         await expect(row).toContainText("Paused");
-        await expect(row.locator('.cadre-orb[data-orb-state="muted"]')).toHaveCount(1);
+        await expect(row.locator('.cadre-bot-cell[data-avatar-state="muted"]')).toHaveCount(1);
       }
       await captureScreenshot(page, testInfo, `paused-agent-${theme}-${width}`);
       if (width < 768) {
         await openNavigation(page);
         await expect(row).toContainText("Paused");
-        await expect(row.locator('.cadre-orb[data-orb-state="muted"]')).toHaveCount(1);
+        await expect(row.locator('.cadre-bot-cell[data-avatar-state="muted"]')).toHaveCount(1);
         await captureScreenshot(page, testInfo, `paused-agent-rail-${theme}-${width}`);
         await page.getByRole("button", { name: "Close navigation", exact: true }).click();
       }
@@ -79,6 +79,6 @@ for (const width of [390, 1440] as const) {
     await resumed;
     await expect(header.getByTestId("bot-paused")).toHaveCount(0);
     await expect(resume).toHaveCount(0);
-    await expect(header.locator('.cadre-orb[data-orb-state="muted"]')).toHaveCount(0);
+    await expect(header.locator('.cadre-bot-cell[data-avatar-state="muted"]')).toHaveCount(0);
   });
 }

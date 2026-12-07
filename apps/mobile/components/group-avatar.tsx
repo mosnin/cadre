@@ -40,7 +40,7 @@ export const GroupAvatar = memo(function GroupAvatar({
   if (members.length === 1) {
     return (
       <BotAvatar
-        color={firstMember.color}
+        name={firstMember.name ?? ""}
         identity={firstMember.botId ?? firstMember.name}
         size={size}
         status={firstMember.status}
@@ -70,7 +70,7 @@ export const GroupAvatar = memo(function GroupAvatar({
           }}
         >
           <BotAvatar
-            color={member.color}
+            name={member.name ?? ""}
             identity={member.botId ?? member.name}
             size={layout.miniSize}
             status={member.status}

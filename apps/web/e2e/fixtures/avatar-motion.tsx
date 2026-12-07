@@ -6,5 +6,5 @@ import { createRoot } from "react-dom/client";
 import "../../src/styles.css";
 
 createRoot(document.getElementById("root")!).render(
-  <BotAvatar color="#D9508A" size={120} status="running" />,
+  <BotAvatar name="Maya Chen" size={120} status="running" />,
 );

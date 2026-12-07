@@ -16,10 +16,13 @@ function agentStateFor(state: OrbState): AgentState {
 
 export function LiveOrb({
   color,
+  seedFrom,
   state,
   volume,
 }: {
   color: string;
+  /** Seeds the motion; defaults to the colour. */
+  seedFrom?: string;
   state: OrbState;
   volume: number;
 }) {
@@ -61,7 +64,7 @@ export function LiveOrb({
         <Orb
           className="pointer-events-none h-full w-full"
           colors={orbColors(color)}
-          seed={orbSeed(color)}
+          seed={orbSeed(seedFrom ?? color)}
           agentState={agentStateFor(state)}
           volumeMode="manual"
           getInputVolume={() => (state === "listening" ? volumeRef.current : 0)}

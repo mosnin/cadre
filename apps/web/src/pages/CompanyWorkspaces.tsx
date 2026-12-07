@@ -1,5 +1,5 @@
 import type { Space } from "@cadre/contracts";
-import { Button, Input } from "@cadre/ui-web";
+import { Button, HoneyCell, Input } from "@cadre/ui-web";
 import {
   CenterMorphModal,
   CenterMorphModalContent,
@@ -314,7 +314,7 @@ export function WorkspaceSwitcher({
             type="button"
             // 17px over a 48.5px row at 1920 in the reference, which is 13.5
             // over 38 at the width the rail is built to.
-            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-2 py-2 text-left text-xl font-medium tracking-tight hover:bg-muted md:min-h-[38px] md:rounded-lg md:px-1.5 md:py-0 md:text-[13.5px]"
+            className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-2 py-2 text-left text-xl font-medium tracking-tight hover:bg-rail-art-foreground/15 md:min-h-[38px] md:rounded-lg md:px-1.5 md:py-0 md:text-[13.5px]"
             aria-label={t`Switch workspace`}
           >
             <span className="truncate">{current?.name ?? t`Workspace`}</span>
@@ -339,7 +339,10 @@ export function WorkspaceSwitcher({
                     onSwitch(space.id, "/app");
                   }}
                 >
-                  {linked ? `${linked.companyName} / ${space.name}` : space.name}
+                  <HoneyCell name={space.name} size={20} />
+                  <span className="truncate">
+                    {linked ? `${linked.companyName} / ${space.name}` : space.name}
+                  </span>
                 </Button>
               );
             })}

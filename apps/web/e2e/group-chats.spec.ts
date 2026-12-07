@@ -96,12 +96,12 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
     .getByRole("button", { name: /^Draft team/ })
     .locator(".cadre-group-avatar");
   await expect(groupAvatar).toBeVisible();
-  // An agent is an orb now, so a group is two of them. The run in flight
-  // is marked on the official orb.
-  await expect(groupAvatar.locator(".cadre-orb")).toHaveCount(2);
+  // An agent is a honey cell, so a group is a cluster of them. The run in
+  // flight is marked on its member's cell.
+  await expect(groupAvatar.locator(".cadre-bot-cell")).toHaveCount(2);
   const workingAvatar = groupAvatar.locator('[data-working="true"]');
   await expect(workingAvatar).toHaveCount(1);
-  await expect(workingAvatar).toHaveAttribute("data-orb-state", "speaking");
+  await expect(workingAvatar).toHaveAttribute("data-avatar-state", "speaking");
   await captureScreenshot(page, testInfo, "group-avatar-active");
   await page.unroute("**/rpc/groups/list");
   await page.unroute("**/rpc/threads/get");
