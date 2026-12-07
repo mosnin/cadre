@@ -1388,6 +1388,10 @@ model AdmetosEventOutbox {
   occurredAt    DateTime @db.Timestamptz
   attempts      Int      @default(0)
   nextAttemptAt DateTime @default(now()) @db.Timestamptz
+  /// The W3C trace and span that wrote the row, when one was active. The publish
+  /// continues that trace with a child span, so it joins the request that caused it.
+  traceId       String?
+  spanId        String?
 
   @@index([nextAttemptAt])
   @@map("admetos_event_outbox")

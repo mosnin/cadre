@@ -4,7 +4,14 @@ import {
   type PrismaClient,
   setAdmetosEventPublishing,
 } from "@cadre/db";
-import { generateTraceId, getLogger, outgoingTraceparent, runWithLogContext } from "@cadre/logging";
+import {
+  generateSpanId,
+  generateTraceId,
+  getLogger,
+  type LogBindings,
+  outgoingTraceparent,
+  runWithLogContext,
+} from "@cadre/logging";
 
 /**
  * Publishing Cadre's domain events to the Admetos event bus.
@@ -84,6 +91,9 @@ export interface AdmetosOutboxRow {
   data: unknown;
   occurredAt: Date;
   attempts: number;
+  /** The trace and span that wrote the row, if one was active (@cadre/db activeAdmetosTrace). */
+  traceId?: string | null;
+  spanId?: string | null;
 }
 
 /** CloudEvents 1.0 plus the Admetos extensions, field for field. */
@@ -354,7 +364,7 @@ export function prismaAdmetosOutbox(prisma: PrismaClient): AdmetosOutboxStore {
             ORDER BY "nextAttemptAt"
             LIMIT ${limit}
             FOR UPDATE SKIP LOCKED)
-        RETURNING id, "orgId", type, subject, data, "occurredAt", attempts`;
+        RETURNING id, "orgId", type, subject, data, "occurredAt", attempts, "traceId", "spanId"`;
     },
     async claimFresh(type, subject, now, leaseUntil) {
       const rows = await prisma.$queryRaw<AdmetosOutboxRow[]>`
@@ -365,7 +375,7 @@ export function prismaAdmetosOutbox(prisma: PrismaClient): AdmetosOutboxStore {
               AND attempts = 0 AND "nextAttemptAt" <= ${now}
             LIMIT 1
             FOR UPDATE SKIP LOCKED)
-        RETURNING id, "orgId", type, subject, data, "occurredAt", attempts`;
+        RETURNING id, "orgId", type, subject, data, "occurredAt", attempts, "traceId", "spanId"`;
       return rows[0] ?? null;
     },
     async settle(row, settlement) {
@@ -468,6 +478,19 @@ export async function publishAdmetosEventAsAgent(
   return "left_for_drain";
 }
 
+/**
+ * The log context for one attempt at a row: the trace that wrote it (or a
+ * fresh one when none was active), and a new span whose parent is the span
+ * that wrote it. Every attempt at a row, retries included, is in that trace.
+ */
+export function admetosAttemptTrace(row: AdmetosOutboxRow): LogBindings {
+  return {
+    "trace.id": row.traceId ?? generateTraceId(),
+    "span.id": generateSpanId(),
+    ...(row.traceId && row.spanId ? { "parent.span.id": row.spanId } : {}),
+  };
+}
+
 /** Attempt every due row, at most `limit` per call. */
 export async function drainAdmetosOutbox(
   store: AdmetosOutboxStore,
@@ -479,8 +502,8 @@ export async function drainAdmetosOutbox(
   const rows = await store.claimDue(limit, new Date(now), new Date(now + ADMETOS_OUTBOX_LEASE_MS));
   const settled: AdmetosSettlement[] = [];
   for (const row of rows) {
-    // Each attempt is one trace: its token mint, its publish and its log lines share the id.
-    const settlement = await runWithLogContext({ "trace.id": generateTraceId() }, async () => {
+    // The attempt's token mint, publish and log lines share the trace that wrote the row.
+    const settlement = await runWithLogContext(admetosAttemptTrace(row), async () => {
       const result = await attemptAdmetosOutboxRow(row, store, config, deps);
       if (result.kind === "dropped")
         getLogger().warn("admetos.event.dropped", {

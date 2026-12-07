@@ -1,3 +1,4 @@
+import { runWithLogContext } from "@cadre/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type AdmetosOutboxEvent,
@@ -86,6 +87,32 @@ describe("Admetos event outbox", () => {
     expect(await enqueueAdmetosEvent(tx, event)).toBe(true);
     expect(await enqueueAdmetosEvent(tx, event)).toBe(false);
     expect(rows).toHaveLength(1);
+  });
+
+  it("stores the trace and span that wrote the row, and nothing when none is active", async () => {
+    setAdmetosEventPublishing({ issuer });
+    const traced = fakeTx({ admetosIssuer: issuer, admetosOrgId: "org_linked01" });
+    await runWithLogContext(
+      { "trace.id": "4bf92f3577b34da6a3ce929d0e0e4736", "span.id": "00f067aa0ba902b7" },
+      () => enqueueAdmetosEvent(traced.tx, event),
+    );
+    expect(traced.rows[0]).toMatchObject({
+      traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+      spanId: "00f067aa0ba902b7",
+    });
+
+    for (const bindings of [
+      {},
+      { "trace.id": "4bf92f3577b34da6a3ce929d0e0e4736" },
+      { "trace.id": "not-a-trace", "span.id": "00f067aa0ba902b7" },
+      { "trace.id": "0".repeat(32), "span.id": "00f067aa0ba902b7" },
+    ]) {
+      const { tx, rows } = fakeTx({ admetosIssuer: issuer, admetosOrgId: "org_linked01" });
+      await runWithLogContext(bindings, () => enqueueAdmetosEvent(tx, event));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).not.toHaveProperty("traceId");
+      expect(rows[0]).not.toHaveProperty("spanId");
+    }
   });
 
   it("derives a deterministic ULID-layout id from the time and the source row", () => {

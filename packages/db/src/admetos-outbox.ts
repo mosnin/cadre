@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { formatTraceparent, getLogContext, parseTraceparent } from "@cadre/logging";
 import type { AdmetosLink, AdmetosObjectCard } from "./admetos-objects.js";
 import type { Prisma } from "./client.js";
 
@@ -68,6 +69,19 @@ export function admetosEventId(occurredAt: Date, sourceKey: string): string {
 }
 
 /**
+ * The W3C trace and span this write runs in (a request's or a job's), or null
+ * when there is none. Stored on the row so its publish can continue the trace.
+ */
+export function activeAdmetosTrace(): { traceId: string; spanId: string } | null {
+  const ctx = getLogContext();
+  const traceId = ctx["trace.id"];
+  const spanId = ctx["span.id"];
+  if (typeof traceId !== "string" || typeof spanId !== "string") return null;
+  const parsed = parseTraceparent(formatTraceparent(traceId, spanId));
+  return parsed ? { traceId: parsed.traceId, spanId: parsed.spanId } : null;
+}
+
+/**
  * Record a change for the bus inside the caller's transaction, so it is
  * published if and only if the change commits. Does nothing while publishing
  * is off or when the space's organization is not linked to an Admetos org.
@@ -97,6 +111,7 @@ export async function enqueueAdmetosEvent(
         ...(event.links?.length ? { links: event.links.slice(0, MAX_LINKS) } : {}),
       } as unknown as Prisma.InputJsonValue,
       occurredAt: event.occurredAt,
+      ...activeAdmetosTrace(),
     },
     skipDuplicates: true,
   });

@@ -2,7 +2,11 @@ import { generateKeyPairSync, sign as signBytes, verify as verifyBytes } from "n
 import { enqueueAdmetosEvent, setAdmetosEventPublishing } from "@cadre/db";
 import {
   correlationBindings,
+  createLogger,
+  createTestSink,
   establishRequestCorrelation,
+  getLogger,
+  installLogger,
   parseTraceparent,
   runWithLogContext,
 } from "@cadre/logging";
@@ -286,7 +290,7 @@ describe("draining the Admetos outbox", () => {
     expect(new Set(spans).size).toBe(2);
   });
 
-  it("gives each drain attempt one trace for its token mint and its publish", async () => {
+  it("gives an attempt at an untraced row one trace for its token mint and its publish", async () => {
     const network = fakeNetwork();
     const { store } = memoryStore([row()]);
     await drainAdmetosOutbox(store, config, deps(network));
@@ -296,6 +300,90 @@ describe("draining the Admetos outbox", () => {
     expect(sent).toHaveLength(2);
     expect(sent[0]?.traceId).toMatch(/^[0-9a-f]{32}$/);
     expect(sent[1]?.traceId).toBe(sent[0]?.traceId);
+  });
+
+  it("continues the trace that wrote the row, as a child of its span, on every retry", async () => {
+    const written = { traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: "00f067aa0ba902b7" };
+    const sink = createTestSink();
+    const previous = getLogger();
+    installLogger(createLogger({ service: "test", level: "debug", sinks: [sink] }));
+    try {
+      const network = fakeNetwork([], [{ status: 502 }]);
+      const now = { t: 1_000_000 };
+      const { store, settled } = memoryStore([row(written)]);
+      await drainAdmetosOutbox(store, config, deps(network, now));
+      now.t += 30_000;
+      await drainAdmetosOutbox(store, config, deps(network, now));
+      expect(settled.map((s) => s.kind)).toEqual(["retry", "published"]);
+
+      const sent = network.calls.map((call) =>
+        parseTraceparent(new Headers(call.init.headers).get("traceparent") ?? undefined),
+      );
+      expect(sent).toHaveLength(4);
+      for (const parent of sent) {
+        expect(parent?.traceId).toBe(written.traceId);
+        expect(parent?.spanId).not.toBe(written.spanId);
+      }
+      expect(new Set(sent.map((parent) => parent?.spanId)).size).toBe(4);
+
+      const lines = sink.events.filter((event) => event.message === "admetos.request");
+      expect(lines).toHaveLength(4);
+      const attemptSpans = new Set<unknown>();
+      for (const line of lines) {
+        expect(line["trace.id"]).toBe(written.traceId);
+        expect(line["parent.span.id"]).toBe(written.spanId);
+        expect(line["span.id"]).toMatch(/^[0-9a-f]{16}$/);
+        expect(line["span.id"]).not.toBe(written.spanId);
+        attemptSpans.add(line["span.id"]);
+      }
+      // One span per attempt: its token mint and publish share it.
+      expect(attemptSpans.size).toBe(2);
+    } finally {
+      installLogger(previous);
+    }
+  });
+
+  it("carries a request's trace from the write to the publish", async () => {
+    setAdmetosEventPublishing({ issuer: config.issuer });
+    const rows: Record<string, unknown>[] = [];
+    const tx = {
+      space: {
+        findUnique: vi.fn(async () => ({
+          organization: { admetosIssuer: config.issuer, admetosOrgId: "org_linked01" },
+        })),
+      },
+      admetosEventOutbox: {
+        createMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+          rows.push(data);
+          return { count: 1 };
+        }),
+      },
+    };
+    const correlation = establishRequestCorrelation({
+      traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+    });
+    await runWithLogContext(correlationBindings(correlation), () =>
+      enqueueAdmetosEvent(tx as never, {
+        type: "run.completed",
+        sourceId: "event-1",
+        occurredAt: new Date("2026-12-07T12:00:00.000Z"),
+        spaceId: "space-1",
+        subject: "urn:admetos:cadre:run:run-1",
+        actor: { type: "agent", id: "bot-1" },
+        data: { runId: "run-1" },
+        object: { is: "run", title: "Run", state: "succeeded" },
+      }),
+    );
+    expect(rows[0]).toMatchObject({ traceId: correlation.traceId, spanId: correlation.spanId });
+
+    const network = fakeNetwork();
+    const stored = rows[0] as { traceId: string; spanId: string };
+    const { store } = memoryStore([row({ traceId: stored.traceId, spanId: stored.spanId })]);
+    await drainAdmetosOutbox(store, config, deps(network));
+    for (const call of network.calls)
+      expect(
+        parseTraceparent(new Headers(call.init.headers).get("traceparent") ?? undefined)?.traceId,
+      ).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
   });
 
   it("removes a published row on the first attempt", async () => {
