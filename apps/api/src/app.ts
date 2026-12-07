@@ -55,18 +55,22 @@ import {
   SmtpEmailProvider,
   SpaceMemoryProviderResolver,
   StripeBillingProvider,
+  startAdmetosEventConsumer,
   startAdmetosEventPublishing,
   WorkspaceIntegrations,
   workspaceProviderOverridesFromEnv,
 } from "@cadre/adapters";
 import {
+  ADMETOS_PROVIDER_ID,
   admetosOAuthFromEnv,
+  admetosSubject,
   blockedAuthPaths,
   companyOsOAuthFromEnv,
-  createAdmetosAgentVerifier,
+  createAdmetosTokenVerifier,
   createAuth,
   createCompanyOsCredential,
 } from "@cadre/auth";
+import { allowsRoute } from "@cadre/auth/codex-oauth";
 import { signupPolicyFromEnv } from "@cadre/core";
 import {
   createDb,
@@ -89,15 +93,18 @@ import { ORPCError, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { mountAdmetosEvents } from "./admetos-events-http.js";
 import { mountAdmetosManifest } from "./admetos-manifest.js";
 import { mountAdmetosObjects } from "./admetos-objects.js";
-import { mountCodexMcp } from "./codex-mcp-http.js";
+import { EXTERNAL_RPC_ENV, type ExternalRpcCaller, mountCodexMcp } from "./codex-mcp-http.js";
 import { mountCodexOAuth } from "./codex-oauth-http.js";
 import { mountCompanyWorkspaceRoutes } from "./company-workspaces.js";
 import { type AppEnv, loadEnv } from "./env.js";
+import { externalMcpAccess } from "./external-access.js";
 import { createMessagingInboundHandler } from "./messaging-inbound.js";
 import { mountMessagingWebhookRoutes } from "./messaging-webhook.js";
 import { createRouter } from "./router.js";
+import { apiSecurityHeaders } from "./security-headers.js";
 import { mountVoiceHttpRoutes } from "./voice.js";
 import { mountWebhookHttpRoutes } from "./webhook.js";
 import { mountWorkforceRoutes } from "./workforce.js";
@@ -386,6 +393,19 @@ export async function createApp(
   reconciler?.start();
   // Inert unless the Admetos event bus is configured; drains here only without a separate worker.
   const admetosEvents = startAdmetosEventPublishing(prisma, { drain: Boolean(inMemoryJobs) });
+  // Inert unless sign-in, the bus and ADMETOS_WEBHOOK_SECRET_KEY are configured:
+  // Govern's agent lifecycle and Accounts' membership changes.
+  const admetosConsumer = admetosOAuth
+    ? startAdmetosEventConsumer(prisma, {
+        // The route lives on the auth origin, where the manifest declares it.
+        apiUrl: env.authUrl,
+        reconcile: true,
+        personAccount: (subject) => ({
+          providerId: ADMETOS_PROVIDER_ID,
+          accountId: admetosSubject(admetosOAuth, subject),
+        }),
+      })
+    : null;
 
   const deploymentVoice =
     ["modal", "fly"].includes(env.sandboxProvider) && env.deploymentVoiceKey
@@ -463,6 +483,7 @@ export async function createApp(
   };
   const app = new Hono();
   app.use("*", requestLogging(logger));
+  app.use("*", apiSecurityHeaders());
   app.use(
     "*",
     cors({
@@ -474,6 +495,7 @@ export async function createApp(
     }),
   );
   mountAdmetosManifest(app, env);
+  mountAdmetosEvents(app, admetosConsumer?.deliveryDeps ?? null);
   mountAdmetosObjects(app, {
     prisma,
     webOrigin: env.webOrigin,
@@ -546,17 +568,27 @@ export async function createApp(
     app,
     codexOAuth,
     env.apiUrl,
-    admetosOAuth ? createAdmetosAgentVerifier(admetosOAuth) : null,
+    admetosOAuth ? externalMcpAccess(prisma, createAdmetosTokenVerifier(admetosOAuth)) : null,
   );
   app.use("/rpc/*", async (c, next) => {
     const origin = c.req.header("origin");
     if (origin && !isTrustedOrigin(origin, env)) {
       return c.json({ error: "Untrusted request origin" }, 403);
     }
-    const bearer = c.req.header("authorization")?.match(/^Bearer (cdr_at_[A-Za-z0-9_-]+)$/i)?.[1];
-    const delegated = bearer
-      ? await codexOAuth?.authenticate(bearer, new URL(c.req.url).pathname)
-      : null;
+    // Set only by the MCP endpoint's in-process request for a verified outside person.
+    const external = (c.env as Record<string, ExternalRpcCaller | undefined> | undefined)?.[
+      EXTERNAL_RPC_ENV
+    ];
+    if (external && !allowsRoute(external.scope, new URL(c.req.url).pathname))
+      return c.json({ error: "OAuth access is unavailable for this operation" }, 403);
+    const bearer = external
+      ? undefined
+      : c.req.header("authorization")?.match(/^Bearer (cdr_at_[A-Za-z0-9_-]+)$/i)?.[1];
+    const delegated = external
+      ? { userId: external.userId }
+      : bearer
+        ? await codexOAuth?.authenticate(bearer, new URL(c.req.url).pathname)
+        : null;
     if (bearer && !delegated)
       return c.json({ error: "OAuth access is unavailable for this operation" }, 403);
     if (delegated && oauthCredential) {
@@ -566,9 +598,9 @@ export async function createApp(
         return c.json({ error: "Sign in again" }, 401);
       }
     }
-    const session = bearer ? null : await getSession(sessionHeaders(c.req.raw));
+    const session = bearer || external ? null : await getSession(sessionHeaders(c.req.raw));
     const userId = delegated?.userId ?? session?.user.id;
-    const requestedSpaceId = c.req.header("x-cadre-space-id");
+    const requestedSpaceId = external ? external.spaceId : c.req.header("x-cadre-space-id");
     const actor = userId
       ? await requireMembership(prisma, userId, requestedSpaceId).catch(() => null)
       : null;
@@ -709,6 +741,7 @@ export async function createApp(
       await email?.drain?.();
       await reconciler?.stop();
       admetosEvents?.stop();
+      admetosConsumer?.stop();
       await jobs.close();
       await realtime.close();
       await connector.stop();

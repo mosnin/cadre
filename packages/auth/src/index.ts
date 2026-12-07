@@ -16,6 +16,7 @@ import {
 import {
   admetosBackchannelLogout,
   admetosOrgId,
+  admetosOrgRole,
   admetosPostLogoutRedirectURI,
   admetosSid,
 } from "./admetos-logout.js";
@@ -31,16 +32,18 @@ export {
   admetosSubject,
 } from "./admetos.js";
 export {
-  AdmetosAgentTokenError,
-  type AdmetosAgentVerifier,
-  createAdmetosAgentVerifier,
-  looksLikeJwt,
-} from "./admetos-agent-token.js";
-export {
   ADMETOS_BACKCHANNEL_LOGOUT_PATH,
   admetosBackchannelLogoutURI,
   admetosPostLogoutRedirectURI,
 } from "./admetos-logout.js";
+export {
+  ADMETOS_APP_AUDIENCE,
+  ADMETOS_READ_SCOPE,
+  ADMETOS_WRITE_SCOPE,
+  admetosAccess,
+  createAdmetosTokenVerifier,
+  looksLikeJwt,
+} from "./admetos-token.js";
 
 export {
   companyOsIdentity,
@@ -312,6 +315,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 data: {
                   admetosIssuer: orgId ? env.admetosOAuth.issuer : null,
                   admetosOrgId: orgId,
+                  // An org's outside agents land with an owner who signed in (admetos-agents.ts).
+                  admetosOrgRole: orgId ? admetosOrgRole(account?.idToken) : null,
                 },
               });
               return { data: { ...session, admetosSid: admetosSid(account?.idToken) } };

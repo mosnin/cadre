@@ -1,6 +1,12 @@
-import { AdmetosAgentTokenError, type AdmetosAgentVerifier, looksLikeJwt } from "@cadre/auth";
+import {
+  type ExternalPrincipal,
+  ExternalTokenError,
+  type ExternalTokenVerifier,
+  externalAccessScope,
+} from "@cadre/adapter-kit";
+import { looksLikeJwt } from "@cadre/auth";
 import { allowsRoute, type createCodexOAuth } from "@cadre/auth/codex-oauth";
-import { codexMcpTools } from "@cadre/contracts";
+import { type Actor, codexMcpTools } from "@cadre/contracts";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { readBoundedBody } from "./http-body.js";
@@ -17,11 +23,74 @@ const requestSchema = z.object({
     .passthrough()
     .optional(),
 });
+type PersonPrincipal = Extract<ExternalPrincipal, { kind: "person" }>;
+type AgentPrincipal = Extract<ExternalPrincipal, { kind: "agent" }>;
+
+export interface ExternalAgentBotView {
+  botId: string;
+  spaceId: string;
+  threadId: string | null;
+  name: string;
+}
+
+/**
+ * Bearer tokens from an outside identity provider (behind the provider-neutral
+ * ExternalTokenVerifier port). A person acts as the member, with the routes
+ * their token's access allows, in spaces their token's org reaches. An agent
+ * acts as its own bot and nothing else, read-only.
+ */
+export interface ExternalMcpAccess {
+  verify: ExternalTokenVerifier;
+  /** The member, in `spaceId` or their default space; null when the token's org does not reach it. */
+  person(principal: PersonPrincipal, spaceId?: string): Promise<Actor | null>;
+  /** The agent's bot, provisioned on first use. An error `isRefusal` accepts answers 403. */
+  agent(principal: AgentPrincipal): Promise<ExternalAgentBotView>;
+  agentMessages(bot: ExternalAgentBotView, limit: number): Promise<unknown>;
+  agentRuns(bot: ExternalAgentBotView, limit: number): Promise<unknown>;
+  /** Whether an error from `agent` is a refusal to show the caller. */
+  isRefusal(error: unknown): error is Error;
+}
+
+/** What an in-process request carries in place of a credential. Never reachable from the network. */
+export interface ExternalRpcCaller {
+  userId: string;
+  spaceId: string;
+  scope: string;
+}
+export const EXTERNAL_RPC_ENV = "cadreExternal";
+
+const limitSchema = { type: "integer", minimum: 1, maximum: 100 } as const;
+export const externalAgentTools = [
+  {
+    name: "cadre_agent_me",
+    description: "Read this agent's Cadre profile: its bot, space and conversation.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "cadre_agent_messages",
+    description: "Read the latest messages in this agent's own Cadre conversation.",
+    inputSchema: {
+      type: "object",
+      properties: { limit: limitSchema },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "cadre_agent_runs",
+    description: "Read this agent's latest runs in Cadre and their states.",
+    inputSchema: {
+      type: "object",
+      properties: { limit: limitSchema },
+      additionalProperties: false,
+    },
+  },
+] as const;
+
 export function mountCodexMcp(
   app: Hono,
   service: ReturnType<typeof createCodexOAuth> | null,
   apiUrl: string,
-  admetosAgents: AdmetosAgentVerifier | null = null,
+  external: ExternalMcpAccess | null = null,
 ) {
   const api = apiUrl.replace(/\/$/, "");
   const metadata = `${api}/.well-known/oauth-protected-resource/rpc/mcp`;
@@ -53,21 +122,39 @@ export function mountCodexMcp(
       { headers: { "Cache-Control": "no-store" } },
     );
   app.post("/rpc/mcp", async (c) => {
-    const token = c.req.header("authorization")?.match(/^Bearer (cdr_at_[A-Za-z0-9_-]+)$/i)?.[1];
-    const jwt = c.req.header("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
-    if (!token && admetosAgents && jwt && looksLikeJwt(jwt)) {
+    const authorization = c.req.header("authorization");
+    const token = authorization?.match(/^Bearer (cdr_at_[A-Za-z0-9_-]+)$/i)?.[1];
+    const jwt = authorization?.match(/^Bearer (\S+)$/i)?.[1];
+    let caller:
+      | { kind: "cadre"; token: string; scope: string }
+      | { kind: "person"; principal: PersonPrincipal; scope: string }
+      | { kind: "agent"; bot: ExternalAgentBotView };
+    if (!token && external && jwt && looksLikeJwt(jwt)) {
+      let principal: ExternalPrincipal;
       try {
-        await admetosAgents(jwt);
+        principal = await external.verify(jwt);
       } catch (error) {
-        if (error instanceof AdmetosAgentTokenError)
+        if (error instanceof ExternalTokenError)
           return failure(null, -32001, error.message, error.status);
         throw error;
       }
-      // Verified, but which Cadre space an Admetos agent acts in is not decided yet.
-      return failure(null, -32001, "Admetos agents cannot act in Cadre yet.", 403);
+      if (principal.kind === "agent") {
+        try {
+          caller = { kind: "agent", bot: await external.agent(principal) };
+        } catch (error) {
+          if (external.isRefusal(error)) return failure(null, -32001, error.message, 403);
+          throw error;
+        }
+      } else {
+        if (!(await external.person(principal)))
+          return failure(null, -32001, "Sign in to Cadre with this organization first.", 403);
+        caller = { kind: "person", principal, scope: externalAccessScope(principal.access) };
+      }
+    } else {
+      const grant = token ? await service?.authenticate(token, "/rpc/me") : null;
+      if (!grant || !token) return failure(null, -32001, "Sign in to Cadre.", 401);
+      caller = { kind: "cadre", token, scope: grant.scope };
     }
-    const grant = token ? await service?.authenticate(token, "/rpc/me") : null;
-    if (!grant) return failure(null, -32001, "Sign in to Cadre.", 401);
     const raw = await readBoundedBody(c.req.raw, 65536);
     if (raw === null) return failure(null, -32600, "Request too large", 413);
     let decoded: unknown;
@@ -81,6 +168,14 @@ export function mountCodexMcp(
     const body = parsed.data;
     const id = body.id ?? null;
     if (body.method.startsWith("notifications/")) return new Response(null, { status: 202 });
+    if (body.method === "initialize" && caller.kind === "agent")
+      return result(id, {
+        protocolVersion: "2025-03-26",
+        capabilities: { tools: {} },
+        serverInfo: { name: "cadre", version: "1.0.0" },
+        instructions:
+          "You are signed in to Cadre as your own bot. You can read your profile, your conversation and your runs.",
+      });
     if (body.method === "initialize")
       return result(id, {
         protocolVersion: "2025-03-26",
@@ -90,7 +185,9 @@ export function mountCodexMcp(
           "Discover spaces first. Select an accessible space for each operation. Task acceptance is not task completion; preserve clientNonce when recovering an uncertain send.",
       });
     if (body.method === "ping") return result(id, {});
-    const available = codexMcpTools.filter((t) => allowsRoute(grant.scope, `/rpc/${t.route}`));
+    if (caller.kind === "agent") return agentCall(id, caller.bot, body);
+    const scope = caller.scope;
+    const available = codexMcpTools.filter((t) => allowsRoute(scope, `/rpc/${t.route}`));
     if (body.method === "tools/list")
       return result(id, {
         tools: available.map(({ route: _route, method: _method, ...tool }) => tool),
@@ -109,16 +206,28 @@ export function mountCodexMcp(
     const { spaceId, ...input } = args;
     if (spaceId !== undefined && (typeof spaceId !== "string" || !spaceId || spaceId.length > 200))
       return failure(id, -32602, "Invalid space");
-    const response = await app.request(`${api}/rpc/${tool.route}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        ...(spaceId ? { "x-cadre-space-id": spaceId } : {}),
+    let env: Record<string, ExternalRpcCaller> | undefined;
+    if (caller.kind === "person") {
+      const actor = await external!.person(caller.principal, spaceId || undefined);
+      if (!actor) return failure(id, -32602, "Invalid space");
+      env = {
+        [EXTERNAL_RPC_ENV]: { userId: actor.userId, spaceId: actor.spaceId, scope: caller.scope },
+      };
+    }
+    const response = await app.request(
+      `${api}/rpc/${tool.route}`,
+      {
+        method: "POST",
+        headers: {
+          ...(caller.kind === "cadre" ? { Authorization: `Bearer ${caller.token}` } : {}),
+          "Content-Type": "application/json",
+          ...(spaceId && caller.kind === "cadre" ? { "x-cadre-space-id": spaceId } : {}),
+        },
+        body: JSON.stringify({ json: input }),
+        signal: c.req.raw.signal,
       },
-      body: JSON.stringify({ json: input }),
-      signal: c.req.raw.signal,
-    });
+      env,
+    );
     if (response.status === 401) return failure(id, -32001, "Sign in to Cadre.", 401);
     let payload: unknown;
     try {
@@ -143,6 +252,38 @@ export function mountCodexMcp(
       ...(!response.ok ? { isError: true } : {}),
     });
   });
+  const text = (id: unknown, value: unknown) =>
+    result(id, { content: [{ type: "text", text: JSON.stringify(value) }] });
+  async function agentCall(
+    id: unknown,
+    bot: ExternalAgentBotView,
+    body: { method: string; params?: { name?: string; arguments?: Record<string, unknown> } },
+  ) {
+    if (body.method === "tools/list")
+      return result(id, { tools: externalAgentTools.map((tool) => ({ ...tool })) });
+    if (body.method !== "tools/call") return failure(id, -32601, "Method not found");
+    const tool = externalAgentTools.find((t) => t.name === body.params?.name);
+    if (!tool) return failure(id, -32602, "Tool unavailable under this grant");
+    const args = body.params?.arguments ?? {};
+    if (Object.keys(args).some((k) => !Object.hasOwn(tool.inputSchema.properties, k)))
+      return failure(id, -32602, "Invalid arguments");
+    const limit = args.limit;
+    if (
+      limit !== undefined &&
+      (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 100)
+    )
+      return failure(id, -32602, "Invalid arguments");
+    if (tool.name === "cadre_agent_me")
+      return text(id, {
+        botId: bot.botId,
+        name: bot.name,
+        spaceId: bot.spaceId,
+        conversationId: bot.threadId,
+      });
+    if (tool.name === "cadre_agent_messages")
+      return text(id, await external!.agentMessages(bot, (limit as number | undefined) ?? 30));
+    return text(id, await external!.agentRuns(bot, (limit as number | undefined) ?? 20));
+  }
   app.get("/rpc/mcp", () => new Response(null, { status: 405 }));
   app.delete("/rpc/mcp", () => new Response(null, { status: 204 }));
 }

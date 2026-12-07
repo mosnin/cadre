@@ -1,6 +1,11 @@
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { ADMETOS_APP_AUDIENCE, createAdmetosAgentVerifier } from "./admetos-agent-token.js";
+import { admetosSubject } from "./admetos.js";
+import {
+  ADMETOS_APP_AUDIENCE,
+  admetosAccess,
+  createAdmetosTokenVerifier,
+} from "./admetos-token.js";
 
 const config = { issuer: "https://accounts.example", clientId: "cadre", clientSecret: "test" };
 type Key = Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
@@ -63,13 +68,15 @@ function sign(
 describe("Admetos agent tokens", () => {
   it("accepts an agent token and caches the issuer's keys", async () => {
     const fetcher = issuer();
-    const verify = createAdmetosAgentVerifier(config, fetcher);
+    const verify = createAdmetosTokenVerifier(config, fetcher);
     const agent = await verify(await sign());
     expect(agent).toEqual({
+      kind: "agent",
+      issuer: config.issuer,
       orgId: "org_abcdefgh",
       agentId: "agt_0123456789",
       name: "triage",
-      scopes: ["context:read"],
+      access: "read",
     });
     await verify(await sign());
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -77,9 +84,9 @@ describe("Admetos agent tokens", () => {
 
   it.each([
     [
-      "a person's token",
-      () => sign({ ...agentClaims, org: { ...agentClaims.org, role: "member" } }, { sub: "usr_1" }),
-      "A person's token cannot be used here",
+      "an agent mark without the other",
+      () => sign({ ...agentClaims, org: { ...agentClaims.org, role: "member" } }),
+      null,
     ],
     ["another app's audience", () => sign(undefined, { aud: "urn:admetos:app:operate" }), null],
     [
@@ -91,7 +98,7 @@ describe("Admetos agent tokens", () => {
     [
       "an expired token",
       () => sign(undefined, { iat: Math.floor(Date.now() / 1000) - 400 }),
-      "Agent token expired",
+      "Token expired",
     ],
     ["a lifetime over five minutes", () => sign(undefined, { lifetime: 3600 }), null],
     ["the wrong typ", () => sign(undefined, { typ: "JWT" }), null],
@@ -103,16 +110,16 @@ describe("Admetos agent tokens", () => {
     ],
     ["a session-bound token", () => sign({ ...agentClaims, sid: "s1" }), null],
   ])("refuses %s with a 401", async (_name, token, message) => {
-    const verify = createAdmetosAgentVerifier(config, issuer());
+    const verify = createAdmetosTokenVerifier(config, issuer());
     await expect(verify(await token())).rejects.toMatchObject({
       status: 401,
-      message: message ?? "Invalid agent token",
+      message: message ?? expect.stringMatching(/^Invalid (agent )?token$/),
     });
   });
 
   it("reloads the keys at most once for an unknown kid", async () => {
     const fetcher = issuer();
-    const verify = createAdmetosAgentVerifier(config, fetcher);
+    const verify = createAdmetosTokenVerifier(config, fetcher);
     await expect(verify(await sign(undefined, { kid: "k2", signer: other }))).rejects.toThrow();
     await expect(verify(await sign(undefined, { kid: "k2", signer: other }))).rejects.toThrow();
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -121,8 +128,67 @@ describe("Admetos agent tokens", () => {
   it("answers 503 when the issuer is unreachable, then recovers", async () => {
     const fetcher = issuer();
     fetcher.mockResolvedValueOnce(new Response("down", { status: 502 }));
-    const verify = createAdmetosAgentVerifier(config, fetcher);
+    const verify = createAdmetosTokenVerifier(config, fetcher);
     await expect(verify(await sign())).rejects.toMatchObject({ status: 503 });
     await expect(verify(await sign())).resolves.toMatchObject({ agentId: "agt_0123456789" });
+  });
+});
+
+const personClaims = {
+  org: { id: "org_abcdefgh", slug: "acme", name: "Acme", role: "member" },
+  scope: "openid context:read context:write",
+  client_id: "admetos-mcp-gateway",
+};
+
+describe("Admetos person tokens", () => {
+  it("accepts a person's token as the Cadre account its subject signed in as", async () => {
+    const verify = createAdmetosTokenVerifier(config, issuer());
+    const person = await verify(await sign(personClaims, { sub: "usr_ada" }));
+    expect(person).toEqual({
+      kind: "person",
+      issuer: config.issuer,
+      orgId: "org_abcdefgh",
+      providerId: "admetos",
+      accountId: admetosSubject(config, "usr_ada"),
+      access: "execute",
+    });
+  });
+
+  it.each([
+    [
+      "a delegated token",
+      () => sign({ ...personClaims, act: { sub: "agent:agt_0123456789" } }, { sub: "usr_ada" }),
+    ],
+    [
+      "an agent role",
+      () =>
+        sign({ ...personClaims, org: { ...personClaims.org, role: "guest" } }, { sub: "usr_ada" }),
+    ],
+    ["no client", () => sign({ ...personClaims, client_id: undefined }, { sub: "usr_ada" })],
+    [
+      "an agent claim",
+      () => sign({ ...personClaims, agent: { id: "agt_0123456789" } }, { sub: "usr_ada" }),
+    ],
+    ["no org", () => sign({ ...personClaims, org: undefined }, { sub: "usr_ada" })],
+  ])("refuses %s with a 401", async (_name, token) => {
+    const verify = createAdmetosTokenVerifier(config, issuer());
+    await expect(verify(await token())).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("refuses a token that grants nothing here with a 403", async () => {
+    const verify = createAdmetosTokenVerifier(config, issuer());
+    await expect(
+      verify(await sign({ ...personClaims, scope: "openid profile" }, { sub: "usr_ada" })),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("admetosAccess", () => {
+  it("reads with context:read, executes with context:write, grants nothing otherwise", () => {
+    expect(admetosAccess("context:read")).toBe("read");
+    expect(admetosAccess("context:read context:write")).toBe("execute");
+    expect(admetosAccess("context:write")).toBe("execute");
+    expect(admetosAccess("openid events:publish")).toBeNull();
+    expect(admetosAccess(undefined)).toBeNull();
   });
 });

@@ -223,6 +223,8 @@ export const appContract = {
     setComputer: oc.input(z.object({ botId: Id, mode: ComputerModeSchema })).output(BotSchema),
     archive: oc.input(botId).output(z.object({ ok: z.literal(true) })),
     restore: oc.input(botId).output(z.object({ ok: z.literal(true) })),
+    /** Resume a bot its outside agent authority paused. Pausing never resumes by itself. */
+    resume: oc.input(botId).output(z.object({ resumed: z.boolean() })),
     remove: oc
       .input(z.object({ botId: Id, deleteMemories: z.boolean().default(false) }))
       .output(z.object({ ok: z.literal(true) })),

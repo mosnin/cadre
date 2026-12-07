@@ -7,7 +7,7 @@ import {
   type SpaceBot,
 } from "@cadre/contracts";
 import { isUserFacingPeerCallback, userVisibleMessages } from "@cadre/core";
-import { cadreLink, cadreUrn } from "./admetos-objects.js";
+import { cadreLink, cadreUrn, governAgentLink } from "./admetos-objects.js";
 import { enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { PrismaClient } from "./client.js";
 import { type ComputerMode, ensureComputerRecord, parseComputerMode } from "./computers.js";
@@ -337,6 +337,8 @@ export function createRepos(prisma: PrismaClient) {
         modelProvider?: string | null;
         modelId?: string | null;
         thinkingLevel?: string | null;
+        /** An outside agent's profile: the issuer and agent id that vouch for it. */
+        admetos?: { issuer: string; agentId: string };
         initialMessage?: {
           role: "user" | "bot" | "system";
           blocks: MessageBlock[];
@@ -401,6 +403,8 @@ export function createRepos(prisma: PrismaClient) {
             modelProvider,
             modelId,
             thinkingLevel,
+            admetosIssuer: input.admetos?.issuer ?? null,
+            admetosAgentId: input.admetos?.agentId ?? null,
           },
         });
         const thread = await tx.thread.create({
@@ -451,14 +455,19 @@ export function createRepos(prisma: PrismaClient) {
           subject: cadreUrn("bot", created.id) ?? created.id,
           actor: input.parentBotId
             ? { type: "agent", id: input.parentBotId }
-            : { type: "user", id: actor.userId },
+            : input.admetos
+              ? { type: "agent", id: created.id }
+              : { type: "user", id: actor.userId },
           data: {
             agentId: created.id,
             spaceId: actor.spaceId,
             ...(input.parentBotId ? { parentAgentId: input.parentBotId } : {}),
           },
           object: { is: "agent", title: "Agent", status: "active" },
-          links: [cadreLink("from", "bot", input.parentBotId)].filter((link) => link !== null),
+          links: [
+            cadreLink("from", "bot", input.parentBotId),
+            governAgentLink(input.admetos?.agentId),
+          ].filter((link) => link !== null),
         });
         return tx.bot.findFirstOrThrow({
           where: { id: created.id },

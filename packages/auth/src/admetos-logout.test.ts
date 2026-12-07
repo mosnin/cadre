@@ -5,6 +5,7 @@ import { admetosSubject } from "./admetos.js";
 import {
   ADMETOS_BACKCHANNEL_LOGOUT_PATH,
   admetosOrgId,
+  admetosOrgRole,
   verifyAdmetosLogoutToken,
 } from "./admetos-logout.js";
 import { createAuth } from "./index.js";
@@ -347,7 +348,11 @@ describe("Admetos sessions", () => {
     expect(db.organization.linked).toEqual([
       {
         where: { slug: "user-ada", members: { some: { userId: "ada", role: "owner" } } },
-        data: { admetosIssuer: config.issuer, admetosOrgId: "org_signin01" },
+        data: {
+          admetosIssuer: config.issuer,
+          admetosOrgId: "org_signin01",
+          admetosOrgRole: "member",
+        },
       },
     ]);
   });
@@ -360,6 +365,9 @@ describe("Admetos sessions", () => {
     expect(admetosOrgId(token({}))).toBeNull();
     expect(admetosOrgId("not-a-jwt")).toBeNull();
     expect(admetosOrgId(null)).toBeNull();
+    expect(admetosOrgRole(token({ org: { id: "org_signin01", role: "owner" } }))).toBe("owner");
+    expect(admetosOrgRole(token({ org: { id: "org_signin01", role: "agent" } }))).toBeNull();
+    expect(admetosOrgRole(token({}))).toBeNull();
   });
 
   it("records no Admetos sid on a session opened any other way", async () => {

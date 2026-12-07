@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { outgoingTraceparent } from "@cadre/logging";
 import { createLocalJWKSet, type JSONWebKeySet } from "jose";
 
 /**
@@ -54,6 +55,7 @@ export function admetosDiscoveryUrl(config: AdmetosOAuthConfig) {
 export async function admetosIssuerKeys(config: AdmetosOAuthConfig, fetcher: typeof fetch) {
   const get = async (url: string) => {
     const response = await fetcher(url, {
+      headers: { traceparent: outgoingTraceparent() },
       redirect: "error",
       cache: "no-store",
       signal: AbortSignal.timeout(15000),
@@ -72,6 +74,7 @@ export async function admetosIssuerKeys(config: AdmetosOAuthConfig, fetcher: typ
 async function getJson(url: string, init: RequestInit, fetcher: typeof fetch) {
   const response = await fetcher(url, {
     ...init,
+    headers: { ...(init.headers as Record<string, string>), traceparent: outgoingTraceparent() },
     redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(15000),

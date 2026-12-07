@@ -9,7 +9,11 @@ import {
   mountAdmetosManifest,
 } from "./admetos-manifest.js";
 
-const env = { authUrl: "https://cadre.example.com", webOrigin: "https://cadre.example.com" };
+const env = {
+  authUrl: "https://cadre.example.com",
+  webOrigin: "https://cadre.example.com",
+  apiUrl: "https://cadre.example.com",
+};
 const issuer = "https://accounts.example.com";
 
 describe("Admetos app manifest", () => {
@@ -28,19 +32,40 @@ describe("Admetos app manifest", () => {
       "org:read",
       "offline_access",
       "events:publish",
+      "events:subscribe",
+      "context:read",
+      "context:write",
     ]);
+    expect(manifest.auth.agents).toEqual({ scopes: ["context:read"] });
     expect(manifest.auth.postLogoutRedirectUris).toEqual(["https://cadre.example.com/login"]);
     expect(manifest.auth.backchannelLogoutUri).toBe(
       "https://cadre.example.com/api/auth/admetos/backchannel-logout",
     );
-    expect(manifest.mcp).toBeUndefined();
+    expect(manifest.mcp).toEqual({ url: "https://cadre.example.com/rpc/mcp" });
     expect(manifest.events).toEqual({
       publishes: [
         { type: "com.admetos.cadre.run.completed" },
         { type: "com.admetos.cadre.run.failed" },
         { type: "com.admetos.cadre.agent.created" },
       ],
-      subscribes: [],
+      subscribes: [
+        {
+          filter: "com.admetos.govern.agent.status_changed",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+        {
+          filter: "com.admetos.govern.agent.deleted",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+        {
+          filter: "com.admetos.accounts.member.removed",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+        {
+          filter: "com.admetos.accounts.member.role_changed",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+      ],
     });
     expect(manifest.objects.map((o) => [o.kind, o.is, o.url])).toEqual([
       ["bot", "agent", "https://cadre.example.com/api/admetos/o/bot/{id}"],
@@ -54,6 +79,7 @@ describe("Admetos app manifest", () => {
     const manifest = admetosManifest({
       authUrl: "https://api.self-hosted.example",
       webOrigin: "https://app.self-hosted.example",
+      apiUrl: "https://api.self-hosted.example",
     });
     expect(manifest?.homepage).toBe("https://app.self-hosted.example/");
     expect(manifest?.auth.redirectUris).toEqual([
@@ -77,6 +103,7 @@ describe("Admetos app manifest", () => {
     mountAdmetosManifest(app, {
       authUrl: "http://127.0.0.1:5173",
       webOrigin: "http://127.0.0.1:5173",
+      apiUrl: "http://127.0.0.1:5173",
     });
     expect((await app.request(ADMETOS_MANIFEST_PATH)).status).toBe(404);
   });
@@ -190,6 +217,7 @@ const AppManifest = z.object({
       .min(1)
       .refine((s) => s.includes("openid"), "openid is required"),
     native: z.object({ redirectUris: z.array(LoopbackRedirectUri).min(1).max(10) }).optional(),
+    agents: z.object({ scopes: z.array(Scope).min(1) }).optional(),
   }),
   events: z
     .object({
@@ -247,6 +275,14 @@ const AppManifest = z.object({
   categories: z.array(z.string().max(40)).max(5).default([]),
 });
 
+const PERSON_SCOPES: readonly string[] = [
+  "openid",
+  "profile",
+  "email",
+  "offline_access",
+  "org:admin",
+];
+
 function manifestProblems(m: z.infer<typeof AppManifest>): string[] {
   const problems: string[] = [];
   for (const p of m.events.publishes) {
@@ -257,6 +293,13 @@ function manifestProblems(m: z.infer<typeof AppManifest>): string[] {
     problems.push("publishes events without events:publish scope");
   if (m.events.subscribes.length && !m.auth.scopes.includes("events:subscribe"))
     problems.push("subscribes to events without events:subscribe scope");
+  for (const scope of m.auth.agents?.scopes ?? []) {
+    if (PERSON_SCOPES.includes(scope)) problems.push(`agents.scopes: ${scope} belongs to a person`);
+    else if (!m.auth.scopes.includes(scope))
+      problems.push(`agents.scopes: ${scope} is not in auth.scopes`);
+  }
+  if (m.mcp && !m.auth.scopes.some((scope) => !PERSON_SCOPES.includes(scope)))
+    problems.push("mcp needs a scope an installation can grant");
   const hosts = new Set([m.homepage, ...m.auth.redirectUris].map((u) => new URL(u).host));
   for (const o of m.objects) {
     if (!hosts.has(new URL(o.url.replace("{id}", "x")).host))

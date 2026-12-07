@@ -4,7 +4,7 @@ import {
   type PrismaClient,
   setAdmetosEventPublishing,
 } from "@cadre/db";
-import { getLogger } from "@cadre/logging";
+import { getLogger, outgoingTraceparent } from "@cadre/logging";
 
 /**
  * Publishing Cadre's domain events to the Admetos event bus.
@@ -174,14 +174,26 @@ export interface AdmetosBusDeps {
 const transient = (status: number) => status === 429 || status >= 500;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function post(deps: AdmetosBusDeps, url: string, init: RequestInit) {
+/** Every call to Admetos carries a W3C traceparent, so the bus and issuer can join our trace. */
+export function admetosRequest(
+  deps: AdmetosBusDeps,
+  url: string,
+  init: RequestInit & { method: "GET" | "POST" | "DELETE" },
+) {
   return deps.fetch(url, {
     ...init,
-    method: "POST",
+    headers: {
+      ...(init.headers as Record<string, string> | undefined),
+      traceparent: outgoingTraceparent(),
+    },
     redirect: "error",
     cache: "no-store",
     signal: AbortSignal.timeout(ADMETOS_BUS_TIMEOUT_MS),
   });
+}
+
+function post(deps: AdmetosBusDeps, url: string, init: RequestInit) {
+  return admetosRequest(deps, url, { ...init, method: "POST" });
 }
 
 /** RFC 6749 2.3.1: form-encode each part before Basic encoding. */
@@ -191,11 +203,17 @@ function basicAuth(config: AdmetosBusConfig) {
   return `Basic ${Buffer.from(pair).toString("base64")}`;
 }
 
-async function machineToken(
+/**
+ * A machine token for one org's installation, cached per org and scope.
+ * `events:publish` drains the outbox; `events:subscribe` manages subscriptions.
+ */
+export async function admetosMachineToken(
   config: AdmetosBusConfig,
-  org: string,
+  orgId: string,
   deps: AdmetosBusDeps,
+  scope: "events:publish" | "events:subscribe" = "events:publish",
 ): Promise<{ token: string } | { outcome: AdmetosPublishOutcome }> {
+  const org = scope === "events:publish" ? orgId : `${orgId} ${scope}`;
   if (deps.cache.isRefused(org, deps.now()))
     return { outcome: { kind: "dropped", reason: "installation refused (remembered)" } };
   const cached = deps.cache.get(org, deps.now());
@@ -210,9 +228,9 @@ async function machineToken(
       },
       body: new URLSearchParams({
         grant_type: "client_credentials",
-        org,
+        org: orgId,
         resource: ADMETOS_EVENTS_AUDIENCE,
-        scope: "events:publish",
+        scope,
       }).toString(),
     });
   } catch (error) {
@@ -239,7 +257,7 @@ export async function publishAdmetosEvent(
   config: AdmetosBusConfig,
   deps: AdmetosBusDeps,
 ): Promise<AdmetosPublishOutcome> {
-  const minted = await machineToken(config, envelope.orgid, deps);
+  const minted = await admetosMachineToken(config, envelope.orgid, deps);
   if ("outcome" in minted) return minted.outcome;
   let response: Response;
   try {

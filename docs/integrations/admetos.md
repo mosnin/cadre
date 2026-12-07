@@ -37,7 +37,7 @@ Every event names its record with a URN, `urn:admetos:cadre:<kind>:<id>`, as the
 
 | Kind | Is | Card | Links |
 |---|---|---|---|
-| `bot` | agent | `status: active` on creation | `from` the parent bot, when spawned |
+| `bot` | agent | `status: active` on creation | `from` the parent bot, when spawned; `same_as` `urn:admetos:govern:agent:<id>` when an Admetos agent's token made it |
 | `conversation` | thread | | |
 | `routine` | work | | |
 | `run` | run | `state: succeeded` or `failed` | `part_of` its conversation, `about` its bot, `from` its routine when a routine started it |
@@ -60,8 +60,31 @@ The write that makes the change also writes a row to `admetos_event_outbox` in t
 
 For each org the drain asks the issuer for a machine token (client credentials with `org`, `resource=urn:admetos:events`, `scope=events:publish`), caches it until 30 seconds before it expires, and posts the CloudEvents envelope to `/v1/events`. Every call times out after 10 seconds. Outages are retried after about 30 seconds, 2 minutes and 10 minutes, then the event is dropped and logged. A refusal from the token endpoint (for example, Cadre is not installed in that org) drops the event, is logged, and is remembered for 5 minutes. Event ids are a ULID layout of the change time and a SHA-256 of its source row, so a retry is idempotent on the bus.
 
-## Agent tokens
+## Person and agent tokens
 
-With Sign in with Admetos on, `/rpc/mcp` also verifies Admetos agent tokens offline: ES256 against the issuer's keys (read through discovery and cached), `typ: at+jwt`, the configured issuer, `urn:admetos:app:cadre` as the only audience, a lifetime of at most five minutes, and the agent marks (`sub` = `agent:<id>`, `org.role` = `agent`). A person's token, or any token that fails a check, is refused with 401. `cdr_at_` tokens are unchanged.
+With Sign in with Admetos on, `/rpc/mcp` also takes Admetos access tokens, verified offline: ES256 against the issuer's keys (read through discovery and cached), `typ: at+jwt`, the configured issuer, `urn:admetos:app:cadre` as the only audience, a lifetime of at most five minutes, and no `act` delegation. Any token that fails a check is refused with 401; a token whose scopes grant nothing in Cadre is refused with 403. `cdr_at_` tokens are unchanged. Verification sits behind the provider-neutral `ExternalTokenVerifier` port in `@cadre/adapter-kit`; the Admetos adapter is in `@cadre/auth`.
 
-A verified agent token is then refused with 403: Cadre accounts are personal, so an Admetos org can link to several of them and none is the org's shared space. Until that mapping exists the manifest declares no `auth.agents`, and Admetos mints no agent tokens for Cadre.
+`context:read` gives read access and `context:write` adds the tools that act, the same split as `cadre:read` and `cadre:execute`.
+
+- **A person's token** (an Admetos org member's client, through the org's MCP gateway) acts as that member: the Cadre account signed in with the same Admetos subject, in a space of an organization linked to the token's org. A person who never signed in to Cadre with that org gets 403. The token's org role never adds Cadre permissions.
+- **An agent's token** (`sub` = `agent:<id>`, `org.role` = `agent`) acts as a Cadre bot keyed by the Admetos agent id. The first token provisions it in the default space of the oldest organization an owner of that Admetos org signed in to, owned by that owner, with nothing beyond what every new bot gets. Until such an owner has signed in, agent tokens get 403. An agent can read its own profile, conversation and runs (`cadre_agent_me`, `cadre_agent_messages`, `cadre_agent_runs`) and nothing else, so the manifest asks only `context:read` for agents.
+
+Sign-in now also records the `org.role` of the ID token on the linked organization. Apply migration `20261207140000_admetos_agents` before the API.
+
+## Events Cadre consumes
+
+Optional. With Sign in with Admetos and the event bus on, and `ADMETOS_WEBHOOK_SECRET_KEY` set (32 random bytes, base64), Cadre consumes four types, so it acts at once rather than when a five-minute token expires:
+
+| Type | What Cadre does |
+|---|---|
+| `com.admetos.govern.agent.status_changed` | Any status but `active` pauses the agent's bot. |
+| `com.admetos.govern.agent.deleted` | Pauses the agent's bot for good. |
+| `com.admetos.accounts.member.removed` | Ends the person's access in every organization linked to the Admetos org: their membership of other people's organizations (and its spaces) is deleted, their own organization is unlinked (person tokens for that org stop reaching it, and its agents lose their home there), and their Admetos sign-in sessions end. Invitations they sent stay. |
+| `com.admetos.accounts.member.role_changed` | Updates the role mirrored on their own linked organization. Cadre's own roles never change. |
+
+Membership changes are written to the admin audit log with the actor `admetos`. The translation from Admetos payloads to Cadre's provider-neutral `ExternalMembershipChange` is in the adapter; a payload that names another org than the envelope's, or another person than its subject, is acknowledged and ignored.
+
+- The API keeps one bus subscription per type for every linked org (`POST /v1/subscriptions` with an `events:subscribe` machine token), now and every 10 minutes. Each signing secret is returned once; Cadre seals it with the key (AES-256-GCM) in `admetos_subscriptions`. A subscription whose secret Cadre no longer holds is deleted and made again.
+- Deliveries arrive at `https://<cadre-api-origin>/api/admetos/events` (override with `ADMETOS_EVENTS_WEBHOOK_URL`, HTTPS only). Each is checked against the org's secrets (`admetos-signature`, HMAC-SHA256, five-minute window) and refused with 401 otherwise, then recorded in `admetos_inbound_events` in the same transaction that applies it, so a redelivery is a no-op.
+- A status other than `active`, or a deletion, pauses the agent's bot and cancels its active runs. A paused bot answers its agent's tokens with 403 and runs nothing.
+- Reactivation in Govern never resumes the bot. Its owner resumes it in Cadre (`bots.resume`); a deleted agent's bot stays marked deleted.

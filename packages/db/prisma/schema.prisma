@@ -123,8 +123,11 @@ model Organization {
   /// The Admetos org this organization last signed in under, and its issuer. Set only by Sign in with Admetos.
   admetosIssuer String?
   admetosOrgId  String?
+  /// The signing-in owner's role in that Admetos org. An org's outside agents land in an owner's organization.
+  admetosOrgRole String?
 
   @@unique([slug])
+  @@index([admetosIssuer, admetosOrgId])
   @@map("organization")
 }
 
@@ -404,6 +407,12 @@ model Bot {
   modelId           String?
   thinkingLevel     String?
   webhookSecretId   String?
+  /// A bot that is an outside agent's profile: the issuer and agent id that vouch for it (Govern's agt_ id).
+  admetosIssuer     String?
+  admetosAgentId    String?
+  /// Set when the agent's authority stops it ("stopped") or deletes it ("deleted"). Only a person clears it.
+  admetosPausedAt   DateTime?
+  admetosPauseReason String?
   routines          Routine[]
   scratchpadItems   ScratchpadItem[]
   taughtSkills      TaughtSkill[]
@@ -419,6 +428,7 @@ model Bot {
   groupMembers      ChatGroupMember[]
 
   @@unique([spaceId, spawnKey])
+  @@unique([admetosIssuer, admetosAgentId])
   @@index([spaceId, userId, archivedAt, pinned, updatedAt])
   @@index([sectionId])
   @@index([computerId])
@@ -1381,4 +1391,30 @@ model AdmetosEventOutbox {
 
   @@index([nextAttemptAt])
   @@map("admetos_event_outbox")
+}
+
+/// Webhook subscriptions Cadre created on the Admetos event bus, one per org and
+/// consumed type. The bus returns each signing secret once; it is kept sealed.
+model AdmetosSubscription {
+  id           String   @id
+  orgId        String
+  filter       String
+  endpoint     String
+  sealedSecret String
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  @@index([orgId])
+  @@map("admetos_subscriptions")
+}
+
+/// Bus deliveries already applied, so a redelivery changes nothing.
+model AdmetosInboundEvent {
+  orgId      String
+  eventId    String
+  type       String
+  receivedAt DateTime @default(now()) @db.Timestamptz
+
+  @@id([orgId, eventId])
+  @@index([receivedAt])
+  @@map("admetos_inbound_events")
 }

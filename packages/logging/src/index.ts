@@ -8,6 +8,7 @@ export {
   correlationBindings,
   establishRequestCorrelation,
   outgoingCorrelationHeaders,
+  outgoingTraceparent,
   type RequestCorrelation,
 } from "./correlation.js";
 export { createServiceLogger, resolveLogEnv, SERVICE_NAMES } from "./env.js";

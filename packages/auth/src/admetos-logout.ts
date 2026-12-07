@@ -49,6 +49,18 @@ export function admetosSid(idToken: string | null | undefined) {
 }
 
 /** The id of the org a verified ID token Better Auth stored was issued for, or null. */
+/** The person's role in the org their ID token names, or null. */
+export function admetosOrgRole(idToken: string | null | undefined) {
+  if (!idToken) return null;
+  try {
+    const { org } = decodeJwt(idToken);
+    const role = org && typeof org === "object" ? (org as Record<string, unknown>).role : undefined;
+    return typeof role === "string" && ["owner", "admin", "member"].includes(role) ? role : null;
+  } catch {
+    return null;
+  }
+}
+
 export function admetosOrgId(idToken: string | null | undefined) {
   if (!idToken) return null;
   try {

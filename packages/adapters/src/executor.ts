@@ -891,7 +891,10 @@ export function createRunExecutor(deps: ExecutorDeps) {
     },
 
     async continueRun(runId: string, workerId: string) {
-      const run = await deps.prisma.run.findUnique({ where: { id: runId } });
+      const run = await deps.prisma.run.findUnique({
+        where: { id: runId },
+        include: { bot: { select: { admetosPausedAt: true } } },
+      });
       if (!run) return;
       if (isTerminal(run.status as RunStatus)) return;
       const owner = await deps.prisma.user.findUnique({
@@ -899,6 +902,13 @@ export function createRunExecutor(deps: ExecutorDeps) {
         select: { suspendedAt: true },
       });
       if (!owner || owner.suspendedAt) {
+        await deps.prisma.$transaction((tx) =>
+          cancelUserRuns(tx, { userId: run.userId, id: run.id }),
+        );
+        return;
+      }
+      if (run.bot?.admetosPausedAt) {
+        // The agent's authority stopped it; nothing runs until a person resumes the bot.
         await deps.prisma.$transaction((tx) =>
           cancelUserRuns(tx, { userId: run.userId, id: run.id }),
         );

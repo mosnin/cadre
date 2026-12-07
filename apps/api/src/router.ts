@@ -122,6 +122,7 @@ import {
   Prisma,
   type PrismaClient,
   parseComputerMode,
+  resumeExternalAgentBot,
   SpaceLimitError,
   selectSpaceModelPreference,
   selectSpaceVoicePreference,
@@ -901,6 +902,10 @@ export function createRouter(deps: RouterDeps) {
         if (!bot.archivedAt) return { ok: true as const };
         await deps.prisma.bot.update({ where: { id: bot.id }, data: { archivedAt: null } });
         return { ok: true as const };
+      }),
+      resume: authed.bots.resume.handler(async ({ context, input }) => {
+        await repos.getBot(context.actor, input.botId);
+        return { resumed: await resumeExternalAgentBot(deps.prisma, context.actor, input.botId) };
       }),
       remove: authed.bots.remove.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId, { includeArchived: true });

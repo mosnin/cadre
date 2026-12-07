@@ -1,0 +1,318 @@
+import type { Actor } from "@cadre/contracts";
+import type { Prisma, PrismaClient } from "./client.js";
+import { createRepos } from "./repos.js";
+import { requireMembership } from "./scope.js";
+
+/**
+ * People and agents another identity provider vouches for (Admetos today),
+ * after its adapter verified their token. Two rules carry the boundary:
+ *
+ *   - An org is the boundary. A person acts only in spaces of Cadre
+ *     organizations linked to the token's org under the same issuer, and an
+ *     agent lands only in one of them.
+ *   - Agents are bots, never members. An agent's bot is provisioned on first
+ *     use with nothing beyond what every bot has, and an agent's authority
+ *     (Govern) can pause it at once; only a person in Cadre resumes it.
+ */
+
+export interface ExternalPerson {
+  issuer: string;
+  orgId: string;
+  providerId: string;
+  accountId: string;
+}
+
+export interface ExternalAgent {
+  issuer: string;
+  orgId: string;
+  agentId: string;
+  name: string;
+}
+
+/** Why an agent cannot act. Each is a 403 to the caller. */
+export class ExternalAgentRefusal extends Error {
+  constructor(
+    readonly reason: "no_home" | "paused" | "removed" | "elsewhere",
+    message: string,
+  ) {
+    super(message);
+    this.name = "ExternalAgentRefusal";
+  }
+}
+
+const linkedTo = (issuer: string, orgId: string) => ({
+  admetosIssuer: issuer,
+  admetosOrgId: orgId,
+});
+
+/**
+ * The member a person token speaks for, in the requested space (or their
+ * default one) when it belongs to an organization linked to the token's org.
+ * Null for an unknown, suspended or unlinked person, or a space outside it.
+ */
+export async function resolveExternalPerson(
+  prisma: PrismaClient,
+  person: ExternalPerson,
+  requestedSpaceId?: string | null,
+): Promise<Actor | null> {
+  const account = await prisma.account.findFirst({
+    where: { providerId: person.providerId, accountId: person.accountId },
+    select: { userId: true, user: { select: { suspendedAt: true } } },
+  });
+  if (!account || account.user.suspendedAt) return null;
+  const membership = await prisma.spaceMember.findFirst({
+    where: {
+      userId: account.userId,
+      ...(requestedSpaceId ? { spaceId: requestedSpaceId } : {}),
+      space: { organization: linkedTo(person.issuer, person.orgId) },
+    },
+    orderBy: [{ space: { isDefault: "desc" } }, { createdAt: "asc" }, { id: "asc" }],
+    select: { spaceId: true },
+  });
+  if (!membership) return null;
+  return requireMembership(prisma, account.userId, membership.spaceId).catch(() => null);
+}
+
+export interface ExternalAgentBot {
+  botId: string;
+  spaceId: string;
+  userId: string;
+  threadId: string | null;
+  name: string;
+}
+
+const MAX_NAME = 80;
+
+/**
+ * The bot an agent token acts as, keyed by (issuer, agent id), provisioned on
+ * first use in the default space of the org's home: the organization an owner
+ * of the Admetos org signed in to first. The bot gets what every new bot gets
+ * and nothing more: no instructions, connections, MCP servers or routines.
+ */
+export async function externalAgentBot(
+  prisma: PrismaClient,
+  agent: ExternalAgent,
+): Promise<ExternalAgentBot> {
+  const existing = await findAgentBot(prisma, agent);
+  if (existing) return existing;
+  const home = await prisma.organization.findFirst({
+    where: { ...linkedTo(agent.issuer, agent.orgId), admetosOrgRole: "owner" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: {
+      members: { where: { role: "owner" }, select: { userId: true }, take: 1 },
+      spaces: { where: { isDefault: true }, select: { id: true }, take: 1 },
+    },
+  });
+  const ownerId = home?.members[0]?.userId;
+  const spaceId = home?.spaces[0]?.id;
+  if (!ownerId || !spaceId)
+    throw new ExternalAgentRefusal(
+      "no_home",
+      "No owner of this organization has signed in to Cadre yet.",
+    );
+  const actor = await requireMembership(prisma, ownerId, spaceId).catch(() => null);
+  if (!actor)
+    throw new ExternalAgentRefusal(
+      "no_home",
+      "No owner of this organization has signed in to Cadre yet.",
+    );
+  try {
+    await createRepos(prisma).createBot(actor, {
+      name: agent.name.slice(0, MAX_NAME),
+      title: "",
+      description: "",
+      instructions: "",
+      notifyOnFinish: false,
+      admetos: { issuer: agent.issuer, agentId: agent.agentId },
+    });
+  } catch (error) {
+    // Two first calls raced on the (issuer, agent id) key; the winner's bot is the one.
+    if (!(error && typeof error === "object" && "code" in error && error.code === "P2002"))
+      throw error;
+  }
+  const created = await findAgentBot(prisma, agent);
+  if (!created) throw new Error("Agent bot was not provisioned");
+  return created;
+}
+
+async function findAgentBot(
+  prisma: PrismaClient,
+  agent: ExternalAgent,
+): Promise<ExternalAgentBot | null> {
+  const bot = await prisma.bot.findFirst({
+    where: { admetosIssuer: agent.issuer, admetosAgentId: agent.agentId },
+    select: {
+      id: true,
+      spaceId: true,
+      userId: true,
+      name: true,
+      archivedAt: true,
+      admetosPausedAt: true,
+      thread: { select: { id: true } },
+      space: { select: { organization: { select: { admetosIssuer: true, admetosOrgId: true } } } },
+    },
+  });
+  if (!bot) return null;
+  if (bot.archivedAt)
+    throw new ExternalAgentRefusal("removed", "This agent was removed from Cadre.");
+  const org = bot.space.organization;
+  if (org.admetosIssuer !== agent.issuer || org.admetosOrgId !== agent.orgId)
+    throw new ExternalAgentRefusal("elsewhere", "This agent lives in another organization.");
+  if (bot.admetosPausedAt) throw new ExternalAgentRefusal("paused", "This agent is paused.");
+  return {
+    botId: bot.id,
+    spaceId: bot.spaceId,
+    userId: bot.userId,
+    threadId: bot.thread?.id ?? null,
+    name: bot.name,
+  };
+}
+
+const ACTIVE_RUN_STATUSES = ["queued", "leased", "running", "waiting_input", "waiting_takeover"];
+
+/** Cancel a bot's active runs durably; the fenced worker releases provider work. */
+export async function cancelBotRuns(tx: Prisma.TransactionClient, botId: string) {
+  const active = { botId, status: { in: ACTIVE_RUN_STATUSES } };
+  await tx.task.updateMany({ where: { runs: { some: active } }, data: { status: "cancelled" } });
+  await tx.attempt.updateMany({
+    where: { run: active, status: "running" },
+    data: { status: "cancelled", finishedAt: new Date() },
+  });
+  await tx.steeringMessage.deleteMany({ where: { botId } });
+  await tx.run.updateMany({
+    where: active,
+    data: { status: "cancelled", completedAt: new Date(), leaseOwner: null, leaseExpiresAt: null },
+  });
+}
+
+export type ExternalAgentChange = "stopped" | "deleted";
+
+export type AppliedAgentEvent = "applied" | "duplicate" | "no_bot";
+
+/**
+ * Apply an agent lifecycle event from the agent's authority, once: the
+ * delivery is recorded in the same transaction, so a redelivery is a no-op.
+ * Stopped or deleted, the bot is paused and its active runs are cancelled at
+ * once. A deleted agent stays paused for good (its reason is not downgraded).
+ * Reactivation is not an event here: Cadre may have reasons of its own, so a
+ * person resumes the bot.
+ */
+export async function applyExternalAgentEvent(
+  prisma: PrismaClient,
+  event: { issuer: string; orgId: string; eventId: string; type: string },
+  change: { agentId: string; kind: ExternalAgentChange } | null,
+): Promise<AppliedAgentEvent> {
+  return prisma.$transaction(async (tx) => {
+    if (!(await recordInboundEvent(tx, event))) return "duplicate";
+    if (!change) return "no_bot";
+    const bot = await tx.bot.findFirst({
+      where: {
+        admetosIssuer: event.issuer,
+        admetosAgentId: change.agentId,
+        space: { organization: linkedTo(event.issuer, event.orgId) },
+      },
+      select: { id: true, admetosPausedAt: true, admetosPauseReason: true },
+    });
+    if (!bot) return "no_bot";
+    await tx.bot.update({
+      where: { id: bot.id },
+      data: {
+        admetosPausedAt: bot.admetosPausedAt ?? new Date(),
+        admetosPauseReason: bot.admetosPauseReason === "deleted" ? "deleted" : change.kind,
+      },
+    });
+    await cancelBotRuns(tx, bot.id);
+    return "applied";
+  });
+}
+
+/** Record a delivery once; false when it was already applied. Call inside the applying transaction. */
+export async function recordInboundEvent(
+  tx: Prisma.TransactionClient,
+  event: { orgId: string; eventId: string; type: string },
+): Promise<boolean> {
+  const recorded = await tx.admetosInboundEvent.createMany({
+    data: { orgId: event.orgId, eventId: event.eventId, type: event.type },
+    skipDuplicates: true,
+  });
+  return recorded.count === 1;
+}
+
+/** A person resumes a paused agent bot they own. False when there is nothing to resume. */
+export async function resumeExternalAgentBot(
+  prisma: PrismaClient,
+  actor: Actor,
+  botId: string,
+): Promise<boolean> {
+  const resumed = await prisma.bot.updateMany({
+    where: {
+      id: botId,
+      spaceId: actor.spaceId,
+      userId: actor.userId,
+      admetosPausedAt: { not: null },
+    },
+    data: { admetosPausedAt: null, admetosPauseReason: null },
+  });
+  return resumed.count === 1;
+}
+
+/** Delivered events older than this are forgotten; the bus never redelivers that late. */
+export const ADMETOS_INBOUND_RETENTION_MS = 30 * 24 * 60 * 60_000;
+
+export async function pruneAdmetosInboundEvents(prisma: PrismaClient, now = new Date()) {
+  await prisma.admetosInboundEvent.deleteMany({
+    where: { receivedAt: { lt: new Date(now.getTime() - ADMETOS_INBOUND_RETENTION_MS) } },
+  });
+}
+
+/** Read-only views an agent token gets of its own bot. */
+export async function externalAgentMessages(
+  prisma: PrismaClient,
+  bot: Pick<ExternalAgentBot, "threadId">,
+  limit = 30,
+) {
+  if (!bot.threadId) return [];
+  const rows = await prisma.message.findMany({
+    where: { threadId: bot.threadId },
+    orderBy: { seq: "desc" },
+    take: Math.min(Math.max(limit, 1), 100),
+    select: { id: true, role: true, blocks: true, createdAt: true },
+  });
+  return rows.reverse().map((row) => ({
+    id: row.id,
+    role: row.role,
+    at: row.createdAt.toISOString(),
+    text: (Array.isArray(row.blocks) ? row.blocks : [])
+      .flatMap((block) =>
+        block &&
+        typeof block === "object" &&
+        "kind" in block &&
+        block.kind === "text" &&
+        "text" in block &&
+        typeof block.text === "string"
+          ? [block.text]
+          : [],
+      )
+      .join("\n"),
+  }));
+}
+
+export async function externalAgentRuns(
+  prisma: PrismaClient,
+  bot: Pick<ExternalAgentBot, "botId">,
+  limit = 20,
+) {
+  const rows = await prisma.run.findMany({
+    where: { botId: bot.botId },
+    orderBy: { createdAt: "desc" },
+    take: Math.min(Math.max(limit, 1), 100),
+    select: { id: true, status: true, trigger: true, createdAt: true, completedAt: true },
+  });
+  return rows.map((row) => ({
+    id: row.id,
+    status: row.status,
+    trigger: row.trigger,
+    createdAt: row.createdAt.toISOString(),
+    completedAt: row.completedAt?.toISOString() ?? null,
+  }));
+}

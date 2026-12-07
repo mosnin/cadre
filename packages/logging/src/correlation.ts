@@ -53,3 +53,13 @@ export function outgoingCorrelationHeaders(): Record<string, string> {
     traceparent: formatTraceparent(traceId, spanId),
   };
 }
+
+/** A W3C traceparent for one outbound call: this request's trace, a fresh span. */
+export function outgoingTraceparent(): string {
+  const ctx = getLogContext();
+  const traceId =
+    typeof ctx["trace.id"] === "string" && ctx["trace.id"].length === 32
+      ? ctx["trace.id"]
+      : generateTraceId();
+  return formatTraceparent(traceId, generateSpanId());
+}

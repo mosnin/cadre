@@ -66,7 +66,10 @@ describe("Admetos sign-in boundary", () => {
       expect.objectContaining({
         redirect: "error",
         cache: "no-store",
-        headers: { authorization: "Bearer access-test" },
+        headers: {
+          authorization: "Bearer access-test",
+          traceparent: expect.stringMatching(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/),
+        },
       }),
     );
   });

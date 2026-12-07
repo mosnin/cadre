@@ -117,6 +117,7 @@ describe("Admetos event bus configuration", () => {
       subject: "bot-1",
       actor: { type: "user", id: "user-1" },
       data: { agentId: "bot-1" },
+      object: { is: "agent", title: "Agent", status: "active" },
     });
     expect(written).toBe(false);
     expect(tx.space.findUnique).not.toHaveBeenCalled();

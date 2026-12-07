@@ -93,6 +93,15 @@ export function cadreLink(
   return urn ? { rel, urn, is: CADRE_OBJECT_KINDS[kind].is } : null;
 }
 
+/**
+ * `same_as` the agent Govern vouches for: a bot provisioned for an Admetos
+ * agent is that agent's Cadre profile, so the two records name one thing.
+ */
+export function governAgentLink(agentId: string | null | undefined): AdmetosLink | null {
+  const urn = agentId ? `urn:admetos:govern:agent:${agentId}` : null;
+  return urn && OBJECT_URN_PATTERN.test(urn) ? { rel: "same_as", urn, is: "agent" } : null;
+}
+
 /** Where /api/admetos/o/<kind>/<id> is served; the manifest's URL templates use it. */
 export const ADMETOS_OBJECT_PATH = "/api/admetos/o";
 

@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { cadreLink, cadreUrn, isCadreObjectKind, locateAdmetosObject } from "./admetos-objects.js";
+import {
+  cadreLink,
+  cadreUrn,
+  governAgentLink,
+  isCadreObjectKind,
+  locateAdmetosObject,
+} from "./admetos-objects.js";
 import type { PrismaClient } from "./client.js";
 
 const USER = "user-1";
@@ -44,6 +50,13 @@ describe("Cadre records in the Admetos shared model", () => {
       urn: "urn:admetos:cadre:conversation:t1",
       is: "thread",
     });
+    expect(governAgentLink("agt_abc12345")).toEqual({
+      rel: "same_as",
+      urn: "urn:admetos:govern:agent:agt_abc12345",
+      is: "agent",
+    });
+    expect(governAgentLink(undefined)).toBeNull();
+    expect(governAgentLink("not an id")).toBeNull();
     expect(isCadreObjectKind("computer")).toBe(false);
     expect(isCadreObjectKind("toString")).toBe(false);
   });
