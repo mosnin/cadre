@@ -96,7 +96,7 @@ describe("Admetos event bus configuration", () => {
     // The issuer falls back to the one Sign in with Admetos uses.
     expect(admetosBusConfigFromEnv(full)).toEqual({
       eventsUrl: "https://events.example.com",
-      issuer: "https://accounts.admetos.com",
+      issuer: "https://accounts.admetos.org",
       clientId: "cadre-client",
       clientSecret: "client-secret",
     });

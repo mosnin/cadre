@@ -58,7 +58,7 @@ export function admetosBusConfigFromEnv(source = process.env): AdmetosBusConfig 
   const clientSecret = source.ADMETOS_CLIENT_SECRET;
   if (!eventsUrl || !clientId || !clientSecret) return null;
   const events = httpsOrigin(eventsUrl);
-  const issuer = httpsOrigin(source.ADMETOS_ISSUER?.trim() || "https://accounts.admetos.com");
+  const issuer = httpsOrigin(source.ADMETOS_ISSUER?.trim() || "https://accounts.admetos.org");
   if (!events || !issuer) return null;
   return { eventsUrl: events, issuer, clientId, clientSecret };
 }

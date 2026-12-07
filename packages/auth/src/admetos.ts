@@ -27,7 +27,7 @@ export const ADMETOS_SCOPES = ["openid", "profile", "email", "org:read", "offlin
 
 export function admetosOAuthFromEnv(source = process.env): AdmetosOAuthConfig | undefined {
   if (source.AUTH_PROVIDER !== "admetos") return undefined;
-  const issuer = new URL(source.ADMETOS_ISSUER ?? "https://accounts.admetos.com");
+  const issuer = new URL(source.ADMETOS_ISSUER ?? "https://accounts.admetos.org");
   if (
     issuer.protocol !== "https:" ||
     issuer.username ||

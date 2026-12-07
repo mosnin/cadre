@@ -10,7 +10,7 @@ Admetos is a standard OpenID Connect issuer. Cadre reads endpoints from the issu
 2. Set on the API:
    - `AUTH_PROVIDER=admetos`
    - `ADMETOS_CLIENT_ID` and `ADMETOS_CLIENT_SECRET`
-   - `ADMETOS_ISSUER` (optional; defaults to `https://accounts.admetos.com`, must be an HTTPS origin)
+   - `ADMETOS_ISSUER` (optional; defaults to `https://accounts.admetos.org`, must be an HTTPS origin)
 3. Restart the API. The login page shows Continue with Admetos; password sign-up, reset and change are disabled. Native mobile sends people to the web app to sign in.
 
 `AUTH_PROVIDER=admetos` and `AUTH_PROVIDER=convex-company-os` are exclusive. Company OS workspace connections are independent of either and keep working.
@@ -34,7 +34,7 @@ Payloads carry ids only: never message text, run errors, names, emails or secret
 ### Enable
 
 1. Apply migration `20261207130000_admetos_event_outbox`.
-2. Set `ADMETOS_EVENTS_URL` (the bus origin, HTTPS) on the API and the worker. The bus authenticates as the same confidential client sign-in uses, so it reads `ADMETOS_CLIENT_ID`, `ADMETOS_CLIENT_SECRET` and `ADMETOS_ISSUER` (default `https://accounts.admetos.com`). Without all of them nothing is written or scheduled.
+2. Set `ADMETOS_EVENTS_URL` (the bus origin, HTTPS) on the API and the worker. The bus authenticates as the same confidential client sign-in uses, so it reads `ADMETOS_CLIENT_ID`, `ADMETOS_CLIENT_SECRET` and `ADMETOS_ISSUER` (default `https://accounts.admetos.org`). Without all of them nothing is written or scheduled.
 3. An org owner or admin installs Cadre in their Admetos org. The manifest declares `events:publish` and the three types above.
 
 ### How it works

@@ -27,13 +27,13 @@ export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
   const redirect = new URL(hostedCallbackURL(env.authUrl, ADMETOS_PROVIDER_ID));
   if (web.protocol !== "https:" || redirect.protocol !== "https:") return null;
   return {
-    $schema: "https://admetos.com/schemas/admetos.app.schema.json",
+    $schema: "https://admetos.org/schemas/admetos.app.schema.json",
     manifestVersion: 1,
     id: ADMETOS_APP_ID,
     name: "Cadre",
     description: "An open-source platform for persistent AI teammates.",
     homepage: `${web.origin}/`,
-    publisher: { name: "Admetos", url: "https://admetos.com", firstParty: true },
+    publisher: { name: "Admetos", url: "https://admetos.org", firstParty: true },
     auth: {
       redirectUris: [redirect.href],
       postLogoutRedirectUris: [admetosPostLogoutRedirectURI(web.origin)],

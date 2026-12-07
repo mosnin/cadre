@@ -33,7 +33,7 @@ describe("Admetos sign-in boundary", () => {
         ADMETOS_CLIENT_ID: "id",
         ADMETOS_CLIENT_SECRET: "secret",
       })?.issuer,
-    ).toBe("https://accounts.admetos.com");
+    ).toBe("https://accounts.admetos.org");
     for (const issuer of [
       "http://accounts.example",
       "https://user:pw@accounts.example",
