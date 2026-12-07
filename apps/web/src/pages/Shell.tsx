@@ -3424,8 +3424,8 @@ export function ShellPage() {
                                     ) : null}
                                   </span>
                                   <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted-foreground/80 md:text-[11px]">
-                                    {(desktopLayout || item.chat.status === PAUSED_BOT_STATUS) &&
-                                    item.kind === "bot" &&
+                                    {item.kind === "bot" &&
+                                    (desktopLayout || item.chat.status === PAUSED_BOT_STATUS) &&
                                     item.chat.status !== "idle" ? (
                                       item.chat.status === PAUSED_BOT_STATUS ? (
                                         <Trans>Paused</Trans>
