@@ -22,6 +22,7 @@
     "@cadre/adapter-kit": "workspace:*",
     "@cadre/core": "workspace:*",
     "@cadre/db": "workspace:*",
+    "@cadre/logging": "workspace:*",
     "better-auth": "^1.7.29",
     "jose": "^6.2.8"
   },
