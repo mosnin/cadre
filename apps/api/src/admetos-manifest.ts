@@ -1,3 +1,4 @@
+import { ADMETOS_EVENT_TYPES } from "@cadre/adapters";
 import {
   ADMETOS_PROVIDER_ID,
   ADMETOS_SCOPES,
@@ -13,8 +14,9 @@ export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
  * Cadre's Admetos app manifest, built from this install's own origins so every
  * self-hosted install declares its own redirect. It lists only what Cadre
  * implements: the sign-in callback, back-channel logout, the page sign-out
- * returns to, and the scopes its client requests. Cadre publishes no Admetos
- * events and its MCP endpoint takes Cadre tokens, so neither is declared.
+ * returns to, the scopes its client requests or holds through an installation,
+ * and the events it publishes when the event bus is configured. Its MCP
+ * endpoint takes Cadre tokens, so it is not declared.
  * Returns null when either origin is not HTTPS, which the manifest requires.
  */
 export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
@@ -33,8 +35,10 @@ export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
       redirectUris: [redirect.href],
       postLogoutRedirectUris: [admetosPostLogoutRedirectURI(web.origin)],
       backchannelLogoutUri: admetosBackchannelLogoutURI(env.authUrl),
-      scopes: [...ADMETOS_SCOPES],
+      // events:publish is held by the installation's machine token, never asked of a person at sign-in.
+      scopes: [...ADMETOS_SCOPES, "events:publish"],
     },
+    events: { publishes: ADMETOS_EVENT_TYPES.map((type) => ({ type })), subscribes: [] },
   };
 }
 

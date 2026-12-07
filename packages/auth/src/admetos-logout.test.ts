@@ -2,7 +2,11 @@ import type { PrismaClient } from "@cadre/db";
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { admetosSubject } from "./admetos.js";
-import { ADMETOS_BACKCHANNEL_LOGOUT_PATH, verifyAdmetosLogoutToken } from "./admetos-logout.js";
+import {
+  ADMETOS_BACKCHANNEL_LOGOUT_PATH,
+  admetosOrgId,
+  verifyAdmetosLogoutToken,
+} from "./admetos-logout.js";
 import { createAuth } from "./index.js";
 
 const config = {
@@ -200,6 +204,13 @@ function fixture() {
     ]),
     admetosLogoutToken: table([], "jti"),
     verification: table([]),
+    organization: {
+      linked: [] as unknown[],
+      updateMany: async (args: unknown) => {
+        db.organization.linked.push(args);
+        return { count: 1 };
+      },
+    },
   };
   const prisma = { ...db, $transaction: async (fn: (tx: unknown) => unknown) => fn(db) };
   const auth = createAuth(prisma as unknown as PrismaClient, {
@@ -314,7 +325,11 @@ describe("Admetos sessions", () => {
     );
     expect(start.status).toBe(200);
     const authorize = new URL(((await start.json()) as { url: string }).url);
-    tokenClaims = { nonce: authorize.searchParams.get("nonce"), sid: "sid_new" };
+    tokenClaims = {
+      nonce: authorize.searchParams.get("nonce"),
+      sid: "sid_new",
+      org: { id: "org_signin01", slug: "acme", name: "Acme", role: "member" },
+    };
     const cookie = start.headers
       .getSetCookie()
       .map((c) => c.split(";")[0])
@@ -328,6 +343,23 @@ describe("Admetos sessions", () => {
     const opened = db.session.rows.filter((r) => r.admetosSid === "sid_new");
     expect(opened).toHaveLength(1);
     expect(opened[0]!.userId).toBe("ada");
+    // The account's personal organization is linked to the org this sign-in chose.
+    expect(db.organization.linked).toEqual([
+      {
+        where: { slug: "user-ada", members: { some: { userId: "ada", role: "owner" } } },
+        data: { admetosIssuer: config.issuer, admetosOrgId: "org_signin01" },
+      },
+    ]);
+  });
+
+  it("reads the org of a verified ID token, and nothing from a malformed one", () => {
+    const token = (claims: object) =>
+      `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+    expect(admetosOrgId(token({ org: { id: "org_signin01" } }))).toBe("org_signin01");
+    expect(admetosOrgId(token({ org: "org_signin01" }))).toBeNull();
+    expect(admetosOrgId(token({}))).toBeNull();
+    expect(admetosOrgId("not-a-jwt")).toBeNull();
+    expect(admetosOrgId(null)).toBeNull();
   });
 
   it("records no Admetos sid on a session opened any other way", async () => {

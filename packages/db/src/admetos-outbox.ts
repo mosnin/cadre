@@ -1,0 +1,86 @@
+import { createHash } from "node:crypto";
+import type { Prisma } from "./client.js";
+
+/**
+ * The domain events Cadre may publish to the Admetos event bus. Anything not
+ * listed never reaches the outbox. The adapter turns each into
+ * `com.admetos.cadre.<type>`; the app manifest declares exactly these.
+ */
+export const ADMETOS_PUBLISHED_EVENTS = ["run.completed", "run.failed", "agent.created"] as const;
+export type AdmetosPublishedEvent = (typeof ADMETOS_PUBLISHED_EVENTS)[number];
+
+export interface AdmetosOutboxEvent {
+  type: AdmetosPublishedEvent;
+  /** The row that records the change. With `occurredAt` it fixes the event id. */
+  sourceId: string;
+  occurredAt: Date;
+  spaceId: string;
+  subject: string;
+  /** Who in Cadre caused it. Published as `data.actor`. */
+  actor: { type: "user" | "agent"; id: string };
+  /** Ids and other non-sensitive fields only: no message text, names, emails or secrets. */
+  data: Record<string, string>;
+}
+
+let publishing: { issuer: string } | null = null;
+
+/**
+ * Composition roots turn publishing on with the issuer whose org links count.
+ * Until then nothing is written. Linked organizations are matched on issuer, so
+ * pointing Cadre at another issuer never publishes under the old one's orgs.
+ */
+export function setAdmetosEventPublishing(config: { issuer: string } | null): void {
+  publishing = config;
+}
+
+const ULID = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/**
+ * A ULID-layout id that is deterministic in the change: 10 time characters
+ * from when it happened, then 16 drawn from a SHA-256 of the source row. The
+ * outbox is keyed on it and the bus is idempotent on it, so a retry or a second
+ * report of the same change publishes once.
+ */
+export function admetosEventId(occurredAt: Date, sourceKey: string): string {
+  let time = "";
+  let t = Math.max(0, Math.floor(occurredAt.getTime()));
+  for (let i = 0; i < 10; i++) {
+    time = ULID[t % 32] + time;
+    t = Math.floor(t / 32);
+  }
+  const digest = createHash("sha256").update(`cadre-event:${sourceKey}`).digest();
+  let random = "";
+  for (let i = 0; i < 16; i++) random += ULID[digest[i]! % 32];
+  return time + random;
+}
+
+/**
+ * Record a change for the bus inside the caller's transaction, so it is
+ * published if and only if the change commits. Does nothing while publishing
+ * is off or when the space's organization is not linked to an Admetos org.
+ */
+export async function enqueueAdmetosEvent(
+  tx: Prisma.TransactionClient,
+  event: AdmetosOutboxEvent,
+): Promise<boolean> {
+  if (!publishing) return false;
+  const space = await tx.space.findUnique({
+    where: { id: event.spaceId },
+    select: { organization: { select: { admetosIssuer: true, admetosOrgId: true } } },
+  });
+  const org = space?.organization;
+  if (!org?.admetosOrgId || org.admetosIssuer !== publishing.issuer) return false;
+  const created = await tx.admetosEventOutbox.createMany({
+    data: {
+      id: admetosEventId(event.occurredAt, `${event.type}:${event.sourceId}`),
+      orgId: org.admetosOrgId,
+      spaceId: event.spaceId,
+      type: event.type,
+      subject: event.subject,
+      data: { ...event.data, actor: event.actor },
+      occurredAt: event.occurredAt,
+    },
+    skipDuplicates: true,
+  });
+  return created.count === 1;
+}

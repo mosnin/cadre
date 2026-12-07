@@ -48,6 +48,18 @@ export function admetosSid(idToken: string | null | undefined) {
   }
 }
 
+/** The id of the org a verified ID token Better Auth stored was issued for, or null. */
+export function admetosOrgId(idToken: string | null | undefined) {
+  if (!idToken) return null;
+  try {
+    const { org } = decodeJwt(idToken);
+    const id = org && typeof org === "object" ? (org as Record<string, unknown>).id : undefined;
+    return typeof id === "string" && id && id.length <= 128 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 async function issuerKeys(config: AdmetosOAuthConfig, fetcher: typeof fetch) {
   const get = async (url: string) => {
     const response = await fetcher(url, {

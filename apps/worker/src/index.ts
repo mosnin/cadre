@@ -42,6 +42,7 @@ import {
   resolveSandboxProvider,
   ScriptedAgentRuntime,
   SpaceMemoryProviderResolver,
+  startAdmetosEventPublishing,
   WorkspaceIntegrations,
   workspaceProviderOverridesFromEnv,
 } from "@cadre/adapters";
@@ -206,6 +207,7 @@ async function main() {
     notifications: new ExpoPushProvider(dataDir),
   });
   reconciler.start();
+  const admetosEvents = startAdmetosEventPublishing(prisma, { drain: true });
   const companyOsOAuth = companyOsOAuthFromEnv();
   const oauthCredential = companyOsOAuth
     ? createCompanyOsCredential(
@@ -249,6 +251,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     clearInterval(storedSyncTimer);
+    admetosEvents?.stop();
     try {
       await workforce.stop();
       await reconciler.stop();

@@ -16,6 +16,11 @@ function isUniqueViolation(error: unknown): boolean {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "P2002");
 }
 
+/** The slug of the personal organization every account is created with. */
+export function personalOrganizationSlug(userId: string): string {
+  return `user-${userId.slice(0, 12)}`;
+}
+
 /**
  * Everything a brand-new user needs around their account row: a personal
  * organization, its default space, owner memberships for both boundaries,
@@ -37,7 +42,7 @@ export async function bootstrapUserSpace(
   // Concurrent bootstraps for the same user (e.g. overlapping first phone
   // inbounds) race on every unique key below; each step either wins or
   // joins the winner's state instead of failing.
-  const slug = `user-${user.id.slice(0, 12)}`;
+  const slug = personalOrganizationSlug(user.id);
   let orgId = newId();
   try {
     await prisma.organization.create({

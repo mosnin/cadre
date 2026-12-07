@@ -11,6 +11,7 @@ import {
   sanitizeJsonValue,
 } from "@cadre/core";
 import { getLogger } from "@cadre/logging";
+import { enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { Prisma, PrismaClient } from "./client.js";
 import { expireComputerExecutionLeases } from "./computers.js";
 import {
@@ -1307,7 +1308,7 @@ export async function appendEventInTransaction(
   await assertRunCanWriteHistory(tx, input.runId);
   // Unpaired UTF-16 surrogates (e.g. a split emoji high half) are invalid JSON for Postgres.
   const payload = sanitizeJsonValue(input.payload);
-  return tx.event.create({
+  const event = await tx.event.create({
     data: {
       spaceId: input.spaceId,
       threadId: input.threadId,
@@ -1318,6 +1319,23 @@ export async function appendEventInTransaction(
       runId: input.runId,
     },
   });
+  if ((event.type === "run.completed" || event.type === "run.failed") && event.runId) {
+    await enqueueAdmetosEvent(tx, {
+      type: event.type,
+      sourceId: event.id,
+      occurredAt: event.createdAt,
+      spaceId: event.spaceId,
+      subject: event.runId,
+      actor: { type: "agent", id: event.botId },
+      data: {
+        runId: event.runId,
+        agentId: event.botId,
+        threadId: event.threadId,
+        spaceId: event.spaceId,
+      },
+    });
+  }
+  return event;
 }
 
 async function notifyRealtime(

@@ -7,6 +7,7 @@ import {
   type SpaceBot,
 } from "@cadre/contracts";
 import { isUserFacingPeerCallback, userVisibleMessages } from "@cadre/core";
+import { enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { PrismaClient } from "./client.js";
 import { type ComputerMode, ensureComputerRecord, parseComputerMode } from "./computers.js";
 import { createThreadMessageInTransaction } from "./messages.js";
@@ -439,6 +440,21 @@ export function createRepos(prisma: PrismaClient) {
             scope: "bot",
             path: "MEMORY.md",
             content: `# ${input.name}\n\n`,
+          },
+        });
+        await enqueueAdmetosEvent(tx, {
+          type: "agent.created",
+          sourceId: created.id,
+          occurredAt: created.createdAt,
+          spaceId: actor.spaceId,
+          subject: created.id,
+          actor: input.parentBotId
+            ? { type: "agent", id: input.parentBotId }
+            : { type: "user", id: actor.userId },
+          data: {
+            agentId: created.id,
+            spaceId: actor.spaceId,
+            ...(input.parentBotId ? { parentAgentId: input.parentBotId } : {}),
           },
         });
         return tx.bot.findFirstOrThrow({

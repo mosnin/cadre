@@ -55,6 +55,7 @@ import {
   SmtpEmailProvider,
   SpaceMemoryProviderResolver,
   StripeBillingProvider,
+  startAdmetosEventPublishing,
   WorkspaceIntegrations,
   workspaceProviderOverridesFromEnv,
 } from "@cadre/adapters";
@@ -381,6 +382,8 @@ export async function createApp(
   }
   const reconciler = inMemoryJobs ? createJobReconciler({ prisma, jobs }) : undefined;
   reconciler?.start();
+  // Inert unless the Admetos event bus is configured; drains here only without a separate worker.
+  const admetosEvents = startAdmetosEventPublishing(prisma, { drain: Boolean(inMemoryJobs) });
 
   const deploymentVoice =
     ["modal", "fly"].includes(env.sandboxProvider) && env.deploymentVoiceKey
@@ -693,6 +696,7 @@ export async function createApp(
       oauthLogins.abortAll();
       await email?.drain?.();
       await reconciler?.stop();
+      admetosEvents?.stop();
       await jobs.close();
       await realtime.close();
       await connector.stop();

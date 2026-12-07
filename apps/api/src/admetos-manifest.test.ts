@@ -27,13 +27,21 @@ describe("Admetos app manifest", () => {
       "email",
       "org:read",
       "offline_access",
+      "events:publish",
     ]);
     expect(manifest.auth.postLogoutRedirectUris).toEqual(["https://cadre.example.com/login"]);
     expect(manifest.auth.backchannelLogoutUri).toBe(
       "https://cadre.example.com/api/auth/admetos/backchannel-logout",
     );
     expect(manifest.mcp).toBeUndefined();
-    expect(manifest.events).toEqual({ publishes: [], subscribes: [] });
+    expect(manifest.events).toEqual({
+      publishes: [
+        { type: "com.admetos.cadre.run.completed" },
+        { type: "com.admetos.cadre.run.failed" },
+        { type: "com.admetos.cadre.agent.created" },
+      ],
+      subscribes: [],
+    });
   });
 
   it("declares each install's own origins", () => {

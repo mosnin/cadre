@@ -120,6 +120,9 @@ model Organization {
   members     Member[]
   invitations Invitation[]
   spaces      Space[]
+  /// The Admetos org this organization last signed in under, and its issuer. Set only by Sign in with Admetos.
+  admetosIssuer String?
+  admetosOrgId  String?
 
   @@unique([slug])
   @@map("organization")
@@ -1360,4 +1363,22 @@ model StoredMemoryOutbox {
   attempts Int @default(0)
   @@index([nextAttemptAt], map: "stored_memory_outbox_due")
   @@map("stored_memory_outbox")
+}
+
+/// Domain events waiting to be published to the Admetos event bus. A row is
+/// written in the transaction that made the change and deleted once it is
+/// published or given up on. Written only while publishing is configured.
+model AdmetosEventOutbox {
+  id            String   @id
+  orgId         String
+  spaceId       String
+  type          String
+  subject       String
+  data          Json
+  occurredAt    DateTime @db.Timestamptz
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz
+
+  @@index([nextAttemptAt])
+  @@map("admetos_event_outbox")
 }

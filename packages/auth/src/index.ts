@@ -1,6 +1,6 @@
 import type { TransactionalEmail, TransactionalEmailProvider } from "@cadre/adapter-kit";
 import { emailAllowed, parseAllowlist, signupPolicyFromEnv } from "@cadre/core";
-import { bootstrapUserSpace, type PrismaClient } from "@cadre/db";
+import { bootstrapUserSpace, type PrismaClient, personalOrganizationSlug } from "@cadre/db";
 import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
@@ -15,6 +15,7 @@ import {
 } from "./admetos.js";
 import {
   admetosBackchannelLogout,
+  admetosOrgId,
   admetosPostLogoutRedirectURI,
   admetosSid,
 } from "./admetos-logout.js";
@@ -292,6 +293,19 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               const account = await prisma.account.findFirst({
                 where: { userId: session.userId, providerId: ADMETOS_PROVIDER_ID },
                 select: { idToken: true },
+              });
+              // Link the account's personal organization to the Admetos org this sign-in chose,
+              // so its events publish there when the event bus is configured.
+              const orgId = admetosOrgId(account?.idToken);
+              await prisma.organization.updateMany({
+                where: {
+                  slug: personalOrganizationSlug(session.userId),
+                  members: { some: { userId: session.userId, role: "owner" } },
+                },
+                data: {
+                  admetosIssuer: orgId ? env.admetosOAuth.issuer : null,
+                  admetosOrgId: orgId,
+                },
               });
               return { data: { ...session, admetosSid: admetosSid(account?.idToken) } };
             }
