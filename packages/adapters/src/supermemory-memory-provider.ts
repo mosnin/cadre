@@ -8,11 +8,11 @@ import type {
   SemanticMemorySaveRequest,
 } from "@cadre/adapter-kit";
 import {
-  deleteSupermemoryContainer,
+  deleteSupermemoryNamespace,
   probeSupermemory,
   type SupermemoryConnectionConfig,
-  saveSupermemoryMemoryToContainers,
-  searchSupermemoryContainers,
+  saveSupermemoryMemoryToNamespaces,
+  searchSupermemoryNamespaces,
 } from "./supermemory-client.js";
 
 export const SUPERMEMORY_PROVIDER_ID = "supermemory";
@@ -80,22 +80,30 @@ export function decodeLegacySupermemoryCredentials(
   return plaintext.trim() ? { apiKey: plaintext } : null;
 }
 
-function durableContainerTags(scope: DurableMemoryScope, botId: string, spaceId: string): string[] {
+/*
+ * Namespaces are the values Cadre used as Supermemory container tags, so
+ * memories saved before the namespace API stay recallable without a move.
+ * A Space's shared memory has its own namespace; a bot's private memory and
+ * each compacted history generation have theirs. Bot IDs are globally unique
+ * and belong to one Space, so no namespace is shared across Spaces even when
+ * two Spaces connect the same Supermemory account.
+ */
+function durableNamespaces(scope: DurableMemoryScope, botId: string, spaceId: string): string[] {
   const isolated = `cadre:${botId}`;
-  // This external namespace predates the Space rename. Keep it stable so
-  // existing durable memories remain recallable; the identifier is a Space ID.
+  // This name predates the Space rename. Keep it stable so existing durable
+  // memories remain recallable; the identifier is a Space ID.
   return scope === "shared" ? [`cadre:workspace:${spaceId}`, isolated] : [isolated];
 }
 
-function historyContainerTag(botId: string, generation: number): string {
+function historyNamespace(botId: string, generation: number): string {
   return `cadre:${botId}:history:${generation}`;
 }
 
-function recallContainerTags(request: SemanticMemoryRecallRequest, spaceId: string): string[] {
-  const tags = durableContainerTags(request.scope, request.botId, spaceId);
+function recallNamespaces(request: SemanticMemoryRecallRequest, spaceId: string): string[] {
+  const namespaces = durableNamespaces(request.scope, request.botId, spaceId);
   return request.historyGeneration === undefined
-    ? tags
-    : [...tags, historyContainerTag(request.botId, request.historyGeneration)];
+    ? namespaces
+    : [...namespaces, historyNamespace(request.botId, request.historyGeneration)];
 }
 
 export class SupermemoryMemoryProvider implements SemanticMemoryProvider {
@@ -119,9 +127,9 @@ export class SupermemoryMemoryProvider implements SemanticMemoryProvider {
     request: SemanticMemoryRecallRequest,
     context: AdapterContext,
   ): Promise<SemanticMemoryResponse<SemanticMemoryResult[]>> {
-    const result = await searchSupermemoryContainers(
+    const result = await searchSupermemoryNamespaces(
       request.query,
-      recallContainerTags(request, context.spaceId),
+      recallNamespaces(request, context.spaceId),
       this.connection,
       request.limit,
       context.signal,
@@ -142,13 +150,13 @@ export class SupermemoryMemoryProvider implements SemanticMemoryProvider {
     request: SemanticMemorySaveRequest,
     context: AdapterContext,
   ): Promise<SemanticMemoryResponse> {
-    const tags =
+    const namespaces =
       request.source.kind === "history"
-        ? [historyContainerTag(request.botId, request.source.generation)]
-        : durableContainerTags(request.scope, request.botId, context.spaceId);
-    const result = await saveSupermemoryMemoryToContainers(
+        ? [historyNamespace(request.botId, request.source.generation)]
+        : durableNamespaces(request.scope, request.botId, context.spaceId);
+    const result = await saveSupermemoryMemoryToNamespaces(
       request.content,
-      tags,
+      namespaces,
       this.connection,
       context.signal,
     );
@@ -161,8 +169,8 @@ export class SupermemoryMemoryProvider implements SemanticMemoryProvider {
   ): Promise<SemanticMemoryResponse> {
     const results = await Promise.all(
       [...new Set(request.generations)].map((generation) =>
-        deleteSupermemoryContainer(
-          historyContainerTag(request.botId, generation),
+        deleteSupermemoryNamespace(
+          historyNamespace(request.botId, generation),
           this.connection,
           context.signal,
         ),
