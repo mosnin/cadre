@@ -80,6 +80,7 @@ import {
   type Prisma,
   type PrismaClient,
   parseComputerMode,
+  RunHistoryWriteError,
   SpaceLimitError,
   type ThreadEvents,
 } from "@cadre/db";
@@ -4079,12 +4080,17 @@ export function createRunExecutor(deps: ExecutorDeps) {
               threadId: thread.id,
             });
           }
-          getLogger().error("run.execution.failed", {
-            "run.id": runId,
-            "error.message": message,
-            "error.stack":
-              error instanceof Error ? redactSecrets(error.stack ?? "", runSecrets) : undefined,
-          });
+          // A run cancelled mid-flight (stopped, deleted, paused) is refused history writes; not a failure.
+          const cancelled = error instanceof RunHistoryWriteError;
+          getLogger()[cancelled ? "info" : "error"](
+            cancelled ? "run.execution.cancelled" : "run.execution.failed",
+            {
+              "run.id": runId,
+              "error.message": message,
+              "error.stack":
+                error instanceof Error ? redactSecrets(error.stack ?? "", runSecrets) : undefined,
+            },
+          );
           const failed = await deps.events.finalizeRun({
             spaceId: run.spaceId,
             threadId: thread.id,
