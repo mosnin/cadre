@@ -8,12 +8,13 @@ const describePostgres =
 
 describePostgres("Admetos outbox store (PostgreSQL)", () => {
   const id = `outbox-store-${process.pid}-${Date.now()}`;
+  const fresh = `${id}-fresh`;
   let prisma: PrismaClient;
   let close: () => Promise<void>;
 
   afterAll(async () => {
     if (!prisma) return;
-    await prisma.admetosEventOutbox.deleteMany({ where: { id } });
+    await prisma.admetosEventOutbox.deleteMany({ where: { id: { in: [id, fresh] } } });
     await close();
   });
 
@@ -67,5 +68,32 @@ describePostgres("Admetos outbox store (PostgreSQL)", () => {
     });
     await store.settle({ ...row, attempts: 1 }, { kind: "published" });
     expect(await prisma.admetosEventOutbox.findUnique({ where: { id } })).toBeNull();
+  });
+
+  it("leases one change's untried row for an agent's own publish, once", async () => {
+    const subject = `urn:admetos:cadre:bot:${fresh}`;
+    await prisma.admetosEventOutbox.create({
+      data: {
+        id: fresh,
+        orgId: "org_storetest01",
+        spaceId: "space",
+        type: "agent.created",
+        subject,
+        data: { agentId: "bot" },
+        occurredAt: new Date(),
+        nextAttemptAt: new Date(Date.now() - 1000),
+      },
+    });
+    const store = prismaAdmetosOutbox(prisma);
+    const now = new Date();
+    const lease = new Date(now.getTime() + 60_000);
+    expect(await store.claimFresh("run.completed", subject, now, lease)).toBeNull();
+    expect(await store.claimFresh("agent.created", subject, now, lease)).toMatchObject({
+      id: fresh,
+      attempts: 0,
+    });
+    // Leased: neither another agent publish nor the drain sees it.
+    expect(await store.claimFresh("agent.created", subject, now, lease)).toBeNull();
+    expect((await store.claimDue(500, now, now)).some((r) => r.id === fresh)).toBe(false);
   });
 });

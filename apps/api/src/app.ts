@@ -568,7 +568,9 @@ export async function createApp(
     app,
     codexOAuth,
     env.apiUrl,
-    admetosOAuth ? externalMcpAccess(prisma, createAdmetosTokenVerifier(admetosOAuth)) : null,
+    admetosOAuth
+      ? externalMcpAccess(prisma, createAdmetosTokenVerifier(admetosOAuth), admetosEvents)
+      : null,
   );
   app.use("/rpc/*", async (c, next) => {
     const origin = c.req.header("origin");

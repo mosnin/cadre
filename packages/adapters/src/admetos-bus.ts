@@ -17,15 +17,26 @@ import { getLogger, outgoingTraceparent } from "@cadre/logging";
  * the background. The user's write never waits on the bus or fails because of it.
  *
  * Each org is reached with a machine token (client credentials with `org`,
- * `resource=urn:admetos:events`, `scope=events:publish`), so the bus accepts only
- * `actortype: system` with `actorid` = the app id. The Cadre person or agent
- * travels in `data.actor`.
+ * `resource=urn:admetos:events`, `scope=events:publish`), so on its own the bus
+ * accepts only `actortype: system` with `actorid` = the app id. The Cadre person
+ * or agent travels in `data.actor`.
+ *
+ * One exception (Admetos ADR 0019): when an Admetos agent's own call caused the
+ * event and its agent token is still in hand, the API publishes that event at
+ * once as the agent (`actortype: agent`, `actorid` = its Admetos agent id),
+ * attaching the token unchanged in the `admetos-agent-token` header
+ * (publishAdmetosEventAsAgent). The token stays in memory for that one request;
+ * the outbox never holds it, so anything the worker sends later is `system`.
  */
 
 /** Manifest id: the event namespace and the actor id. */
 export const ADMETOS_APP_ID = "cadre";
 /** `EVENTS_AUDIENCE` in the Admetos contracts. */
 export const ADMETOS_EVENTS_AUDIENCE = "urn:admetos:events";
+/** `AGENT_TOKEN_HEADER` in the Admetos contracts. */
+export const ADMETOS_AGENT_TOKEN_HEADER = "admetos-agent-token";
+/** Least time an agent token must have left for Cadre to attach it. */
+export const ADMETOS_AGENT_PROOF_MARGIN_MS = 10_000;
 
 export function admetosEventType(event: AdmetosPublishedEvent): string {
   return `com.admetos.${ADMETOS_APP_ID}.${event}`;
@@ -86,11 +97,18 @@ export interface AdmetosEnvelope {
   datacontenttype: "application/json";
   data: Record<string, unknown>;
   orgid: string;
-  actortype: "system";
+  actortype: "system" | "agent";
   actorid: string;
 }
 
-export function admetosEnvelope(row: AdmetosOutboxRow): AdmetosEnvelope | null {
+/**
+ * `agent` names the Admetos agent whose token goes with the publish. It is
+ * used only when the change's own actor (`data.actor`) is an agent.
+ */
+export function admetosEnvelope(
+  row: AdmetosOutboxRow,
+  agent?: { agentId: string },
+): AdmetosEnvelope | null {
   if (!(ADMETOS_PUBLISHED_EVENTS as readonly string[]).includes(row.type)) return null;
   if (!row.data || typeof row.data !== "object" || Array.isArray(row.data)) return null;
   return {
@@ -103,8 +121,9 @@ export function admetosEnvelope(row: AdmetosOutboxRow): AdmetosEnvelope | null {
     datacontenttype: "application/json",
     data: row.data as Record<string, unknown>,
     orgid: row.orgId,
-    actortype: "system",
-    actorid: ADMETOS_APP_ID,
+    ...(agent && (row.data as { actor?: { type?: unknown } }).actor?.type === "agent"
+      ? { actortype: "agent" as const, actorid: agent.agentId }
+      : { actortype: "system" as const, actorid: ADMETOS_APP_ID }),
   };
 }
 
@@ -251,18 +270,28 @@ export async function admetosMachineToken(
   return { outcome: { kind: "dropped", reason: `installation refused: ${code.slice(0, 64)}` } };
 }
 
-/** One attempt. The caller schedules retries. */
+/**
+ * One attempt. The caller schedules retries. `agentToken` goes with an
+ * `actortype: agent` envelope only, on this one request.
+ */
 export async function publishAdmetosEvent(
   envelope: AdmetosEnvelope,
   config: AdmetosBusConfig,
   deps: AdmetosBusDeps,
+  agentToken?: string,
 ): Promise<AdmetosPublishOutcome> {
+  if ((envelope.actortype === "agent") !== Boolean(agentToken))
+    return { kind: "dropped", reason: "an agent actor needs the agent's token, and only it" };
   const minted = await admetosMachineToken(config, envelope.orgid, deps);
   if ("outcome" in minted) return minted.outcome;
   let response: Response;
   try {
     response = await post(deps, `${config.eventsUrl}/v1/events`, {
-      headers: { authorization: `Bearer ${minted.token}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${minted.token}`,
+        "content-type": "application/json",
+        ...(agentToken ? { [ADMETOS_AGENT_TOKEN_HEADER]: agentToken } : {}),
+      },
       body: JSON.stringify({ events: [envelope] }),
     });
   } catch (error) {
@@ -289,6 +318,13 @@ export type AdmetosSettlement =
 export interface AdmetosOutboxStore {
   /** Lease up to `limit` due rows until `leaseUntil`. */
   claimDue(limit: number, now: Date, leaseUntil: Date): Promise<AdmetosOutboxRow[]>;
+  /** Lease the one untried, due row for this change, if it is still waiting. */
+  claimFresh(
+    type: string,
+    subject: string,
+    now: Date,
+    leaseUntil: Date,
+  ): Promise<AdmetosOutboxRow | null>;
   /** Record an attempt on a row still holding `row.attempts`. */
   settle(row: AdmetosOutboxRow, settlement: AdmetosSettlement): Promise<void>;
 }
@@ -305,6 +341,18 @@ export function prismaAdmetosOutbox(prisma: PrismaClient): AdmetosOutboxStore {
             LIMIT ${limit}
             FOR UPDATE SKIP LOCKED)
         RETURNING id, "orgId", type, subject, data, "occurredAt", attempts`;
+    },
+    async claimFresh(type, subject, now, leaseUntil) {
+      const rows = await prisma.$queryRaw<AdmetosOutboxRow[]>`
+        UPDATE admetos_event_outbox SET "nextAttemptAt" = ${leaseUntil}
+         WHERE id IN (
+           SELECT id FROM admetos_event_outbox
+            WHERE type = ${type} AND subject = ${subject}
+              AND attempts = 0 AND "nextAttemptAt" <= ${now}
+            LIMIT 1
+            FOR UPDATE SKIP LOCKED)
+        RETURNING id, "orgId", type, subject, data, "occurredAt", attempts`;
+      return rows[0] ?? null;
     },
     async settle(row, settlement) {
       // The attempts fence keeps a drain whose lease lapsed from settling a row twice.
@@ -350,6 +398,62 @@ export async function attemptAdmetosOutboxRow(
   return settlement;
 }
 
+/** What proves an agent caused a change: its own Admetos agent token, as it presented it. */
+export interface AdmetosAgentProof {
+  agentId: string;
+  orgId: string;
+  token: string;
+  /** When the token expires, epoch ms. */
+  expiresAt: number;
+}
+
+/**
+ * Publish one change an Admetos agent just caused as that agent (ADR 0019),
+ * while its token is still valid: lease the change's untried outbox row,
+ * send it with the token attached, and settle it. Anything short of
+ * published puts the row back, due now and with its attempts untouched, so
+ * the worker's drain sends it as `system`, as every other event. Nothing
+ * here stores the token.
+ */
+export async function publishAdmetosEventAsAgent(
+  store: AdmetosOutboxStore,
+  config: AdmetosBusConfig,
+  deps: AdmetosBusDeps,
+  change: { type: string; subject: string },
+  proof: AdmetosAgentProof,
+): Promise<"published" | "left_for_drain" | "nothing_to_send"> {
+  const now = deps.now();
+  if (now >= proof.expiresAt - ADMETOS_AGENT_PROOF_MARGIN_MS) return "left_for_drain";
+  const row = await store.claimFresh(
+    change.type,
+    change.subject,
+    new Date(now),
+    new Date(now + ADMETOS_OUTBOX_LEASE_MS),
+  );
+  if (!row) return "nothing_to_send";
+  const envelope =
+    row.orgId === proof.orgId ? admetosEnvelope(row, { agentId: proof.agentId }) : null;
+  const outcome: AdmetosPublishOutcome =
+    envelope?.actortype === "agent"
+      ? await publishAdmetosEvent(envelope, config, deps, proof.token)
+      : { kind: "dropped", reason: "not this agent's change" };
+  if (outcome.kind === "published") {
+    await store.settle(row, outcome);
+    return "published";
+  }
+  getLogger().warn("admetos.event.agent_actor_skipped", {
+    "event.type": row.type,
+    reason: outcome.reason,
+  });
+  await store.settle(row, {
+    kind: "retry",
+    attempts: row.attempts,
+    nextAttemptAt: new Date(deps.now()),
+    reason: outcome.reason,
+  });
+  return "left_for_drain";
+}
+
 /** Attempt every due row, at most `limit` per call. */
 export async function drainAdmetosOutbox(
   store: AdmetosOutboxStore,
@@ -377,16 +481,30 @@ export async function drainAdmetosOutbox(
  * drain the outbox every few seconds. Returns null, having written and
  * scheduled nothing, while the bus is not configured.
  */
+export interface AdmetosEventPublishing {
+  stop(): void;
+  /** publishAdmetosEventAsAgent in this process. Never throws. */
+  publishAsAgent(
+    change: { type: string; subject: string },
+    proof: AdmetosAgentProof,
+  ): Promise<"published" | "left_for_drain" | "nothing_to_send">;
+}
+
 export function startAdmetosEventPublishing(
   prisma: PrismaClient,
   options: { drain: boolean; source?: NodeJS.ProcessEnv; intervalMs?: number },
-): { stop(): void } | null {
+): AdmetosEventPublishing | null {
   const config = admetosBusConfigFromEnv(options.source);
   setAdmetosEventPublishing(config ? { issuer: config.issuer } : null);
   if (!config) return null;
-  if (!options.drain) return { stop() {} };
   const store = prismaAdmetosOutbox(prisma);
   const deps: AdmetosBusDeps = { fetch, now: Date.now, cache: new AdmetosTokenCache() };
+  const publishAsAgent: AdmetosEventPublishing["publishAsAgent"] = (change, proof) =>
+    publishAdmetosEventAsAgent(store, config, deps, change, proof).catch((error) => {
+      getLogger().warn("admetos.event.agent_publish_failed", { error: message(error) });
+      return "left_for_drain" as const;
+    });
+  if (!options.drain) return { stop() {}, publishAsAgent };
   let draining = false;
   const timer = setInterval(() => {
     if (draining) return;
@@ -398,5 +516,5 @@ export function startAdmetosEventPublishing(
       });
   }, options.intervalMs ?? 5_000);
   timer.unref();
-  return { stop: () => clearInterval(timer) };
+  return { stop: () => clearInterval(timer), publishAsAgent };
 }

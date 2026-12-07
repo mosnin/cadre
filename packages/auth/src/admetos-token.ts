@@ -140,7 +140,15 @@ export function createAdmetosTokenVerifier(
       throw invalid("Invalid agent token");
     const access = admetosAccess(payload.scope);
     if (!access) throw new ExternalTokenError(403, "This token grants nothing in Cadre");
-    return { kind: "agent", issuer: config.issuer, orgId, agentId, name, access };
+    return {
+      kind: "agent",
+      issuer: config.issuer,
+      orgId,
+      agentId,
+      name,
+      access,
+      expiresAt: (payload.exp as number) * 1000,
+    };
   }
 
   function person(payload: JWTPayload): ExternalPrincipal {

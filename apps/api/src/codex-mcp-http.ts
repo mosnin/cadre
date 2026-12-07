@@ -43,8 +43,12 @@ export interface ExternalMcpAccess {
   verify: ExternalTokenVerifier;
   /** The member, in `spaceId` or their default space; null when the token's org does not reach it. */
   person(principal: PersonPrincipal, spaceId?: string): Promise<Actor | null>;
-  /** The agent's bot, provisioned on first use. An error `isRefusal` accepts answers 403. */
-  agent(principal: AgentPrincipal): Promise<ExternalAgentBotView>;
+  /**
+   * The agent's bot, provisioned on first use. An error `isRefusal` accepts
+   * answers 403. `token` is the bearer token the agent presented, for
+   * reporting its own changes while the token is valid; it is not kept.
+   */
+  agent(principal: AgentPrincipal, token: string): Promise<ExternalAgentBotView>;
   agentMessages(bot: ExternalAgentBotView, limit: number): Promise<unknown>;
   agentRuns(bot: ExternalAgentBotView, limit: number): Promise<unknown>;
   /** Whether an error from `agent` is a refusal to show the caller. */
@@ -140,7 +144,7 @@ export function mountCodexMcp(
       }
       if (principal.kind === "agent") {
         try {
-          caller = { kind: "agent", bot: await external.agent(principal) };
+          caller = { kind: "agent", bot: await external.agent(principal, jwt) };
         } catch (error) {
           if (external.isRefusal(error)) return failure(null, -32001, error.message, 403);
           throw error;

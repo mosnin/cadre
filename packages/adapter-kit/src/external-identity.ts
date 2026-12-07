@@ -8,7 +8,9 @@
  *     (`providerId`, `accountId`) matches, in the spaces of organizations linked
  *     to `orgId` under `issuer`.
  *   - An agent is a Cadre bot keyed by (`issuer`, `agentId`), provisioned on
- *     first use. It is never a member.
+ *     first use. It is never a member. `expiresAt` (epoch ms) is when the token
+ *     it presented stops being valid, so a caller holding that token for a
+ *     follow-up knows how long it may.
  *
  * `access` is what the token may do here, already narrowed by the adapter:
  * `read` reaches Cadre's read routes, `execute` adds sending and stopping.
@@ -31,6 +33,7 @@ export type ExternalPrincipal =
       agentId: string;
       name: string;
       access: ExternalAccess;
+      expiresAt?: number;
     };
 
 /** Verify a bearer token, or throw ExternalTokenError. */

@@ -79,6 +79,8 @@ export interface ExternalAgentBot {
   userId: string;
   threadId: string | null;
   name: string;
+  /** This call made the bot, so its `agent.created` change is this agent's own doing. */
+  provisioned?: boolean;
 }
 
 const MAX_NAME = 80;
@@ -116,6 +118,7 @@ export async function externalAgentBot(
       "no_home",
       "No owner of this organization has signed in to Cadre yet.",
     );
+  let provisioned = false;
   try {
     await createRepos(prisma).createBot(actor, {
       name: agent.name.slice(0, MAX_NAME),
@@ -125,6 +128,7 @@ export async function externalAgentBot(
       notifyOnFinish: false,
       admetos: { issuer: agent.issuer, agentId: agent.agentId },
     });
+    provisioned = true;
   } catch (error) {
     // Two first calls raced on the (issuer, agent id) key; the winner's bot is the one.
     if (!(error && typeof error === "object" && "code" in error && error.code === "P2002"))
@@ -132,7 +136,7 @@ export async function externalAgentBot(
   }
   const created = await findAgentBot(prisma, agent);
   if (!created) throw new Error("Agent bot was not provisioned");
-  return created;
+  return provisioned ? { ...created, provisioned } : created;
 }
 
 async function findAgentBot(

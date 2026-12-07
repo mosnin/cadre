@@ -29,7 +29,7 @@ Optional and off by default. With it on, Cadre publishes three domain events to 
 | `com.admetos.cadre.run.failed` | A run failed or expired | `runId`, `agentId`, `threadId`, `spaceId`, `actor` |
 | `com.admetos.cadre.agent.created` | An agent was created, by a person or by another agent | `agentId`, `spaceId`, `parentAgentId` (when spawned), `actor` |
 
-Payloads carry ids only: never message text, run errors, names, emails or secrets. Each event is `actortype: system`, `actorid: cadre`; the Cadre person or agent behind it is `data.actor` as `{ type, id }`.
+Payloads carry ids only: never message text, run errors, names, emails or secrets. Each event is `actortype: system`, `actorid: cadre`; the Cadre person or agent behind it is `data.actor` as `{ type, id }`. One exception (Admetos ADR 0019): when an Admetos agent's first call to `/rpc/mcp` provisions its bot, the API publishes that `agent.created` at once as the agent (`actortype: agent`, `actorid` its Admetos agent id), attaching the token the agent just presented in the `admetos-agent-token` header. It does so only with at least 10 seconds left on the token, and keeps the token in memory for that request alone; the outbox never stores it. If the token is too close to expiry, or the bus refuses it or is unreachable, the row goes back to the outbox untried and the drain sends it as `system`, as above.
 
 ### Shared model
 

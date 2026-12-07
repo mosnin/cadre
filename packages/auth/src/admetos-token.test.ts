@@ -77,7 +77,10 @@ describe("Admetos agent tokens", () => {
       agentId: "agt_0123456789",
       name: "triage",
       access: "read",
+      expiresAt: expect.any(Number),
     });
+    // When the token itself expires, for a caller that reuses it (ADR 0019 publishing).
+    expect(agent.kind === "agent" && agent.expiresAt).toBeGreaterThan(Date.now() + 290_000);
     await verify(await sign());
     expect(fetcher).toHaveBeenCalledTimes(2);
   });

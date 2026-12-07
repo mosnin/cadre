@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign as signBytes, verify as verifyBytes } from "node:crypto";
 import { enqueueAdmetosEvent, setAdmetosEventPublishing } from "@cadre/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -13,6 +14,7 @@ import {
   admetosEnvelope,
   drainAdmetosOutbox,
   publishAdmetosEvent,
+  publishAdmetosEventAsAgent,
   startAdmetosEventPublishing,
 } from "./admetos-bus.js";
 
@@ -66,6 +68,10 @@ function memoryStore(rows: AdmetosOutboxRow[]) {
   const store: AdmetosOutboxStore = {
     async claimDue() {
       return rows.splice(0);
+    },
+    async claimFresh(type, subject) {
+      const at = rows.findIndex((r) => r.type === type && r.subject === subject && !r.attempts);
+      return at === -1 ? null : rows.splice(at, 1)[0]!;
     },
     async settle(claimed, settlement) {
       settled.push(settlement);
@@ -295,3 +301,181 @@ const EventEnvelope = z
   })
   .strict()
   .refine((e) => !(e.data && e.dataref), "data and dataref are exclusive");
+
+// Admetos ADR 0019. The fixtures follow @admetos/conformance: an ES256 issuer
+// key, an agent token for `urn:admetos:app:cadre` (audiences now name the app,
+// Admetos b86025a), and a bus that applies its actor rule offline: verify the
+// attached token, its audience is the publishing app, its org the machine
+// token's, and `actorid` its agent; an agent actor without it is refused.
+describe("an agent's own change, published as the agent", () => {
+  const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const AGENT = "agt_scout0001";
+  const ORG = "org_linked01";
+
+  function agentToken(claims: { aud?: string; exp?: number } = {}) {
+    const now = Math.floor(Date.now() / 1000);
+    const head = b64({ alg: "ES256", typ: "at+jwt", kid: "k1" });
+    const body = b64({
+      iss: config.issuer,
+      aud: claims.aud ?? "urn:admetos:app:cadre",
+      sub: `agent:${AGENT}`,
+      org: { id: ORG, role: "agent" },
+      agent: { id: AGENT, name: "Scout" },
+      iat: now,
+      exp: claims.exp ?? now + 300,
+      jti: "jti_fixture01",
+      scope: "context:read",
+    });
+    const sig = signBytes("sha256", Buffer.from(`${head}.${body}`), {
+      key: keys.privateKey,
+      dsaEncoding: "ieee-p1363",
+    }).toString("base64url");
+    return `${head}.${body}.${sig}`;
+  }
+
+  /** The bus's rule for a machine token, offline. */
+  function bus() {
+    const accepted: { envelope: Record<string, unknown>; agentToken: string | null }[] = [];
+    const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/oauth2/token"))
+        return Response.json({ access_token: "machine-token", expires_in: 300 });
+      const headers = new Headers(init?.headers);
+      const attached = headers.get("admetos-agent-token");
+      const events = (JSON.parse(String(init?.body)) as { events: Record<string, unknown>[] })
+        .events;
+      let proven: string | null = null;
+      if (attached) {
+        const [head, body, sig] = attached.split(".");
+        const claims = JSON.parse(Buffer.from(body!, "base64url").toString()) as Record<
+          string,
+          unknown
+        >;
+        const good =
+          verifyBytes(
+            "sha256",
+            Buffer.from(`${head}.${body}`),
+            { key: keys.publicKey, dsaEncoding: "ieee-p1363" },
+            Buffer.from(sig!, "base64url"),
+          ) &&
+          claims.iss === config.issuer &&
+          claims.aud === "urn:admetos:app:cadre" &&
+          (claims.exp as number) * 1000 > Date.now();
+        if (!good) return new Response("invalid agent token", { status: 401 });
+        if ((claims.org as { id: string }).id !== ORG) return new Response("", { status: 403 });
+        proven = String(claims.sub).slice("agent:".length);
+      }
+      for (const e of events)
+        if (e.actortype === "agent" && e.actorid !== proven)
+          return new Response("agent actor not proven", { status: 403 });
+      for (const e of events) accepted.push({ envelope: e, agentToken: attached });
+      return new Response(null, { status: 202 });
+    });
+    return { fetch: fetcher as unknown as typeof fetch, accepted };
+  }
+
+  const created = () =>
+    row({
+      type: "agent.created",
+      subject: "urn:admetos:cadre:bot:bot-1",
+      data: { agentId: "bot-1", actor: { type: "agent", id: "bot-1" } },
+    });
+  const proof = (token: string, expiresAt = Date.now() + 300_000) => ({
+    agentId: AGENT,
+    orgId: ORG,
+    token,
+    expiresAt,
+  });
+  const change = { type: "agent.created", subject: "urn:admetos:cadre:bot:bot-1" };
+  const live = (network: { fetch: typeof fetch }): AdmetosBusDeps => ({
+    fetch: network.fetch,
+    now: Date.now,
+    cache: new AdmetosTokenCache(),
+  });
+
+  it("names the agent and attaches its token, never in the envelope", async () => {
+    const network = bus();
+    const { store, settled } = memoryStore([created()]);
+    const token = agentToken();
+    expect(
+      await publishAdmetosEventAsAgent(store, config, live(network), change, proof(token)),
+    ).toBe("published");
+    expect(settled).toEqual([{ kind: "published" }]);
+    expect(network.accepted).toHaveLength(1);
+    expect(network.accepted[0]!.agentToken).toBe(token);
+    const envelope = network.accepted[0]!.envelope;
+    expect(EventEnvelope.parse(envelope)).toEqual(envelope);
+    expect(envelope).toMatchObject({
+      type: "com.admetos.cadre.agent.created",
+      actortype: "agent",
+      actorid: AGENT,
+      data: { actor: { type: "agent", id: "bot-1" } },
+    });
+    expect(JSON.stringify(envelope)).not.toContain(token);
+  });
+
+  it("leaves the change to the drain, as system, when the bus refuses the proof", async () => {
+    const network = bus();
+    const rows = [created()];
+    const { store, settled } = memoryStore(rows);
+    const foreign = agentToken({ aud: "urn:admetos:app:pipes" });
+    expect(
+      await publishAdmetosEventAsAgent(store, config, live(network), change, proof(foreign)),
+    ).toBe("left_for_drain");
+    // Back in the outbox, untried and due now.
+    expect(settled).toMatchObject([{ kind: "retry", attempts: 0 }]);
+    expect(network.accepted).toHaveLength(0);
+    await drainAdmetosOutbox(store, config, live(network));
+    expect(network.accepted).toHaveLength(1);
+    expect(network.accepted[0]!.agentToken).toBeNull();
+    expect(network.accepted[0]!.envelope).toMatchObject({ actortype: "system", actorid: "cadre" });
+  });
+
+  it("does not attach a token about to expire, or one from another org", async () => {
+    const network = bus();
+    const { store } = memoryStore([created()]);
+    const token = agentToken();
+    expect(
+      await publishAdmetosEventAsAgent(
+        store,
+        config,
+        live(network),
+        change,
+        proof(token, Date.now() + 5_000),
+      ),
+    ).toBe("left_for_drain");
+    expect(network.fetch).not.toHaveBeenCalled();
+    expect(
+      await publishAdmetosEventAsAgent(store, config, live(network), change, {
+        ...proof(token),
+        orgId: "org_other001",
+      }),
+    ).toBe("left_for_drain");
+    expect(network.fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not claim an agent actor for a person's change", async () => {
+    const network = bus();
+    const { store } = memoryStore([
+      { ...created(), data: { agentId: "bot-1", actor: { type: "user", id: "user-1" } } },
+    ]);
+    expect(
+      await publishAdmetosEventAsAgent(store, config, live(network), change, proof(agentToken())),
+    ).toBe("left_for_drain");
+    expect(network.fetch).not.toHaveBeenCalled();
+    expect(admetosEnvelope(created(), { agentId: AGENT })?.actortype).toBe("agent");
+    expect(admetosEnvelope(created())?.actortype).toBe("system");
+  });
+
+  it("sends nothing it was not given a proof for, and no proof for a system actor", async () => {
+    const network = bus();
+    const { store } = memoryStore([]);
+    expect(
+      await publishAdmetosEventAsAgent(store, config, live(network), change, proof(agentToken())),
+    ).toBe("nothing_to_send");
+    expect(
+      await publishAdmetosEvent(admetosEnvelope(created())!, config, live(network), "token"),
+    ).toMatchObject({ kind: "dropped" });
+    expect(network.fetch).not.toHaveBeenCalled();
+  });
+});

@@ -103,7 +103,9 @@ describePostgres("Admetos agents and people (PostgreSQL)", () => {
 
     // First use provisions one bot in the home org's default space; later uses find it.
     setAdmetosEventPublishing({ issuer });
-    const bot = await externalAgentBot(prisma, agent);
+    const { provisioned, ...bot } = await externalAgentBot(prisma, agent);
+    // This call made it: the agent's own change, which the API may publish as the agent.
+    expect(provisioned).toBe(true);
     // Its creation names the Govern agent it is the same as.
     const created = await prisma.admetosEventOutbox.findFirstOrThrow({
       where: { spaceId: home, type: "agent.created" },
