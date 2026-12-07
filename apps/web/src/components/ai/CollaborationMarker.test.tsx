@@ -9,7 +9,7 @@ describe("collaboration transcript markers", () => {
     const html = render(
       <CollaborationMarker
         ariaLabel="Message from Research"
-        name="Research"
+        color="#14B8A6"
         identity="research"
         label="Message from Research"
         onClick={() => undefined}
@@ -21,8 +21,7 @@ describe("collaboration transcript markers", () => {
     expect(html).toContain('class="flex justify-start"');
     expect(html).toContain('class="inline-flex max-w-full');
     expect(html).toContain('class="truncate"');
-    expect(html).toContain("cadre-honey");
-    expect(html).toContain(">R</text>");
+    expect(html).toContain("cadre-orb");
     expect(html).toContain("Message from Research");
     expect(html).not.toContain("{peer}");
   });
@@ -30,13 +29,13 @@ describe("collaboration transcript markers", () => {
   it("animates the active bot glyph from its run status", () => {
     const html = render(
       <ActiveBotGlyph
-        bots={[{ botId: "research", name: "Research", color: "#14B8A6", status: "running" }]}
+        bots={[{ botId: "research", color: "#14B8A6", status: "running" }]}
         label="Research is working"
       />,
     );
 
     expect(html).toContain('role="status"');
     expect(html).toContain('data-working="true"');
-    expect(html).toContain("cadre-honey");
+    expect(html).toContain("cadre-orb");
   });
 });

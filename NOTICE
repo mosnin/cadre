@@ -7,11 +7,3 @@ licensed under the Apache License, Version 2.0.
 
 Cadre is a derivative work. The changes made to it are recorded in
 docs/upstream-audit.md, which names the upstream commit this fork is based on.
-
-The honeycomb cell avatar (packages/core/src/honey-cell.ts,
-packages/ui-web/src/honey-cell.tsx and the mobile BotAvatar) and the rail
-header art (packages/ui-web/src/directory/rail-art.tsx) are adapted from
-Burst, a fork of T3 Code, MIT License, Copyright (c) 2026 T3 Tools Inc.
-The cell is itself adapted from Arc's Avatar
-(https://uiarc.dev/components/avatar), MIT License, Copyright (c) 2026
-Elia Kuratli. Permission notice: https://opensource.org/license/mit

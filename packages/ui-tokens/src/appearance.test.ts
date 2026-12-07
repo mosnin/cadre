@@ -11,7 +11,6 @@ import {
   renderTokensCss,
   resolveAppearance,
   resolveAppearancePreference,
-  THEME_INDEPENDENT_TOKENS,
   tokensForAppearance,
   UI_APPEARANCE_STORAGE_KEY,
 } from "./index.js";
@@ -48,7 +47,7 @@ describe("appearance preference", () => {
     expect(tokensForAppearance("dark")).toBe(darkTokens);
     expect(tokensForAppearance("light")).toBe(lightTokens);
     for (const key of Object.keys(darkTokens) as (keyof ColorTokens)[]) {
-      if (THEME_INDEPENDENT_TOKENS.includes(key)) continue;
+      if (key === "destructiveForeground") continue;
       expect(darkTokens[key], key).not.toBe(lightTokens[key]);
     }
   });

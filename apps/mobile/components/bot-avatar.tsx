@@ -1,91 +1,43 @@
-import {
-  ACTIVE_RUN_STATUSES,
-  HONEY_CELL_POINTS,
-  HONEY_CELL_STROKE_WIDTH,
-  HONEY_CELL_TEXT,
-  HONEY_CELL_VIEW_BOX,
-  honeyCellTextLength,
-  honeyInitials,
-  PAUSED_BOT_STATUS,
-} from "@cadre/core";
-import { memo, useId } from "react";
-import { Platform, View } from "react-native";
-import Svg, {
-  Defs,
-  LinearGradient,
-  Polygon,
-  RadialGradient,
-  Stop,
-  Text as SvgText,
-} from "react-native-svg";
+import { ACTIVE_RUN_STATUSES, orbGradientStops } from "@cadre/core";
+import { memo } from "react";
+import { View } from "react-native";
+import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
 import { useI18n } from "../lib/i18n";
-import { useMobileTokens } from "../lib/native";
 import { NativeSymbol } from "./native-symbol";
 
-const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
-
 /**
- * An agent, drawn: the same honeycomb cell as the web, in Cadre's honey with
- * the agent's initials, from the same geometry. There is no shader here, so a
- * run in flight is the small dot in the corner, and a paused agent keeps its
- * cell and loses its colour.
+ * An agent, drawn. There is one way to draw one — the orb, in the agent's own
+ * colour. No shader here, so it is the same three stops the web orb derives,
+ * still: a colour chosen on the web reads the same on a phone.
  */
 export const BotAvatar = memo(function BotAvatar({
-  name,
+  color,
   size = 54,
   status,
   muted = false,
 }: {
-  /** The agent's name; the cell carries its initials. */
-  name: string;
+  color: string;
   size?: number;
   status?: string;
-  /** Accepted for parity with the web; the cell is drawn from the name. */
+  /** Accepted and unused; the orb's whole appearance comes from the colour. */
   identity?: string;
   muted?: boolean;
 }) {
   const { t } = useI18n();
-  const tokens = useMobileTokens();
-  const id = useId().replace(/[^0-9a-zA-Z]/g, "");
   const isWorking = ACTIVE_RUN_STATUSES.some((activeStatus) => activeStatus === status);
-  const honey = status !== PAUSED_BOT_STATUS;
-  const initials = honeyInitials(name);
+  const [light, mid, dark] = orbGradientStops(color);
+  const gradientId = `orb-${color.replace(/[^0-9a-zA-Z]/g, "")}`;
   return (
-    <View style={{ width: size, height: size }}>
-      <Svg width={size} height={size} viewBox={HONEY_CELL_VIEW_BOX}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden" }}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>
-          <LinearGradient id={`${id}fill`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={honey ? tokens.honeyFrom : tokens.border} />
-            <Stop offset="1" stopColor={honey ? tokens.honeyTo : tokens.input} />
-          </LinearGradient>
-          <RadialGradient id={`${id}sheen`} cx="0.35" cy="0.15" r="0.7">
-            <Stop offset="0" stopColor={tokens.honeySheen} stopOpacity={0.45} />
-            <Stop offset="1" stopColor={tokens.honeySheen} stopOpacity={0} />
+          <RadialGradient id={gradientId} cx="38%" cy="32%" r="78%">
+            <Stop offset="0%" stopColor={light} />
+            <Stop offset="52%" stopColor={mid} />
+            <Stop offset="100%" stopColor={dark} />
           </RadialGradient>
         </Defs>
-        <Polygon
-          points={HONEY_CELL_POINTS}
-          fill={`url(#${id}fill)`}
-          stroke={`url(#${id}fill)`}
-          strokeWidth={HONEY_CELL_STROKE_WIDTH}
-          strokeLinejoin="round"
-        />
-        {honey ? <Polygon points={HONEY_CELL_POINTS} fill={`url(#${id}sheen)`} /> : null}
-        {initials ? (
-          <SvgText
-            x={HONEY_CELL_TEXT.x}
-            y={HONEY_CELL_TEXT.y}
-            textAnchor="middle"
-            fill={honey ? tokens.honeyInk : tokens.mutedForeground}
-            fontSize={HONEY_CELL_TEXT.fontSize}
-            fontWeight="700"
-            fontFamily={MONO}
-            textLength={honeyCellTextLength(initials)}
-            lengthAdjust="spacingAndGlyphs"
-          >
-            {initials}
-          </SvgText>
-        ) : null}
+        <Path d="M50 2a48 48 0 1 0 0 96 48 48 0 0 0 0-96Z" fill={`url(#${gradientId})`} />
       </Svg>
       {isWorking ? (
         <View
@@ -98,9 +50,7 @@ export const BotAvatar = memo(function BotAvatar({
             width: Math.max(6, Math.round(size * 0.18)),
             height: Math.max(6, Math.round(size * 0.18)),
             borderRadius: size,
-            borderWidth: 1.5,
-            borderColor: tokens.background,
-            backgroundColor: tokens.honeyTo,
+            backgroundColor: "#F5A03C",
           }}
         />
       ) : null}

@@ -8,15 +8,9 @@ describe("GroupAvatar", () => {
     expect(html).toContain("<svg");
   });
 
-  it("renders an empty group as a muted cell", () => {
-    const html = render(<GroupAvatar members={[]} />);
-    expect(html).toContain('data-honey-tone="muted"');
-  });
-
   it("renders single BotAvatar when 1 member", () => {
     const html = render(<GroupAvatar members={[{ name: "Harry", color: "#8B5CF6" }]} />);
-    expect(html).toContain("cadre-honey");
-    expect(html).toContain(">H</text>");
+    expect(html).toContain("cadre-orb");
   });
 
   it("renders 2 overlapping bot avatars for 2 members", () => {
@@ -32,13 +26,11 @@ describe("GroupAvatar", () => {
     expect(count).toBe(2);
     expect(html).toContain('data-working="false"');
     expect(html).toContain("bg-background");
-    expect(html).toContain("mask-image");
-    expect(html).not.toContain("rounded-full");
     expect(html).not.toContain("box-shadow");
     expect(html).not.toContain("var(--accent)");
   });
 
-  it("keeps rail-sized pair cells large enough for the live fill", () => {
+  it("keeps rail-sized pair orbs large enough for the official shader", () => {
     const html = render(
       <GroupAvatar
         size={28}
@@ -62,7 +54,7 @@ describe("GroupAvatar", () => {
       />,
     );
     expect(html).toContain('data-working="true"');
-    expect(html).toContain('data-avatar-state="speaking"');
+    expect(html).toContain("cadre-orb");
   });
 
   it("renders 3 mini bot avatars for 3 members", () => {
@@ -90,7 +82,6 @@ describe("GroupAvatar", () => {
         ]}
       />,
     );
-    expect(html).toContain(">+2</text>");
-    expect(html).toContain('data-honey-tone="muted"');
+    expect(html).toContain("+2");
   });
 });

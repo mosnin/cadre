@@ -6,6 +6,7 @@ import {
   type SpaceGroup,
 } from "@cadre/contracts";
 import { groupBotsForSidebar } from "@cadre/core";
+import { botColors } from "@cadre/ui-tokens";
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -55,6 +56,8 @@ import { previewSnippet } from "../lib/preview";
 import { registerPushToken } from "../lib/push";
 import { querySpaceSearch } from "../lib/search";
 import { mobileSearchDestination } from "../lib/search-destination";
+
+const FALLBACK_COLOR = botColors[3];
 
 type InboxItem =
   | { type: "bot"; bot: MobileBot | SpaceBot }
@@ -451,7 +454,7 @@ export default function Home() {
           !searching &&
           !query.trim() &&
           (activity.active.length > 0 || activity.recent.length > 0) ? (
-            <ActivitySection activity={activity} />
+            <ActivitySection activity={activity} bots={bots} />
           ) : null
         }
         ListEmptyComponent={
@@ -555,12 +558,15 @@ export default function Home() {
 
 function ActivitySection({
   activity,
+  bots,
 }: {
   activity: { active: RunActivityRow[]; recent: RunActivityRow[] };
+  bots: MobileBot[];
 }) {
   const styles = useThemedStyles(createHomeStyles);
   const { t } = useI18n();
   const router = useRouter();
+  const botsById = useMemo(() => new Map(bots.map((bot) => [bot.id, bot])), [bots]);
   const openRun = (run: RunActivityRow) => {
     if (run.groupId) {
       router.push({
@@ -578,7 +584,12 @@ function ActivitySection({
         <>
           <Text style={styles.sectionHeading}>{t("Now")}</Text>
           {activity.active.map((run) => (
-            <ActivityRow key={run.runId} run={run} onPress={() => openRun(run)} />
+            <ActivityRow
+              key={run.runId}
+              run={run}
+              bot={botsById.get(run.botId)}
+              onPress={() => openRun(run)}
+            />
           ))}
         </>
       ) : null}
@@ -588,7 +599,12 @@ function ActivitySection({
             {t("Recent")}
           </Text>
           {activity.recent.map((run) => (
-            <ActivityRow key={run.runId} run={run} onPress={() => openRun(run)} />
+            <ActivityRow
+              key={run.runId}
+              run={run}
+              bot={botsById.get(run.botId)}
+              onPress={() => openRun(run)}
+            />
           ))}
         </>
       ) : null}
@@ -596,7 +612,15 @@ function ActivitySection({
   );
 }
 
-function ActivityRow({ run, onPress }: { run: RunActivityRow; onPress: () => void }) {
+function ActivityRow({
+  run,
+  bot,
+  onPress,
+}: {
+  run: RunActivityRow;
+  bot?: MobileBot;
+  onPress: () => void;
+}) {
   const title = run.groupName ? `${run.botName} · ${run.groupName}` : run.botName;
   const status = activityStatusLabel(run.status);
   const preview = run.promptSnippet ? `${run.promptSnippet} · ${status}` : status;
@@ -607,7 +631,9 @@ function ActivityRow({ run, onPress }: { run: RunActivityRow; onPress: () => voi
       time={formatActivityRelativeTime(run.updatedAt)}
       accessibilityLabel={`${title}, ${status}`}
       onPress={onPress}
-      avatar={<BotAvatar identity={run.botId} name={run.botName} status={run.status} />}
+      avatar={
+        <BotAvatar identity={run.botId} color={bot?.color ?? FALLBACK_COLOR} status={run.status} />
+      }
     />
   );
 }
@@ -765,7 +791,7 @@ function BotRow({
       onLongPress={onLongPress}
       avatar={
         <BotAvatar
-          name={bot.name}
+          color={bot.color || FALLBACK_COLOR}
           identity={bot.id}
           status={bot.status}
           muted={!bot.notifyOnFinish}

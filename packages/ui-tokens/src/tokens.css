@@ -33,22 +33,6 @@
   --overlay: rgba(0, 0, 0, 0.62);
   --scrollbar: #444444;
   --scrollbar-hover: #686868;
-  --honey-from: #f2c53a;
-  --honey-to: #d07b00;
-  --rail-art-top: #bc8800;
-  --rail-art-mid: #9a5b00;
-  --rail-art-bottom: #572a00;
-  --honey-ink: #2d1a0a;
-  --honey-sheen: #ffffff;
-  --rail-art-highlight: #fff6c9;
-  --rail-art-secondary: #f6bb3f;
-  --rail-art-tertiary: #e97904;
-  --rail-art-glow: #fff9be;
-  --rail-art-glow-secondary: #f2ce59;
-  --rail-art-glow-warm: #ffe1b6;
-  --rail-art-line: #fff7d9;
-  --rail-art-grid: #fff8e6;
-  --rail-art-foreground: #ffffff;
   --radius: 0.75rem;
 }
 
@@ -84,21 +68,5 @@
   --overlay: rgba(20, 20, 22, 0.45);
   --scrollbar: #c8c8c8;
   --scrollbar-hover: #a8a8a8;
-  --honey-from: #ffdc4c;
-  --honey-to: #ed9300;
-  --rail-art-top: #ebb00f;
-  --rail-art-mid: #ca7500;
-  --rail-art-bottom: #894100;
-  --honey-ink: #2d1a0a;
-  --honey-sheen: #ffffff;
-  --rail-art-highlight: #fff6c9;
-  --rail-art-secondary: #f6bb3f;
-  --rail-art-tertiary: #e97904;
-  --rail-art-glow: #fff9be;
-  --rail-art-glow-secondary: #f2ce59;
-  --rail-art-glow-warm: #ffe1b6;
-  --rail-art-line: #fff7d9;
-  --rail-art-grid: #fff8e6;
-  --rail-art-foreground: #ffffff;
   --radius: 0.75rem;
 }

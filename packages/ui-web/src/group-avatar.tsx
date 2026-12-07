@@ -1,13 +1,11 @@
-import { GROUP_AVATAR_RING, groupAvatarLayout, honeyCellMaskImage } from "@cadre/core";
+import { groupAvatarLayout } from "@cadre/core";
 import { type CSSProperties, memo } from "react";
 import { BotAvatar } from "./bot-avatar.js";
-import { HoneyCell } from "./honey-cell.js";
 import { cn } from "./lib/utils.js";
 
 export interface GroupAvatarMember {
   botId?: string;
   name?: string;
-  /** Kept so roster rows pass through unchanged; a cell is always honey. */
   color: string;
   status?: string;
 }
@@ -18,17 +16,6 @@ export interface GroupAvatarProps {
   className?: string;
 }
 
-/**
- * Each member's cell sits on a page-coloured hexagon a ring wider than it,
- * so overlapping cells cut each other out instead of smearing together.
- */
-const cutOut: CSSProperties = {
-  maskImage: honeyCellMaskImage(),
-  maskSize: "100% 100%",
-  WebkitMaskImage: honeyCellMaskImage(),
-  WebkitMaskSize: "100% 100%",
-};
-
 export const GroupAvatar = memo(function GroupAvatar({
   members,
   size = 38,
@@ -37,17 +24,17 @@ export const GroupAvatar = memo(function GroupAvatar({
   const firstMember = members[0];
   if (!firstMember) {
     return (
-      <HoneyCell
-        name=""
-        size={size}
-        tone="muted"
-        className={cn("cadre-group-avatar text-muted-foreground", className)}
+      <div
+        className={cn(
+          "cadre-group-avatar relative flex items-center justify-center rounded-full border border-border bg-muted text-muted-foreground",
+          className,
+        )}
+        style={{ width: size, height: size, flex: "none" }}
       >
         <svg
           aria-hidden="true"
-          className="absolute inset-0 m-auto"
-          width={Math.round(size * 0.44)}
-          height={Math.round(size * 0.44)}
+          width={Math.round(size * 0.48)}
+          height={Math.round(size * 0.48)}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -60,14 +47,14 @@ export const GroupAvatar = memo(function GroupAvatar({
           <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
-      </HoneyCell>
+      </div>
     );
   }
 
   if (members.length === 1) {
     return (
       <BotAvatar
-        name={firstMember.name ?? ""}
+        color={firstMember.color}
         identity={firstMember.botId ?? firstMember.name}
         size={size}
         status={firstMember.status}
@@ -87,10 +74,9 @@ export const GroupAvatar = memo(function GroupAvatar({
       {visibleMembers.map((member, index) => (
         <div
           key={member.botId ?? index}
-          className="absolute flex items-center justify-center bg-background"
+          className="absolute flex items-center justify-center overflow-hidden rounded-full bg-background"
           style={
             {
-              ...cutOut,
               width: layout.slot,
               height: layout.slot,
               zIndex: index + 1,
@@ -99,7 +85,7 @@ export const GroupAvatar = memo(function GroupAvatar({
           }
         >
           <BotAvatar
-            name={member.name ?? ""}
+            color={member.color}
             identity={member.botId ?? member.name}
             size={layout.miniSize}
             status={member.status}
@@ -108,15 +94,13 @@ export const GroupAvatar = memo(function GroupAvatar({
       ))}
       {layout.showOverflow && layout.overflowLabel ? (
         <div
-          className="absolute right-0 bottom-0 z-[3] flex items-center justify-center bg-background"
-          style={{ ...cutOut, width: layout.slot, height: layout.slot }}
+          className="absolute right-0 bottom-0 z-[3] flex items-center justify-center overflow-hidden rounded-full bg-accent text-[10px] font-semibold text-foreground"
+          style={{
+            width: layout.slot,
+            height: layout.slot,
+          }}
         >
-          <HoneyCell
-            name={layout.overflowLabel}
-            initials={layout.overflowLabel}
-            size={layout.slot - GROUP_AVATAR_RING * 2}
-            tone="muted"
-          />
+          {layout.overflowLabel}
         </div>
       ) : null}
     </div>

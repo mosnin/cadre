@@ -37,10 +37,6 @@
   --color-overlay: var(--overlay);
   --color-scrollbar: var(--scrollbar);
   --color-scrollbar-hover: var(--scrollbar-hover);
-  --color-honey-from: var(--honey-from);
-  --color-honey-to: var(--honey-to);
-  --color-honey-ink: var(--honey-ink);
-  --color-rail-art-foreground: var(--rail-art-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -556,52 +552,6 @@
   animation: cadre-orb-working 1.8s ease-in-out infinite;
 }
 
-/* The rail's header art fades out by mask alone, so it dissolves into
-   whatever surface the rail sits on (the rail on a desktop, the page in the
-   phone drawer). The curve holds the art behind the header and lets it go
-   quickly below. */
-.cadre-rail-art {
-  mask-image: linear-gradient(
-    to bottom,
-    rgb(0 0 0 / 1) 0%,
-    rgb(0 0 0 / 1) 28%,
-    rgb(0 0 0 / 0.9) 40%,
-    rgb(0 0 0 / 0.7) 52%,
-    rgb(0 0 0 / 0.32) 64%,
-    rgb(0 0 0 / 0.08) 75%,
-    rgb(0 0 0 / 0.01) 85%,
-    rgb(0 0 0 / 0) 92%
-  );
-}
-
-/* The honey cell breathes while a run is in flight and the orb cannot play
-   inside it (reduced motion, too small, or before hydration). The glow
-   follows the hexagon because it is a drop shadow, not a box shadow. */
-@keyframes cadre-honey-working {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 0 transparent);
-  }
-  50% {
-    filter: drop-shadow(0 0 3px var(--honey-to));
-  }
-}
-
-.cadre-bot-cell,
-.cadre-bot-cell * {
-  pointer-events: none !important;
-}
-
-.cadre-bot-cell canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-}
-
-.cadre-bot-cell[data-halo="true"] > .cadre-honey {
-  animation: cadre-honey-working 1.8s ease-in-out infinite;
-}
-
 /* A paused agent keeps its shape but loses its colour. */
 .cadre-orb[data-orb-state="muted"] {
   filter: grayscale(1);
@@ -609,11 +559,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cadre-bot-cell[data-halo="true"] > .cadre-honey {
-    animation: none;
-    filter: drop-shadow(0 0 2px var(--honey-to));
-  }
-
   .cadre-orb[data-halo="true"] {
     animation: none;
     box-shadow: 0 0 0 2px var(--cadre-orb-halo);
