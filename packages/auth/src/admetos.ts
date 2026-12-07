@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createLocalJWKSet, type JSONWebKeySet } from "jose";
 
 /**
  * Sign in with Admetos: a standard OIDC provider. Cadre trusts the issuer's
@@ -20,6 +21,8 @@ export interface AdmetosIdentity {
 }
 
 export const ADMETOS_PROVIDER_ID = "admetos";
+/** Cadre's app id in the Admetos ecosystem: its manifest id and token audience. */
+export const ADMETOS_APP_ID = "cadre";
 export const ADMETOS_SCOPES = ["openid", "profile", "email", "org:read", "offline_access"];
 
 export function admetosOAuthFromEnv(source = process.env): AdmetosOAuthConfig | undefined {
@@ -45,6 +48,25 @@ export function admetosOAuthFromEnv(source = process.env): AdmetosOAuthConfig | 
 
 export function admetosDiscoveryUrl(config: AdmetosOAuthConfig) {
   return `${config.issuer}/.well-known/openid-configuration`;
+}
+
+/** The issuer's signing keys, read through its discovery document and kept to its own origin. */
+export async function admetosIssuerKeys(config: AdmetosOAuthConfig, fetcher: typeof fetch) {
+  const get = async (url: string) => {
+    const response = await fetcher(url, {
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) throw new Error("Admetos is unavailable");
+    return (await response.json()) as Record<string, unknown>;
+  };
+  const discovery = await get(admetosDiscoveryUrl(config));
+  if (discovery.issuer !== config.issuer || typeof discovery.jwks_uri !== "string")
+    throw new Error("Admetos returned an invalid discovery document");
+  const jwksUri = new URL(discovery.jwks_uri);
+  if (jwksUri.origin !== config.issuer) throw new Error("Admetos keys are outside the issuer");
+  return createLocalJWKSet((await get(jwksUri.href)) as unknown as JSONWebKeySet);
 }
 
 async function getJson(url: string, init: RequestInit, fetcher: typeof fetch) {

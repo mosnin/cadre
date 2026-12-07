@@ -1,3 +1,4 @@
+import { AdmetosAgentTokenError, type AdmetosAgentVerifier, looksLikeJwt } from "@cadre/auth";
 import { allowsRoute, type createCodexOAuth } from "@cadre/auth/codex-oauth";
 import { codexMcpTools } from "@cadre/contracts";
 import type { Hono } from "hono";
@@ -20,6 +21,7 @@ export function mountCodexMcp(
   app: Hono,
   service: ReturnType<typeof createCodexOAuth> | null,
   apiUrl: string,
+  admetosAgents: AdmetosAgentVerifier | null = null,
 ) {
   const api = apiUrl.replace(/\/$/, "");
   const metadata = `${api}/.well-known/oauth-protected-resource/rpc/mcp`;
@@ -52,6 +54,18 @@ export function mountCodexMcp(
     );
   app.post("/rpc/mcp", async (c) => {
     const token = c.req.header("authorization")?.match(/^Bearer (cdr_at_[A-Za-z0-9_-]+)$/i)?.[1];
+    const jwt = c.req.header("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+    if (!token && admetosAgents && jwt && looksLikeJwt(jwt)) {
+      try {
+        await admetosAgents(jwt);
+      } catch (error) {
+        if (error instanceof AdmetosAgentTokenError)
+          return failure(null, -32001, error.message, error.status);
+        throw error;
+      }
+      // Verified, but which Cadre space an Admetos agent acts in is not decided yet.
+      return failure(null, -32001, "Admetos agents cannot act in Cadre yet.", 403);
+    }
     const grant = token ? await service?.authenticate(token, "/rpc/me") : null;
     if (!grant) return failure(null, -32001, "Sign in to Cadre.", 401);
     const raw = await readBoundedBody(c.req.raw, 65536);

@@ -1,10 +1,10 @@
 import type { PrismaClient } from "@cadre/db";
 import type { BetterAuthPlugin } from "better-auth";
-import { createLocalJWKSet, decodeJwt, type JSONWebKeySet, jwtVerify } from "jose";
+import { decodeJwt, jwtVerify } from "jose";
 import {
   ADMETOS_PROVIDER_ID,
   type AdmetosOAuthConfig,
-  admetosDiscoveryUrl,
+  admetosIssuerKeys,
   admetosSubject,
 } from "./admetos.js";
 
@@ -60,31 +60,13 @@ export function admetosOrgId(idToken: string | null | undefined) {
   }
 }
 
-async function issuerKeys(config: AdmetosOAuthConfig, fetcher: typeof fetch) {
-  const get = async (url: string) => {
-    const response = await fetcher(url, {
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok) throw new Error("Admetos is unavailable");
-    return (await response.json()) as Record<string, unknown>;
-  };
-  const discovery = await get(admetosDiscoveryUrl(config));
-  if (discovery.issuer !== config.issuer || typeof discovery.jwks_uri !== "string")
-    throw new Error("Admetos returned an invalid discovery document");
-  const jwksUri = new URL(discovery.jwks_uri);
-  if (jwksUri.origin !== config.issuer) throw new Error("Admetos keys are outside the issuer");
-  return createLocalJWKSet((await get(jwksUri.href)) as unknown as JSONWebKeySet);
-}
-
 /** Section 2.6: ES256 signature from the issuer's keys, iss, aud, typ, the event, no nonce, a fresh iat. */
 export async function verifyAdmetosLogoutToken(
   config: AdmetosOAuthConfig,
   token: string,
   fetcher: typeof fetch = fetch,
 ): Promise<AdmetosLogout> {
-  const { payload } = await jwtVerify(token, await issuerKeys(config, fetcher), {
+  const { payload } = await jwtVerify(token, await admetosIssuerKeys(config, fetcher), {
     issuer: config.issuer,
     audience: config.clientId,
     algorithms: ["ES256"],

@@ -22,6 +22,7 @@ import {
 import { type CompanyOsOAuthConfig, companyOsIdentity, companyOsSubject } from "./company-os.js";
 
 export {
+  ADMETOS_APP_ID,
   ADMETOS_PROVIDER_ID,
   ADMETOS_SCOPES,
   type AdmetosOAuthConfig,
@@ -29,6 +30,12 @@ export {
   admetosOAuthFromEnv,
   admetosSubject,
 } from "./admetos.js";
+export {
+  AdmetosAgentTokenError,
+  type AdmetosAgentVerifier,
+  createAdmetosAgentVerifier,
+  looksLikeJwt,
+} from "./admetos-agent-token.js";
 export {
   ADMETOS_BACKCHANNEL_LOGOUT_PATH,
   admetosBackchannelLogoutURI,

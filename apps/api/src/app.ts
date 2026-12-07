@@ -63,6 +63,7 @@ import {
   admetosOAuthFromEnv,
   blockedAuthPaths,
   companyOsOAuthFromEnv,
+  createAdmetosAgentVerifier,
   createAuth,
   createCompanyOsCredential,
 } from "@cadre/auth";
@@ -535,7 +536,12 @@ export async function createApp(
     webOrigin: env.webOrigin,
     session: getSession,
   });
-  mountCodexMcp(app, codexOAuth, env.apiUrl);
+  mountCodexMcp(
+    app,
+    codexOAuth,
+    env.apiUrl,
+    admetosOAuth ? createAdmetosAgentVerifier(admetosOAuth) : null,
+  );
   app.use("/rpc/*", async (c, next) => {
     const origin = c.req.header("origin");
     if (origin && !isTrustedOrigin(origin, env)) {

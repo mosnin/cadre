@@ -44,3 +44,9 @@ An organization is linked at Sign in with Admetos: the account's personal organi
 The write that makes the change also writes a row to `admetos_event_outbox` in the same transaction, so an event is recorded if and only if the change commits. The worker (or the API, with `WAKEUP_DRIVER=memory`) drains the outbox every few seconds. Publishing never blocks or fails the change.
 
 For each org the drain asks the issuer for a machine token (client credentials with `org`, `resource=urn:admetos:events`, `scope=events:publish`), caches it until 30 seconds before it expires, and posts the CloudEvents envelope to `/v1/events`. Every call times out after 10 seconds. Outages are retried after about 30 seconds, 2 minutes and 10 minutes, then the event is dropped and logged. A refusal from the token endpoint (for example, Cadre is not installed in that org) drops the event, is logged, and is remembered for 5 minutes. Event ids are a ULID layout of the change time and a SHA-256 of its source row, so a retry is idempotent on the bus.
+
+## Agent tokens
+
+With Sign in with Admetos on, `/rpc/mcp` also verifies Admetos agent tokens offline: ES256 against the issuer's keys (read through discovery and cached), `typ: at+jwt`, the configured issuer, `urn:admetos:app:cadre` as the only audience, a lifetime of at most five minutes, and the agent marks (`sub` = `agent:<id>`, `org.role` = `agent`). A person's token, or any token that fails a check, is refused with 401. `cdr_at_` tokens are unchanged.
+
+A verified agent token is then refused with 403: Cadre accounts are personal, so an Admetos org can link to several of them and none is the org's shared space. Until that mapping exists the manifest declares no `auth.agents`, and Admetos mints no agent tokens for Cadre.

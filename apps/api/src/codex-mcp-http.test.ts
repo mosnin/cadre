@@ -1,5 +1,6 @@
+import { AdmetosAgentTokenError } from "@cadre/auth";
 import { Hono } from "hono";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountCodexMcp } from "./codex-mcp-http.js";
 
 const service = { authenticate: vi.fn(), approve: vi.fn(), exchange: vi.fn(), revoke: vi.fn() };
@@ -66,4 +67,49 @@ it("rejects extra arguments and unreviewed capabilities", async () => {
     { name: "arbitrary_shell", arguments: {} },
   ])
     expect((await (await post("tools/call", params)).json()).error.code).toBe(-32602);
+});
+describe("Admetos agent tokens", () => {
+  const jwt = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhZ2VudDphZ3RfMSJ9.c2ln";
+  const verify = vi.fn();
+  const postJwt = (target: Hono) =>
+    target.request("/rpc/mcp", {
+      method: "POST",
+      headers: { authorization: `Bearer ${jwt}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+  const withAgents = () => {
+    const target = new Hono();
+    mountCodexMcp(target, service, "https://api.cadre.test", verify);
+    return target;
+  };
+  it("refuses a token that does not verify, such as a person's, with a 401", async () => {
+    verify.mockRejectedValue(
+      new AdmetosAgentTokenError(401, "A person's token cannot be used here"),
+    );
+    const r = await postJwt(withAgents());
+    expect(r.status).toBe(401);
+    expect((await r.json()).error.message).toBe("A person's token cannot be used here");
+    expect(service.authenticate).not.toHaveBeenCalled();
+  });
+  it("refuses a verified agent until it maps to a space", async () => {
+    verify.mockResolvedValue({ orgId: "org_1", agentId: "agt_1", name: "a", scopes: [] });
+    const r = await postJwt(withAgents());
+    expect(r.status).toBe(403);
+    expect(verify).toHaveBeenCalledWith(jwt);
+  });
+  it("answers 503 when the issuer is unreachable", async () => {
+    verify.mockRejectedValue(new AdmetosAgentTokenError(503, "Admetos is unavailable"));
+    expect((await postJwt(withAgents())).status).toBe(503);
+  });
+  it("is off without Admetos, and Cadre tokens never reach the verifier", async () => {
+    expect((await postJwt(app)).status).toBe(401);
+    const target = withAgents();
+    const r = await target.request("/rpc/mcp", {
+      method: "POST",
+      headers: { authorization: "Bearer cdr_at_fixture" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(r.status).toBe(200);
+    expect(verify).not.toHaveBeenCalled();
+  });
 });

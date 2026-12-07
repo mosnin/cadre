@@ -1,5 +1,6 @@
 import { ADMETOS_EVENT_TYPES } from "@cadre/adapters";
 import {
+  ADMETOS_APP_ID,
   ADMETOS_PROVIDER_ID,
   ADMETOS_SCOPES,
   admetosBackchannelLogoutURI,
@@ -16,7 +17,9 @@ export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
  * implements: the sign-in callback, back-channel logout, the page sign-out
  * returns to, the scopes its client requests or holds through an installation,
  * and the events it publishes when the event bus is configured. Its MCP
- * endpoint takes Cadre tokens, so it is not declared.
+ * endpoint takes Cadre tokens, so it is not declared, and it declares no
+ * `auth.agents`: Admetos agent tokens are verified there but not yet mapped
+ * to a Cadre space.
  * Returns null when either origin is not HTTPS, which the manifest requires.
  */
 export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
@@ -26,7 +29,7 @@ export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
   return {
     $schema: "https://admetos.com/schemas/admetos.app.schema.json",
     manifestVersion: 1,
-    id: "cadre",
+    id: ADMETOS_APP_ID,
     name: "Cadre",
     description: "An open-source platform for persistent AI teammates.",
     homepage: `${web.origin}/`,
