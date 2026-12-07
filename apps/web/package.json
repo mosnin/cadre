@@ -25,7 +25,7 @@
     "@cadre/core": "workspace:*",
     "@cadre/ui-tokens": "workspace:*",
     "@cadre/ui-web": "workspace:*",
-    "better-auth": "^1.6.27",
+    "better-auth": "^1.7.29",
     "lucide-react": "1.33.0",
     "motion": "^13.3.0",
     "react": "19.2.3",

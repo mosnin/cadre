@@ -107,8 +107,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
           setPending(true);
           setError(null);
           try {
-            const result = await authClient.signIn.oauth2({
-              providerId: admetos ? "admetos" : "company-os",
+            const result = await authClient.signIn.social({
+              provider: admetos ? "admetos" : "company-os",
               callbackURL: new URL(safeLoginReturn(loginParams.get("next")), window.location.origin)
                 .href,
               errorCallbackURL: new URL("/login?error=oauth", window.location.origin).href,

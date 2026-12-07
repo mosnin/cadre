@@ -1,7 +1,7 @@
 import type { TransactionalEmail, TransactionalEmailProvider } from "@cadre/adapter-kit";
 import { emailAllowed, parseAllowlist, signupPolicyFromEnv } from "@cadre/core";
 import { bootstrapUserSpace, type PrismaClient } from "@cadre/db";
-import { betterAuth } from "better-auth";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 import { bearer, genericOAuth, organization } from "better-auth/plugins";
@@ -146,8 +146,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                   clientSecret: env.companyOsOAuth.clientSecret,
                   authorizationUrl: `${env.companyOsOAuth.origin}/oauth/authorize`,
                   tokenUrl: `${env.companyOsOAuth.origin}/api/oauth/token`,
-                  issuer: env.companyOsOAuth.origin,
-                  requireIssuerValidation: true,
+                  redirectURI: hostedCallbackURL(env.baseURL, "company-os"),
+                  accountSubject: ({ profile }) => String(profile.id),
                   pkce: true,
                   authentication: "post",
                   scopes: ["context:read", "context:write", "branch:create"],
@@ -180,8 +180,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                   clientId: env.admetosOAuth.clientId,
                   clientSecret: env.admetosOAuth.clientSecret,
                   discoveryUrl: admetosDiscoveryUrl(env.admetosOAuth),
-                  issuer: env.admetosOAuth.issuer,
-                  requireIssuerValidation: true,
+                  redirectURI: hostedCallbackURL(env.baseURL, ADMETOS_PROVIDER_ID),
+                  accountSubject: ({ profile }) => String(profile.id),
                   pkce: true,
                   authentication: "post",
                   scopes: ADMETOS_SCOPES,
@@ -190,6 +190,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                     const identity = await admetosIdentity(env.admetosOAuth!, tokens.accessToken);
                     return {
                       id: admetosSubject(env.admetosOAuth!, identity.sub),
+                      // A verified id_token must name the same subject as userinfo.
+                      sub: identity.sub,
                       name: identity.name,
                       email: identity.email.toLowerCase(),
                       emailVerified: true,
@@ -199,6 +201,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               ],
             }),
           ]
+        : []),
+      ...(env.companyOsOAuth
+        ? [hostedCallback("company-os", env.companyOsOAuth.origin, env.webOrigin)]
+        : []),
+      ...(env.admetosOAuth
+        ? [hostedCallback(ADMETOS_PROVIDER_ID, env.admetosOAuth.issuer, env.webOrigin)]
         : []),
       bearer(),
       organization({
@@ -292,6 +300,38 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
     },
   });
+}
+
+/**
+ * Identity providers keep the redirect URI they registered before Better Auth
+ * moved generic providers onto its core `/callback/:id` route.
+ */
+function hostedCallbackURL(baseURL: string, providerId: string) {
+  return new URL(`/api/auth/oauth2/callback/${providerId}`, baseURL).href;
+}
+
+/**
+ * Routes the registered callback to Better Auth and requires the RFC 9207 `iss`
+ * parameter to name the pinned issuer before any state is read or code is
+ * exchanged. Better Auth only compares `iss` when it is present and only knows
+ * an issuer from discovery, which Company OS does not publish.
+ */
+function hostedCallback(providerId: string, issuer: string, webOrigin: string): BetterAuthPlugin {
+  const callbackPath = new RegExp(`^/api/auth/(?:oauth2/)?callback/${providerId}/?$`);
+  return {
+    id: `hosted-callback-${providerId}`,
+    onRequest: async (request) => {
+      const url = new URL(request.url);
+      if (!callbackPath.test(url.pathname)) return;
+      if (request.method === "GET" && url.searchParams.get("iss") !== issuer) {
+        const failure = new URL("/login", webOrigin);
+        failure.searchParams.set("error", "oauth");
+        return { response: Response.redirect(failure.href, 302) };
+      }
+      url.pathname = `/api/auth/callback/${providerId}`;
+      return { request: new Request(url, request) };
+    },
+  };
 }
 
 export function passwordResetEmail(

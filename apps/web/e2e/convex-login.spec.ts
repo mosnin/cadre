@@ -44,9 +44,9 @@ for (const theme of ["light", "dark"] as const) {
       await captureScreenshot(page, testInfo, `cadre-signup-${theme}-${width}`);
       await page.goto("/app/test-bot");
       await expect(page).toHaveURL(/\/login\?next=/);
-      await page.route("**/api/auth/sign-in/oauth2", async (route) => {
+      await page.route("**/api/auth/sign-in/social", async (route) => {
         expect(route.request().postDataJSON()).toMatchObject({
-          providerId: "company-os",
+          provider: "company-os",
           callbackURL: new URL("/app/test-bot", page.url()).href,
         });
         await route.fulfill({

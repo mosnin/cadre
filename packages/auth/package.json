@@ -22,7 +22,7 @@
     "@cadre/adapter-kit": "workspace:*",
     "@cadre/core": "workspace:*",
     "@cadre/db": "workspace:*",
-    "better-auth": "^1.6.27"
+    "better-auth": "^1.7.29"
   },
   "devDependencies": {
     "typescript": "^5.9.2",

@@ -106,11 +106,11 @@ suite.each([false, true])(
     });
     const start = (callbackURL = `${origin}/app`) =>
       auth.handler(
-        new Request(`${origin}/api/auth/sign-in/oauth2`, {
+        new Request(`${origin}/api/auth/sign-in/social`, {
           method: "POST",
           headers: { origin, "content-type": "application/json" },
           body: JSON.stringify({
-            providerId: "company-os",
+            provider: "company-os",
             callbackURL,
             errorCallbackURL: `${origin}/login?error=oauth`,
           }),
