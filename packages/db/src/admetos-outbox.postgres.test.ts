@@ -80,8 +80,13 @@ describePostgres("Admetos event outbox (PostgreSQL)", () => {
         orgId: "org_outboxtest01",
         spaceId: linked,
         type: "agent.created",
-        subject: bot.id,
-        data: { agentId: bot.id, spaceId: linked, actor: { type: "user", id: userId } },
+        subject: `urn:admetos:cadre:bot:${bot.id}`,
+        data: {
+          agentId: bot.id,
+          spaceId: linked,
+          actor: { type: "user", id: userId },
+          object: { is: "agent", title: "Agent", status: "active" },
+        },
         attempts: 0,
       }),
     ]);
@@ -94,9 +99,10 @@ describePostgres("Admetos event outbox (PostgreSQL)", () => {
           sourceId: `rolled-back-${suffix}`,
           occurredAt: new Date(),
           spaceId: linked,
-          subject: "run",
+          subject: "urn:admetos:cadre:run:run",
           actor: { type: "agent", id: bot.id },
           data: { runId: "run" },
+          object: { is: "run", title: "Run", state: "succeeded" },
         });
         throw new Error("change failed");
       }),

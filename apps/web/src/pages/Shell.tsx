@@ -166,6 +166,7 @@ import { markAfterPaint, markOnce } from "../lib/performance";
 import { readRailCollapsed, writeRailCollapsed } from "../lib/rail-collapsed";
 import { clearSpaceSelection, rpc, selectedSpaceId, selectSpace } from "../lib/rpc";
 import { readSeenRunErrorIds, rememberSeenRunErrorId } from "../lib/run-error-storage";
+import { spaceLink } from "../lib/space-link";
 import { navigateSpaceBoundary, spaceBoundaryChanged } from "../lib/space-navigation";
 import { clearTaskDraft, readTaskDraft, writeTaskDraft } from "../lib/task-draft";
 import {
@@ -496,6 +497,18 @@ export function ShellPage() {
     setAccountSettingsSection(notice.section);
     setAccountSettingsOpen(true);
   }, []);
+  // Links from other Admetos apps name the record's space; open it there.
+  useEffect(() => {
+    const link = spaceLink(window.location, selectedSpaceId());
+    if (!link) return;
+    if (link.switches && selectSpace(link.spaceId)) {
+      window.location.replace(link.path);
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("space");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [messagingSettingsOpen, setMessagingSettingsOpen] = useState(false);
   const [messagingSurfaceEnabled, setMessagingSurfaceEnabled] = useState(false);
   const [accountSettingsFocusUsage, setAccountSettingsFocusUsage] = useState(false);

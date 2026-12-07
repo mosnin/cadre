@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { AdmetosLink, AdmetosObjectCard } from "./admetos-objects.js";
 import type { Prisma } from "./client.js";
 
 /**
@@ -15,11 +16,16 @@ export interface AdmetosOutboxEvent {
   sourceId: string;
   occurredAt: Date;
   spaceId: string;
+  /** The record's URN (admetos-objects.ts cadreUrn). */
   subject: string;
   /** Who in Cadre caused it. Published as `data.actor`. */
   actor: { type: "user" | "agent"; id: string };
   /** Ids and other non-sensitive fields only: no message text, names, emails or secrets. */
   data: Record<string, string>;
+  /** The record's card: published as `data.object`. */
+  object: AdmetosObjectCard;
+  /** Related records: published as `data.links`, at most 20. */
+  links?: AdmetosLink[];
 }
 
 let publishing: { issuer: string } | null = null;
@@ -32,6 +38,13 @@ let publishing: { issuer: string } | null = null;
 export function setAdmetosEventPublishing(config: { issuer: string } | null): void {
   publishing = config;
 }
+
+/** Whether a caller should spend a read on an event's links at all. */
+export function admetosEventPublishingEnabled(): boolean {
+  return publishing !== null;
+}
+
+const MAX_LINKS = 20;
 
 const ULID = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -77,7 +90,12 @@ export async function enqueueAdmetosEvent(
       spaceId: event.spaceId,
       type: event.type,
       subject: event.subject,
-      data: { ...event.data, actor: event.actor },
+      data: {
+        ...event.data,
+        actor: event.actor,
+        object: event.object,
+        ...(event.links?.length ? { links: event.links.slice(0, MAX_LINKS) } : {}),
+      } as unknown as Prisma.InputJsonValue,
       occurredAt: event.occurredAt,
     },
     skipDuplicates: true,

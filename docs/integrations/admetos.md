@@ -31,6 +31,21 @@ Optional and off by default. With it on, Cadre publishes three domain events to 
 
 Payloads carry ids only: never message text, run errors, names, emails or secrets. Each event is `actortype: system`, `actorid: cadre`; the Cadre person or agent behind it is `data.actor` as `{ type, id }`.
 
+### Shared model
+
+Every event names its record with a URN, `urn:admetos:cadre:<kind>:<id>`, as the envelope's `subject`, and carries the record's card as `data.object` and related records as `data.links`. The manifest declares the kinds:
+
+| Kind | Is | Card | Links |
+|---|---|---|---|
+| `bot` | agent | `status: active` on creation | `from` the parent bot, when spawned |
+| `conversation` | thread | | |
+| `routine` | work | | |
+| `run` | run | `state: succeeded` or `failed` | `part_of` its conversation, `about` its bot, `from` its routine when a routine started it |
+
+Cards follow the payload rule above, so their titles are the kind's word (`Agent`, `Run`), never a name. Computers are not declared: a machine is none of the shared kinds.
+
+Each declared URL is `https://<cadre-api-origin>/api/admetos/o/<kind>/{id}`. It sends a signed-in person to the record in the web app, in the space it lives in (`?space=` selects it), when the record is theirs; anyone else lands on `/app` and a signed-out visitor on `/login`, so the answer is the same for a missing record and someone else's.
+
 ### Enable
 
 1. Apply migration `20261207130000_admetos_event_outbox`.

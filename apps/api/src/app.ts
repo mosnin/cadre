@@ -90,6 +90,7 @@ import { RPCHandler } from "@orpc/server/fetch";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { mountAdmetosManifest } from "./admetos-manifest.js";
+import { mountAdmetosObjects } from "./admetos-objects.js";
 import { mountCodexMcp } from "./codex-mcp-http.js";
 import { mountCodexOAuth } from "./codex-oauth-http.js";
 import { mountCompanyWorkspaceRoutes } from "./company-workspaces.js";
@@ -473,6 +474,11 @@ export async function createApp(
     }),
   );
   mountAdmetosManifest(app, env);
+  mountAdmetosObjects(app, {
+    prisma,
+    webOrigin: env.webOrigin,
+    userId: async (request) => (await getSession(sessionHeaders(request)))?.user.id ?? null,
+  });
   app.get("/api/v1/company-os", async (c) => {
     const session = await auth.api.getSession({ headers: sessionHeaders(c.req.raw) });
     if (!session) return c.json({ error: "Unauthorized" }, 401);

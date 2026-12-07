@@ -7,6 +7,7 @@ import {
   admetosPostLogoutRedirectURI,
   hostedCallbackURL,
 } from "@cadre/auth";
+import { ADMETOS_OBJECT_PATH, CADRE_OBJECT_KINDS } from "@cadre/db";
 import type { Hono } from "hono";
 
 export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
@@ -16,7 +17,8 @@ export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
  * self-hosted install declares its own redirect. It lists only what Cadre
  * implements: the sign-in callback, back-channel logout, the page sign-out
  * returns to, the scopes its client requests or holds through an installation,
- * and the events it publishes when the event bus is configured. Its MCP
+ * the events it publishes when the event bus is configured, and the records
+ * those events name, each opened through /api/admetos/o on the auth origin. Its MCP
  * endpoint takes Cadre tokens, so it is not declared, and it declares no
  * `auth.agents`: Admetos agent tokens are verified there but not yet mapped
  * to a Cadre space.
@@ -41,6 +43,13 @@ export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
       // events:publish is held by the installation's machine token, never asked of a person at sign-in.
       scopes: [...ADMETOS_SCOPES, "events:publish"],
     },
+    objects: Object.entries(CADRE_OBJECT_KINDS).map(([kind, { is, description }]) => ({
+      kind,
+      is,
+      // String-built: URL would escape the template's braces.
+      url: `${redirect.origin}${ADMETOS_OBJECT_PATH}/${kind}/{id}`,
+      description,
+    })),
     events: { publishes: ADMETOS_EVENT_TYPES.map((type) => ({ type })), subscribes: [] },
   };
 }

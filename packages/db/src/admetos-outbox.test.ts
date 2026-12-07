@@ -16,9 +16,11 @@ const event: AdmetosOutboxEvent = {
   sourceId: "event-1",
   occurredAt,
   spaceId: "space-1",
-  subject: "run-1",
+  subject: "urn:admetos:cadre:run:run-1",
   actor: { type: "agent", id: "bot-1" },
   data: { runId: "run-1", agentId: "bot-1", spaceId: "space-1" },
+  object: { is: "run", title: "Run", state: "succeeded" },
+  links: [{ rel: "about", urn: "urn:admetos:cadre:bot:bot-1", is: "agent" }],
 };
 
 function fakeTx(organization: { admetosIssuer: string | null; admetosOrgId: string | null }) {
@@ -64,12 +66,14 @@ describe("Admetos event outbox", () => {
         orgId: "org_linked01",
         spaceId: "space-1",
         type: "run.completed",
-        subject: "run-1",
+        subject: "urn:admetos:cadre:run:run-1",
         data: {
           runId: "run-1",
           agentId: "bot-1",
           spaceId: "space-1",
           actor: { type: "agent", id: "bot-1" },
+          object: { is: "run", title: "Run", state: "succeeded" },
+          links: [{ rel: "about", urn: "urn:admetos:cadre:bot:bot-1", is: "agent" }],
         },
         occurredAt,
       },
@@ -111,7 +115,13 @@ describe("Admetos event outbox", () => {
     };
     Object.assign(mocks, {
       thread: { update: vi.fn(async () => ({ nextEventSeq: 5 })) },
-      run: { findUnique: vi.fn(async () => ({ status: "running", startedAt: null })) },
+      run: {
+        findUnique: vi.fn(async () => ({
+          status: "running",
+          startedAt: null,
+          routineId: "routine-1",
+        })),
+      },
       event: {
         create: vi.fn(async ({ data }: { data: { type: string; runId?: string } }) => ({
           ...created,
@@ -132,13 +142,19 @@ describe("Admetos event outbox", () => {
       expect.objectContaining({
         id: admetosEventId(occurredAt, "run.failed:event-9"),
         type: "run.failed",
-        subject: "run-1",
+        subject: "urn:admetos:cadre:run:run-1",
         data: {
           runId: "run-1",
           agentId: "bot-1",
           threadId: "thread-1",
           spaceId: "space-1",
           actor: { type: "agent", id: "bot-1" },
+          object: { is: "run", title: "Run", state: "failed" },
+          links: [
+            { rel: "part_of", urn: "urn:admetos:cadre:conversation:thread-1", is: "thread" },
+            { rel: "about", urn: "urn:admetos:cadre:bot:bot-1", is: "agent" },
+            { rel: "from", urn: "urn:admetos:cadre:routine:routine-1", is: "work" },
+          ],
         },
       }),
     ]);

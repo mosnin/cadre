@@ -11,7 +11,8 @@ import {
   sanitizeJsonValue,
 } from "@cadre/core";
 import { getLogger } from "@cadre/logging";
-import { enqueueAdmetosEvent } from "./admetos-outbox.js";
+import { cadreLink, cadreUrn } from "./admetos-objects.js";
+import { admetosEventPublishingEnabled, enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { Prisma, PrismaClient } from "./client.js";
 import { expireComputerExecutionLeases } from "./computers.js";
 import {
@@ -1319,14 +1320,28 @@ export async function appendEventInTransaction(
       runId: input.runId,
     },
   });
-  if ((event.type === "run.completed" || event.type === "run.failed") && event.runId) {
+  const runUrn = event.runId ? cadreUrn("run", event.runId) : null;
+  if ((event.type === "run.completed" || event.type === "run.failed") && event.runId && runUrn) {
+    const run = admetosEventPublishingEnabled()
+      ? await tx.run.findUnique({ where: { id: event.runId }, select: { routineId: true } })
+      : null;
     await enqueueAdmetosEvent(tx, {
       type: event.type,
       sourceId: event.id,
       occurredAt: event.createdAt,
       spaceId: event.spaceId,
-      subject: event.runId,
+      subject: runUrn,
       actor: { type: "agent", id: event.botId },
+      object: {
+        is: "run",
+        title: "Run",
+        state: event.type === "run.completed" ? "succeeded" : "failed",
+      },
+      links: [
+        cadreLink("part_of", "conversation", event.threadId),
+        cadreLink("about", "bot", event.botId),
+        cadreLink("from", "routine", run?.routineId),
+      ].filter((link) => link !== null),
       data: {
         runId: event.runId,
         agentId: event.botId,

@@ -42,6 +42,12 @@ describe("Admetos app manifest", () => {
       ],
       subscribes: [],
     });
+    expect(manifest.objects.map((o) => [o.kind, o.is, o.url])).toEqual([
+      ["bot", "agent", "https://cadre.example.com/api/admetos/o/bot/{id}"],
+      ["conversation", "thread", "https://cadre.example.com/api/admetos/o/conversation/{id}"],
+      ["routine", "work", "https://cadre.example.com/api/admetos/o/routine/{id}"],
+      ["run", "run", "https://cadre.example.com/api/admetos/o/run/{id}"],
+    ]);
   });
 
   it("declares each install's own origins", () => {
@@ -58,6 +64,11 @@ describe("Admetos app manifest", () => {
     ]);
     expect(manifest?.auth.backchannelLogoutUri).toBe(
       "https://api.self-hosted.example/api/auth/admetos/backchannel-logout",
+    );
+    // Records open on the API host, which answers the sign-in callback.
+    expect(manifest && manifestProblems(AppManifest.parse(manifest))).toEqual([]);
+    expect(manifest?.objects[0]?.url).toBe(
+      "https://api.self-hosted.example/api/admetos/o/bot/{id}",
     );
   });
 
@@ -199,6 +210,35 @@ const AppManifest = z.object({
     })
     .default({ publishes: [], subscribes: [] }),
   mcp: z.object({ url: HttpsUrl }).optional(),
+  objects: z
+    .array(
+      z
+        .object({
+          kind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
+          is: z.enum([
+            "person",
+            "organization",
+            "agent",
+            "work",
+            "document",
+            "thread",
+            "message",
+            "meeting",
+            "run",
+            "file",
+          ]),
+          url: z
+            .string()
+            .url()
+            .max(300)
+            .refine((u) => u.startsWith("https://") && u.split("{id}").length === 2),
+          description: z.string().max(200).optional(),
+        })
+        .strict(),
+    )
+    .max(50)
+    .default([])
+    .refine((o) => new Set(o.map((d) => d.kind)).size === o.length, "each kind once"),
   links: z
     .array(z.object({ pattern: z.string().max(200), description: z.string().max(200).optional() }))
     .max(50)
@@ -217,6 +257,11 @@ function manifestProblems(m: z.infer<typeof AppManifest>): string[] {
     problems.push("publishes events without events:publish scope");
   if (m.events.subscribes.length && !m.auth.scopes.includes("events:subscribe"))
     problems.push("subscribes to events without events:subscribe scope");
+  const hosts = new Set([m.homepage, ...m.auth.redirectUris].map((u) => new URL(u).host));
+  for (const o of m.objects) {
+    if (!hosts.has(new URL(o.url.replace("{id}", "x")).host))
+      problems.push(`objects.${o.kind}: url host is not the homepage or a redirect host`);
+  }
   if (m.auth.backchannelLogoutUri) {
     const host = new URL(m.auth.backchannelLogoutUri).host;
     if (!m.auth.redirectUris.some((u) => new URL(u).host === host))

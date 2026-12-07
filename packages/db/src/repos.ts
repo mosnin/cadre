@@ -7,6 +7,7 @@ import {
   type SpaceBot,
 } from "@cadre/contracts";
 import { isUserFacingPeerCallback, userVisibleMessages } from "@cadre/core";
+import { cadreLink, cadreUrn } from "./admetos-objects.js";
 import { enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { PrismaClient } from "./client.js";
 import { type ComputerMode, ensureComputerRecord, parseComputerMode } from "./computers.js";
@@ -447,7 +448,7 @@ export function createRepos(prisma: PrismaClient) {
           sourceId: created.id,
           occurredAt: created.createdAt,
           spaceId: actor.spaceId,
-          subject: created.id,
+          subject: cadreUrn("bot", created.id) ?? created.id,
           actor: input.parentBotId
             ? { type: "agent", id: input.parentBotId }
             : { type: "user", id: actor.userId },
@@ -456,6 +457,8 @@ export function createRepos(prisma: PrismaClient) {
             spaceId: actor.spaceId,
             ...(input.parentBotId ? { parentAgentId: input.parentBotId } : {}),
           },
+          object: { is: "agent", title: "Agent", status: "active" },
+          links: [cadreLink("from", "bot", input.parentBotId)].filter((link) => link !== null),
         });
         return tx.bot.findFirstOrThrow({
           where: { id: created.id },
