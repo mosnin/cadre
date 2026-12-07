@@ -3,6 +3,7 @@
 import { PanelLeftIcon, X } from "lucide-react";
 import type * as React from "react";
 import { Button } from "../components/ui/button";
+import { cn } from "../lib/utils";
 import { AppBrand } from "./app-brand";
 import {
   Sidebar,
@@ -21,6 +22,7 @@ export function AppSidebar({
   /** Sits on the brand's row, as the reference puts the workspace there. */
   headerTitle,
   closeLabel,
+  className,
   ...props
 }: React.ComponentProps<typeof Sidebar> & {
   navigation: React.ReactNode;
@@ -30,14 +32,16 @@ export function AppSidebar({
   closeLabel: string;
 }) {
   return (
-    <Sidebar collapsible="none" {...props}>
+    <Sidebar collapsible="none" {...props} className={cn("md:overflow-y-auto", className)}>
       {/* Insets measured off the reference: 12px at the head, 8px down the
-          list, 12px in the footer. The app had 20/12/16. */}
+          list, 12px in the footer. The app had 20/12/16. The list keeps room
+          for a few chats; a window too short for that scrolls the whole rail
+          instead of squeezing the list to a sliver. */}
       <SidebarHeader className="gap-3 px-3 pb-3 pt-3">
         <SidebarHeaderContent closeLabel={closeLabel} actions={headerActions} title={headerTitle} />
         {navigation}
       </SidebarHeader>
-      <SidebarContent className="px-3 pb-3">{children}</SidebarContent>
+      <SidebarContent className="px-3 pb-3 md:min-h-48">{children}</SidebarContent>
       <SidebarFooter className="px-3 pb-3">{footer}</SidebarFooter>
     </Sidebar>
   );
