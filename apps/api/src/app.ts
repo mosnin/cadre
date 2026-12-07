@@ -305,6 +305,7 @@ export async function createApp(
     signupAllowlist: env.signupAllowlist,
     email,
     onEmailError: (error) => getLogger().error("transactional email delivery failed", error),
+    onLogoutError: (error) => getLogger().error("Admetos back-channel logout failed", error),
     extraOrigins: [
       "cadre://",
       "exp://",

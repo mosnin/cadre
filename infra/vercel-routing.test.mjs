@@ -69,6 +69,7 @@ for (const marketing of ["https://marketing.example.com", ""]) {
         "/api/auth/capabilities",
         "/api/auth/sign-in/email",
         "/api/auth/get-session",
+        "/api/auth/admetos/backchannel-logout",
         "/rpc/bots.list",
         "/.well-known/admetos-app.json",
       ]) {

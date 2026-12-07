@@ -1,0 +1,380 @@
+import type { PrismaClient } from "@cadre/db";
+import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from "jose";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { admetosSubject } from "./admetos.js";
+import { ADMETOS_BACKCHANNEL_LOGOUT_PATH, verifyAdmetosLogoutToken } from "./admetos-logout.js";
+import { createAuth } from "./index.js";
+
+const config = {
+  issuer: "https://accounts.example",
+  clientId: "cadre",
+  clientSecret: "test-secret",
+};
+const baseURL = "https://cadre.example";
+const webOrigin = "https://app.cadre.example";
+const EVENT = "http://schemas.openid.net/event/backchannel-logout";
+
+let privateKey: Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
+let jwks: { keys: unknown[] };
+let endSession = true;
+
+beforeAll(async () => {
+  const pair = await generateKeyPair("ES256");
+  privateKey = pair.privateKey;
+  jwks = { keys: [{ ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "ES256", use: "sig" }] };
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  endSession = true;
+});
+
+let tokenClaims: JWTPayload = {};
+
+/** A fake issuer: discovery, keys, and a token and userinfo endpoint for one sign-in. */
+function issuerFetch() {
+  return vi.fn(async (input: string | URL | Request) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url === `${config.issuer}/.well-known/openid-configuration`)
+      return Response.json({
+        issuer: config.issuer,
+        authorization_endpoint: `${config.issuer}/oauth2/authorize`,
+        token_endpoint: `${config.issuer}/oauth2/token`,
+        userinfo_endpoint: `${config.issuer}/oauth2/userinfo`,
+        jwks_uri: `${config.issuer}/.well-known/jwks.json`,
+        id_token_signing_alg_values_supported: ["ES256"],
+        ...(endSession ? { end_session_endpoint: `${config.issuer}/oauth2/logout` } : {}),
+      });
+    if (url === `${config.issuer}/.well-known/jwks.json`) return Response.json(jwks);
+    if (url === `${config.issuer}/oauth2/token`)
+      return Response.json({
+        access_token: "access",
+        token_type: "Bearer",
+        expires_in: 900,
+        id_token: await new SignJWT({
+          email: "ada@example.com",
+          email_verified: true,
+          ...tokenClaims,
+        })
+          .setProtectedHeader({ alg: "ES256", typ: "JWT", kid: "k1" })
+          .setIssuer(config.issuer)
+          .setAudience(config.clientId)
+          .setSubject("usr_one")
+          .setIssuedAt()
+          .setExpirationTime("10m")
+          .sign(privateKey),
+      });
+    if (url === `${config.issuer}/oauth2/userinfo`)
+      return Response.json({
+        sub: "usr_one",
+        name: "Ada",
+        email: "ada@example.com",
+        email_verified: true,
+      });
+    return new Response("not found", { status: 404 });
+  });
+}
+
+function logoutToken(
+  claims: JWTPayload = {},
+  { typ = "logout+jwt", iat = Math.floor(Date.now() / 1000) } = {},
+) {
+  return new SignJWT({
+    iss: config.issuer,
+    aud: config.clientId,
+    iat,
+    jti: crypto.randomUUID(),
+    sub: "usr_one",
+    sid: "sid_one",
+    events: { [EVENT]: {} },
+    ...claims,
+  })
+    .setProtectedHeader({ alg: "ES256", typ, kid: "k1" })
+    .sign(privateKey);
+}
+
+/* An in-memory stand-in for the Prisma models these paths touch. */
+type Row = Record<string, unknown>;
+function matches(row: Row, where: Row = {}): boolean {
+  return Object.entries(where).every(([key, condition]) => {
+    if (key === "AND") return (condition as Row[]).every((c) => matches(row, c));
+    if (key === "OR") return (condition as Row[]).some((c) => matches(row, c));
+    const value = row[key];
+    if (condition && typeof condition === "object" && !(condition instanceof Date)) {
+      const c = condition as Row;
+      if ("in" in c) return (c.in as unknown[]).includes(value);
+      if ("lt" in c) return (value as Date) < (c.lt as Date);
+      if ("equals" in c) return value === c.equals;
+      return true;
+    }
+    return value === condition;
+  });
+}
+function table(rows: Row[], key = "id") {
+  const pick = (row: Row | undefined) => (row ? { ...row } : null);
+  return {
+    rows,
+    findFirst: async ({ where }: { where?: Row } = {}) => pick(rows.find((r) => matches(r, where))),
+    findUnique: async ({ where }: { where: Row }) => pick(rows.find((r) => matches(r, where))),
+    findMany: async ({ where }: { where?: Row } = {}) =>
+      rows.filter((r) => matches(r, where)).map((r) => ({ ...r })),
+    create: async ({ data }: { data: Row }) => {
+      rows.push({ ...data });
+      return { ...data };
+    },
+    createMany: async ({ data }: { data: Row[] }) => {
+      let count = 0;
+      for (const row of data) {
+        if (rows.some((r) => r[key] === row[key])) continue;
+        rows.push({ ...row });
+        count += 1;
+      }
+      return { count };
+    },
+    update: async ({ where, data }: { where: Row; data: Row }) => {
+      const row = rows.find((r) => matches(r, where));
+      if (!row) throw new Error("not found");
+      Object.assign(row, data);
+      return { ...row };
+    },
+    delete: async ({ where }: { where: Row }) => {
+      const index = rows.findIndex((r) => matches(r, where));
+      if (index < 0) throw Object.assign(new Error("not found"), { code: "P2025" });
+      return rows.splice(index, 1)[0];
+    },
+    deleteMany: async ({ where }: { where?: Row } = {}) => {
+      const before = rows.length;
+      for (let i = rows.length - 1; i >= 0; i -= 1) if (matches(rows[i]!, where)) rows.splice(i, 1);
+      return { count: before - rows.length };
+    },
+  };
+}
+
+const later = new Date(Date.now() + 86_400_000);
+function fixture() {
+  const now = new Date();
+  const user = (id: string) => ({
+    id,
+    name: id,
+    email: `${id}@example.com`,
+    emailVerified: true,
+    createdAt: now,
+    updatedAt: now,
+    suspendedAt: null,
+  });
+  const session = (id: string, userId: string, admetosSid: string | null) => ({
+    id,
+    token: `token-${id}`,
+    userId,
+    admetosSid,
+    expiresAt: later,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const db = {
+    user: table([user("ada"), user("bob")]),
+    account: table([
+      {
+        id: "acct-ada",
+        userId: "ada",
+        providerId: "admetos",
+        accountId: admetosSubject(config, "usr_one"),
+        idToken: "header.payload.signature",
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: "acct-bob",
+        userId: "bob",
+        providerId: "admetos",
+        accountId: admetosSubject(config, "usr_two"),
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]),
+    session: table([
+      session("ada-laptop", "ada", "sid_one"),
+      session("ada-phone", "ada", "sid_other"),
+      session("ada-local", "ada", null),
+      session("bob-laptop", "bob", "sid_bob"),
+    ]),
+    admetosLogoutToken: table([], "jti"),
+    verification: table([]),
+  };
+  const prisma = { ...db, $transaction: async (fn: (tx: unknown) => unknown) => fn(db) };
+  const auth = createAuth(prisma as unknown as PrismaClient, {
+    admetosOAuth: config,
+    secret: "a".repeat(32),
+    baseURL,
+    webOrigin,
+    signupsEnabled: undefined,
+    signupAllowlist: undefined,
+  });
+  const post = (body: string) =>
+    auth.handler(
+      new Request(`${baseURL}${ADMETOS_BACKCHANNEL_LOGOUT_PATH}`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body,
+      }),
+    );
+  const sessions = () => db.session.rows.map((r) => r.id).sort();
+  return { db, auth, post, sessions };
+}
+
+describe("Admetos back-channel logout", () => {
+  it("ends only the sessions the Admetos session opened", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { post, sessions } = fixture();
+    const response = await post(`logout_token=${await logoutToken()}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(sessions()).toEqual(["ada-local", "ada-phone", "bob-laptop"]);
+  });
+
+  it("ends every session of the linked user when the token names no sid", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { post, sessions } = fixture();
+    const response = await post(`logout_token=${await logoutToken({ sid: undefined })}`);
+    expect(response.status).toBe(200);
+    expect(sessions()).toEqual(["bob-laptop"]);
+  });
+
+  it("answers a valid token for an unknown subject without ending anything", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { post, sessions } = fixture();
+    const token = await logoutToken({ sub: "usr_unknown", sid: "sid_bob" });
+    expect((await post(`logout_token=${token}`)).status).toBe(200);
+    expect(sessions()).toHaveLength(4);
+  });
+
+  it("refuses a replayed token, recorded durably", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { db, post } = fixture();
+    const token = await logoutToken({ sid: undefined, sub: "usr_two" });
+    expect((await post(`logout_token=${token}`)).status).toBe(200);
+    expect(db.admetosLogoutToken.rows).toHaveLength(1);
+    expect((await post(`logout_token=${token}`)).status).toBe(400);
+  });
+
+  it.each([
+    ["a wrong typ", () => logoutToken({}, { typ: "JWT" })],
+    ["another audience", () => logoutToken({ aud: "someone-else" })],
+    ["another issuer", () => logoutToken({ iss: "https://other.example" })],
+    ["a nonce", () => logoutToken({ nonce: "n" })],
+    ["a stale iat", () => logoutToken({}, { iat: Math.floor(Date.now() / 1000) - 6 * 60 })],
+    ["no events claim", () => logoutToken({ events: undefined })],
+    ["another event", () => logoutToken({ events: { "https://example/other": {} } })],
+    ["no sid or sub", () => logoutToken({ sid: undefined, sub: undefined })],
+  ])("refuses a token with %s", async (_, make) => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { post, sessions } = fixture();
+    const response = await post(`logout_token=${await make()}`);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(sessions()).toHaveLength(4);
+  });
+
+  it("refuses a token signed by a key the issuer does not publish, and anything but ES256", async () => {
+    const other = await generateKeyPair("ES256");
+    const forged = await new SignJWT({
+      iss: config.issuer,
+      aud: config.clientId,
+      iat: Math.floor(Date.now() / 1000),
+      jti: "j",
+      sid: "sid_one",
+      events: { [EVENT]: {} },
+    })
+      .setProtectedHeader({ alg: "ES256", typ: "logout+jwt", kid: "k1" })
+      .sign(other.privateKey);
+    await expect(verifyAdmetosLogoutToken(config, forged, issuerFetch())).rejects.toThrow();
+    const hs = await new SignJWT({ iss: config.issuer, aud: config.clientId, sid: "s" })
+      .setProtectedHeader({ alg: "HS256", typ: "logout+jwt" })
+      .setIssuedAt()
+      .sign(new Uint8Array(32));
+    await expect(verifyAdmetosLogoutToken(config, hs, issuerFetch())).rejects.toThrow();
+  });
+
+  it("refuses a request without a logout token", async () => {
+    const { post } = fixture();
+    expect((await post("")).status).toBe(400);
+  });
+});
+
+describe("Admetos sessions", () => {
+  it("records the Admetos sid when an Admetos sign-in opens a session", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { auth, db } = fixture();
+    const start = await auth.handler(
+      new Request(`${baseURL}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { origin: webOrigin, "content-type": "application/json" },
+        body: JSON.stringify({ provider: "admetos", callbackURL: `${webOrigin}/app` }),
+      }),
+    );
+    expect(start.status).toBe(200);
+    const authorize = new URL(((await start.json()) as { url: string }).url);
+    tokenClaims = { nonce: authorize.searchParams.get("nonce"), sid: "sid_new" };
+    const cookie = start.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const callback = new URL(`${baseURL}/api/auth/oauth2/callback/admetos`);
+    callback.searchParams.set("code", "code");
+    callback.searchParams.set("state", authorize.searchParams.get("state")!);
+    callback.searchParams.set("iss", config.issuer);
+    const done = await auth.handler(new Request(callback, { headers: { cookie } }));
+    expect(done.headers.get("location")).toBe(`${webOrigin}/app`);
+    const opened = db.session.rows.filter((r) => r.admetosSid === "sid_new");
+    expect(opened).toHaveLength(1);
+    expect(opened[0]!.userId).toBe("ada");
+  });
+
+  it("records no Admetos sid on a session opened any other way", async () => {
+    const { auth } = fixture();
+    const before = auth.options.databaseHooks!.session!.create!.before!;
+    const session = { userId: "ada", token: "t" } as never;
+    await expect(before(session, { path: "/sign-in/email", params: {} } as never)).resolves.toEqual(
+      { data: { userId: "ada", token: "t" } },
+    );
+  });
+
+  it("continues sign-out to the issuer's end-session endpoint with the ID token", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { auth, sessions } = fixture();
+    const response = await auth.handler(
+      new Request(`${baseURL}/api/auth/sign-out`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer token-ada-laptop",
+          origin: webOrigin,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { url: string; redirect: boolean };
+    expect(body.redirect).toBe(true);
+    const url = new URL(body.url);
+    expect(url.origin + url.pathname).toBe(`${config.issuer}/oauth2/logout`);
+    expect(url.searchParams.get("id_token_hint")).toBe("header.payload.signature");
+    expect(url.searchParams.get("post_logout_redirect_uri")).toBe(`${webOrigin}/login`);
+    expect(url.searchParams.get("client_id")).toBe(config.clientId);
+    expect(sessions()).not.toContain("ada-laptop");
+  });
+
+  it("signs out locally when the issuer has no end-session endpoint", async () => {
+    endSession = false;
+    vi.stubGlobal("fetch", issuerFetch());
+    const { auth } = fixture();
+    const response = await auth.handler(
+      new Request(`${baseURL}/api/auth/sign-out`, {
+        method: "POST",
+        headers: { authorization: "Bearer token-ada-laptop", origin: webOrigin },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+  });
+});

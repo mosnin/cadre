@@ -13,6 +13,11 @@ import {
   admetosIdentity,
   admetosSubject,
 } from "./admetos.js";
+import {
+  admetosBackchannelLogout,
+  admetosPostLogoutRedirectURI,
+  admetosSid,
+} from "./admetos-logout.js";
 import { type CompanyOsOAuthConfig, companyOsIdentity, companyOsSubject } from "./company-os.js";
 
 export {
@@ -23,6 +28,11 @@ export {
   admetosOAuthFromEnv,
   admetosSubject,
 } from "./admetos.js";
+export {
+  ADMETOS_BACKCHANNEL_LOGOUT_PATH,
+  admetosBackchannelLogoutURI,
+  admetosPostLogoutRedirectURI,
+} from "./admetos-logout.js";
 
 export {
   companyOsIdentity,
@@ -43,6 +53,7 @@ export interface AuthEnv {
   extraOrigins?: string[];
   email?: TransactionalEmailProvider;
   onEmailError?: (error: unknown) => void;
+  onLogoutError?: (error: unknown) => void;
   beforeDeleteUser?: (userId: string) => Promise<void>;
 }
 
@@ -78,6 +89,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         // Hosted identity is verified by the provider. Before linking, retire the
         // old local credential and every existing session to prevent pre-hijacking.
         requireLocalEmailVerified: !hosted,
+      },
+    },
+    session: {
+      // Set only at an Admetos sign-in, read only by back-channel logout.
+      additionalFields: {
+        admetosSid: { type: "string", required: false, input: false, returned: false },
       },
     },
     secret: env.secret,
@@ -186,6 +203,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                   pkce: true,
                   authentication: "post",
                   scopes: ADMETOS_SCOPES,
+                  // Signing out of Cadre continues to the issuer's end_session_endpoint, if it has one.
+                  postLogoutRedirectURI: admetosPostLogoutRedirectURI(env.webOrigin),
                   getUserInfo: async (tokens) => {
                     if (!tokens.accessToken) return null;
                     const identity = await admetosIdentity(env.admetosOAuth!, tokens.accessToken);
@@ -207,7 +226,10 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         ? [hostedCallback("company-os", env.companyOsOAuth.origin, env.webOrigin)]
         : []),
       ...(env.admetosOAuth
-        ? [hostedCallback(ADMETOS_PROVIDER_ID, env.admetosOAuth.issuer, env.webOrigin)]
+        ? [
+            hostedCallback(ADMETOS_PROVIDER_ID, env.admetosOAuth.issuer, env.webOrigin),
+            admetosBackchannelLogout(prisma, env.admetosOAuth, env.onLogoutError),
+          ]
         : []),
       bearer(),
       organization({
@@ -254,13 +276,25 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     databaseHooks: {
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, ctx) => {
             const user = await prisma.user.findUnique({
               where: { id: session.userId },
               select: { suspendedAt: true },
             });
             if (!user || user.suspendedAt)
               throw new APIError("FORBIDDEN", { message: "This account is suspended." });
+            if (
+              env.admetosOAuth &&
+              ctx?.path?.startsWith("/callback/") &&
+              ctx.params?.id === ADMETOS_PROVIDER_ID
+            ) {
+              // The callback stored this sign-in's verified ID token just before opening the session.
+              const account = await prisma.account.findFirst({
+                where: { userId: session.userId, providerId: ADMETOS_PROVIDER_ID },
+                select: { idToken: true },
+              });
+              return { data: { ...session, admetosSid: admetosSid(account?.idToken) } };
+            }
             return { data: session };
           },
         },

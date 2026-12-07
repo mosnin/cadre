@@ -1,4 +1,10 @@
-import { ADMETOS_PROVIDER_ID, ADMETOS_SCOPES, hostedCallbackURL } from "@cadre/auth";
+import {
+  ADMETOS_PROVIDER_ID,
+  ADMETOS_SCOPES,
+  admetosBackchannelLogoutURI,
+  admetosPostLogoutRedirectURI,
+  hostedCallbackURL,
+} from "@cadre/auth";
 import type { Hono } from "hono";
 
 export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
@@ -6,9 +12,9 @@ export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
 /**
  * Cadre's Admetos app manifest, built from this install's own origins so every
  * self-hosted install declares its own redirect. It lists only what Cadre
- * implements: the sign-in callback and the scopes its client requests. Cadre
- * has no back-channel or RP-initiated logout, publishes no Admetos events, and
- * its MCP endpoint takes Cadre tokens, so none of those are declared.
+ * implements: the sign-in callback, back-channel logout, the page sign-out
+ * returns to, and the scopes its client requests. Cadre publishes no Admetos
+ * events and its MCP endpoint takes Cadre tokens, so neither is declared.
  * Returns null when either origin is not HTTPS, which the manifest requires.
  */
 export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
@@ -25,6 +31,8 @@ export function admetosManifest(env: { authUrl: string; webOrigin: string }) {
     publisher: { name: "Admetos", url: "https://admetos.com", firstParty: true },
     auth: {
       redirectUris: [redirect.href],
+      postLogoutRedirectUris: [admetosPostLogoutRedirectURI(web.origin)],
+      backchannelLogoutUri: admetosBackchannelLogoutURI(env.authUrl),
       scopes: [...ADMETOS_SCOPES],
     },
   };

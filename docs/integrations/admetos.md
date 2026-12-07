@@ -14,3 +14,7 @@ Admetos is a standard OpenID Connect issuer. Cadre reads endpoints from the issu
 3. Restart the API. The login page shows Continue with Admetos; password sign-up, reset and change are disabled. Native mobile sends people to the web app to sign in.
 
 `AUTH_PROVIDER=admetos` and `AUTH_PROVIDER=convex-company-os` are exclusive. Company OS workspace connections are independent of either and keep working.
+
+## Sign-out
+
+Signing out of Cadre continues to the issuer's `end_session_endpoint`, when discovery has one, and returns to `/login`. Admetos ends Cadre sessions through back-channel logout at `https://<cadre-api-origin>/api/auth/admetos/backchannel-logout`: the sessions its `sid` opened, or every session of the user when it names only a subject. Both are declared in the manifest; apply migration `20261207120000_admetos_backchannel_logout` before the API.

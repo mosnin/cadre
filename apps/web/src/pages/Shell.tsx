@@ -3130,9 +3130,10 @@ export function ShellPage() {
                         variant="ghost"
                         className="w-full justify-start font-normal"
                         onClick={() =>
-                          void authClient.signOut().then(() => {
+                          void authClient.signOut().then(({ data }) => {
                             clearSpaceSelection();
-                            navigate("/");
+                            // An Admetos sign-out continues at the issuer, which returns to /login.
+                            if (!data?.redirect) navigate("/");
                           })
                         }
                       >

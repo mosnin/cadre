@@ -28,8 +28,10 @@ describe("Admetos app manifest", () => {
       "org:read",
       "offline_access",
     ]);
-    expect(manifest.auth.postLogoutRedirectUris).toEqual([]);
-    expect(manifest.auth.backchannelLogoutUri).toBeUndefined();
+    expect(manifest.auth.postLogoutRedirectUris).toEqual(["https://cadre.example.com/login"]);
+    expect(manifest.auth.backchannelLogoutUri).toBe(
+      "https://cadre.example.com/api/auth/admetos/backchannel-logout",
+    );
     expect(manifest.mcp).toBeUndefined();
     expect(manifest.events).toEqual({ publishes: [], subscribes: [] });
   });
@@ -43,6 +45,12 @@ describe("Admetos app manifest", () => {
     expect(manifest?.auth.redirectUris).toEqual([
       "https://api.self-hosted.example/api/auth/oauth2/callback/admetos",
     ]);
+    expect(manifest?.auth.postLogoutRedirectUris).toEqual([
+      "https://app.self-hosted.example/login",
+    ]);
+    expect(manifest?.auth.backchannelLogoutUri).toBe(
+      "https://api.self-hosted.example/api/auth/admetos/backchannel-logout",
+    );
   });
 
   it("serves nothing for an install without HTTPS origins", async () => {
@@ -73,6 +81,26 @@ describe("Admetos app manifest", () => {
       new Request(`${env.authUrl}/api/auth/oauth2/callback/unknown?iss=https://other.example`),
     );
     expect(other.headers.get("location")).not.toBe(`${env.webOrigin}/login?error=oauth`);
+  });
+
+  it("declares the back-channel logout URI Cadre's logout route answers", async () => {
+    const auth = createAuth({} as PrismaClient, {
+      admetosOAuth: { issuer, clientId: "cadre-test", clientSecret: "test-secret" },
+      secret: "a".repeat(32),
+      baseURL: env.authUrl,
+      webOrigin: env.webOrigin,
+    });
+    const uri = admetosManifest(env)?.auth.backchannelLogoutUri;
+    // A post with no logout token is refused by the logout route itself, not routed as unknown.
+    const response = await auth.handler(
+      new Request(uri!, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "",
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
   });
 });
 

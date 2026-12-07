@@ -60,10 +60,22 @@ model Session {
   userId               String
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeOrganizationId String?
+  /// The Admetos session this one came from, so Admetos can end it by back-channel logout.
+  admetosSid           String?
 
   @@unique([token])
   @@index([userId])
+  @@index([admetosSid])
   @@map("session")
+}
+
+/// Admetos logout tokens already applied, kept until they could no longer be accepted, so none applies twice.
+model AdmetosLogoutToken {
+  jti       String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("admetos_logout_tokens")
 }
 
 model Account {

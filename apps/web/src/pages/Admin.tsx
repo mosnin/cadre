@@ -72,7 +72,8 @@ export function AdminPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await authClient.signOut();
+      // Stay on Cadre: the claim code below must survive this sign-out.
+      const result = await authClient.signOut({ disableRedirect: true });
       if (result.error) throw new Error(result.error.message || "Could not sign out. Try again.");
       // Keep the one-time code in a fragment, never in server logs or persistent storage.
       const fragment = code ? `#${new URLSearchParams({ claim: code })}` : "";
