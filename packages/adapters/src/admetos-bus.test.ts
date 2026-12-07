@@ -1,5 +1,11 @@
 import { generateKeyPairSync, sign as signBytes, verify as verifyBytes } from "node:crypto";
 import { enqueueAdmetosEvent, setAdmetosEventPublishing } from "@cadre/db";
+import {
+  correlationBindings,
+  establishRequestCorrelation,
+  parseTraceparent,
+  runWithLogContext,
+} from "@cadre/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -260,6 +266,36 @@ describe("draining the Admetos outbox", () => {
       settled.flatMap((s) => (s.kind === "retry" ? [s.nextAttemptAt.getTime() - now.t] : [])),
     ).toEqual([30_000, 120_000, 600_000]);
     expect(await drainAdmetosOutbox(store, config, d)).toEqual([]);
+  });
+
+  it("continues an inbound request's trace on every call, each a new span", async () => {
+    const network = fakeNetwork();
+    const inbound = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    // As the API's requestLogging middleware binds it for a request that arrived with one.
+    const correlation = establishRequestCorrelation({ traceparent: inbound });
+    await runWithLogContext(correlationBindings(correlation), () =>
+      publishAdmetosEvent(admetosEnvelope(row())!, config, deps(network)),
+    );
+    expect(network.calls).toHaveLength(2);
+    const spans = network.calls.map((call) => {
+      const sent = parseTraceparent(new Headers(call.init.headers).get("traceparent") ?? undefined);
+      expect(sent?.traceId).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
+      return sent?.spanId;
+    });
+    expect(spans).not.toContain("00f067aa0ba902b7");
+    expect(new Set(spans).size).toBe(2);
+  });
+
+  it("gives each drain attempt one trace for its token mint and its publish", async () => {
+    const network = fakeNetwork();
+    const { store } = memoryStore([row()]);
+    await drainAdmetosOutbox(store, config, deps(network));
+    const sent = network.calls.map((call) =>
+      parseTraceparent(new Headers(call.init.headers).get("traceparent") ?? undefined),
+    );
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.traceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(sent[1]?.traceId).toBe(sent[0]?.traceId);
   });
 
   it("removes a published row on the first attempt", async () => {

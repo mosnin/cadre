@@ -4,7 +4,7 @@ import {
   type PrismaClient,
   setAdmetosEventPublishing,
 } from "@cadre/db";
-import { getLogger, outgoingTraceparent } from "@cadre/logging";
+import { generateTraceId, getLogger, outgoingTraceparent, runWithLogContext } from "@cadre/logging";
 
 /**
  * Publishing Cadre's domain events to the Admetos event bus.
@@ -193,22 +193,36 @@ export interface AdmetosBusDeps {
 const transient = (status: number) => status === 429 || status >= 500;
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Every call to Admetos carries a W3C traceparent, so the bus and issuer can join our trace. */
-export function admetosRequest(
+/**
+ * Every call to Admetos carries a W3C traceparent, so the bus and issuer can join our trace, and
+ * logs one line (with the trace id the log context carries) so a failure can be found on their side.
+ */
+export async function admetosRequest(
   deps: AdmetosBusDeps,
   url: string,
   init: RequestInit & { method: "GET" | "POST" | "DELETE" },
 ) {
-  return deps.fetch(url, {
-    ...init,
-    headers: {
-      ...(init.headers as Record<string, string> | undefined),
-      traceparent: outgoingTraceparent(),
-    },
-    redirect: "error",
-    cache: "no-store",
-    signal: AbortSignal.timeout(ADMETOS_BUS_TIMEOUT_MS),
-  });
+  const call = { "http.method": init.method, "url.path": new URL(url).pathname };
+  try {
+    const res = await deps.fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        traceparent: outgoingTraceparent(),
+      },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(ADMETOS_BUS_TIMEOUT_MS),
+    });
+    getLogger()[res.ok ? "debug" : "warn"]("admetos.request", {
+      ...call,
+      "http.status": res.status,
+    });
+    return res;
+  } catch (error) {
+    getLogger().warn("admetos.request.failed", { ...call, error: message(error) });
+    throw error;
+  }
 }
 
 function post(deps: AdmetosBusDeps, url: string, init: RequestInit) {
@@ -465,12 +479,16 @@ export async function drainAdmetosOutbox(
   const rows = await store.claimDue(limit, new Date(now), new Date(now + ADMETOS_OUTBOX_LEASE_MS));
   const settled: AdmetosSettlement[] = [];
   for (const row of rows) {
-    const settlement = await attemptAdmetosOutboxRow(row, store, config, deps);
-    if (settlement.kind === "dropped")
-      getLogger().warn("admetos.event.dropped", {
-        "event.type": row.type,
-        reason: settlement.reason,
-      });
+    // Each attempt is one trace: its token mint, its publish and its log lines share the id.
+    const settlement = await runWithLogContext({ "trace.id": generateTraceId() }, async () => {
+      const result = await attemptAdmetosOutboxRow(row, store, config, deps);
+      if (result.kind === "dropped")
+        getLogger().warn("admetos.event.dropped", {
+          "event.type": row.type,
+          reason: result.reason,
+        });
+      return result;
+    });
     settled.push(settlement);
   }
   return settled;
