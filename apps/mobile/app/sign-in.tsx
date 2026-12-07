@@ -93,9 +93,10 @@ export default function SignIn() {
     );
   }
   if (hasSession) return <Redirect href="/" />;
+  const hosted = Boolean(reset?.provider && reset.provider !== "local");
 
   async function submit() {
-    if (pending || reset?.provider === "convex-company-os") return;
+    if (pending || hosted) return;
     setPending(true);
     setError(null);
     try {
@@ -158,17 +159,19 @@ export default function SignIn() {
                       ? t("Check your email")
                       : t("Reset your password")}
               </Text>
-              {reset?.provider === "convex-company-os" ? (
+              {hosted ? (
                 <View style={{ alignItems: "center", gap: 20, marginTop: 28 }}>
                   <Text style={{ color: tokens.mutedForeground, textAlign: "center" }}>
-                    {t(
-                      "Company OS sign-in is available in the web app. Continue there to use your cloud workforce.",
-                    )}
+                    {reset?.provider === "admetos"
+                      ? t("Admetos sign-in is available in the web app.")
+                      : t(
+                          "Company OS sign-in is available in the web app. Continue there to use your cloud workforce.",
+                        )}
                   </Text>
                   <Pressable
                     accessibilityRole="link"
                     onPress={() => {
-                      if (reset.webOrigin?.startsWith("https://"))
+                      if (reset?.webOrigin?.startsWith("https://"))
                         void Linking.openURL(`${reset.webOrigin}/login`);
                     }}
                   >

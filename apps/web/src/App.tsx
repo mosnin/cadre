@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { LoadingState } from "./components/ai/primitives";
 import { authClient } from "./lib/auth";
-import { safeLoginReturn, useAuthCapabilities } from "./lib/auth-capabilities";
+import { isHostedSignIn, safeLoginReturn, useAuthCapabilities } from "./lib/auth-capabilities";
 import { markAfterPaint, markOnce } from "./lib/performance";
 import {
   holdUnreachableGate,
@@ -100,7 +100,7 @@ export function App() {
             element={
               user ? (
                 <Navigate to="/app" replace />
-              ) : capabilities?.provider === "convex-company-os" ? (
+              ) : isHostedSignIn(capabilities) ? (
                 <Navigate to="/login" replace />
               ) : capabilities ? (
                 <WelcomePage />
@@ -164,7 +164,7 @@ export function App() {
               ) : (
                 <Navigate
                   to={
-                    capabilities?.provider === "convex-company-os"
+                    isHostedSignIn(capabilities)
                       ? `/login?next=${encodeURIComponent(location.pathname + location.search)}`
                       : "/sign-in"
                   }
@@ -181,7 +181,7 @@ export function App() {
               ) : (
                 <Navigate
                   to={
-                    capabilities?.provider === "convex-company-os"
+                    isHostedSignIn(capabilities)
                       ? `/login?next=${encodeURIComponent(location.pathname + location.search)}`
                       : "/sign-in"
                   }
@@ -208,7 +208,7 @@ export function App() {
               ) : (
                 <Navigate
                   to={
-                    capabilities?.provider === "convex-company-os"
+                    isHostedSignIn(capabilities)
                       ? `/login?next=${encodeURIComponent(location.pathname + location.search)}`
                       : `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`
                   }
@@ -225,7 +225,7 @@ export function App() {
               ) : (
                 <Navigate
                   to={
-                    capabilities?.provider === "convex-company-os"
+                    isHostedSignIn(capabilities)
                       ? `/login?next=${encodeURIComponent(location.pathname + location.search)}`
                       : `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`
                   }
@@ -242,7 +242,7 @@ export function App() {
               ) : (
                 <Navigate
                   to={
-                    capabilities?.provider === "convex-company-os"
+                    isHostedSignIn(capabilities)
                       ? `/login?next=${encodeURIComponent(location.pathname + location.search)}`
                       : `/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`
                   }

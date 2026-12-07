@@ -59,6 +59,7 @@ import {
   workspaceProviderOverridesFromEnv,
 } from "@cadre/adapters";
 import {
+  admetosOAuthFromEnv,
   blockedAuthPaths,
   companyOsOAuthFromEnv,
   createAuth,
@@ -291,8 +292,11 @@ export async function createApp(
     env.agentRuntime === "scripted" ? new ScriptedAgentRuntime() : new PiAgentRuntime();
   const notifications = new ExpoPushProvider(env.dataDir);
   const companyOsOAuth = companyOsOAuthFromEnv();
+  const admetosOAuth = admetosOAuthFromEnv();
+  const hostedSignIn = companyOsOAuth ? "convex-company-os" : admetosOAuth ? "admetos" : undefined;
   const auth = createAuth(prisma, {
     companyOsOAuth,
+    admetosOAuth,
     secret: env.authSecret,
     baseURL: env.authUrl,
     webOrigin: env.webOrigin,
@@ -475,11 +479,11 @@ export async function createApp(
   });
   app.get("/api/auth/capabilities", (c) =>
     c.json({
-      provider: companyOsOAuth ? "convex-company-os" : "local",
+      provider: hostedSignIn ?? "local",
       hosted: ["modal", "fly"].includes(env.sandboxProvider),
       companyOsOrigin: companyOsOAuth?.origin ?? null,
       webOrigin: env.webOrigin,
-      passwordReset: !companyOsOAuth && Boolean(email),
+      passwordReset: !hostedSignIn && Boolean(email),
       resetUrl: email ? new URL("/reset-password", env.webOrigin).href : null,
     }),
   );
@@ -495,7 +499,7 @@ export async function createApp(
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const path = new URL(c.req.url).pathname.replace("/api/auth", "").replace(/\/+$/, "");
     if (
-      companyOsOAuth &&
+      hostedSignIn &&
       [
         "/get-access-token",
         "/refresh-token",
@@ -508,7 +512,7 @@ export async function createApp(
         "/reset-password",
       ].some((p) => path === p)
     )
-      return c.json({ error: "Use Company OS sign-in" }, 404);
+      return c.json({ error: "Use hosted sign-in" }, 404);
     if (companyOsOAuth && path === "/get-session") {
       return c.json(await getSession(sessionHeaders(c.req.raw)), 200, {
         "Cache-Control": "no-store",

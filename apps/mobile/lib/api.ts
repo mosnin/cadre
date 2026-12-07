@@ -329,7 +329,7 @@ export function signUp(email: string, password: string, name: string) {
 export type PasswordResetCapabilities = {
   passwordReset: boolean;
   resetUrl: string | null;
-  provider?: "local" | "convex-company-os";
+  provider?: "local" | "convex-company-os" | "admetos";
   webOrigin?: string;
 };
 

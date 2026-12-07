@@ -5,7 +5,23 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 import { bearer, genericOAuth, organization } from "better-auth/plugins";
+import {
+  ADMETOS_PROVIDER_ID,
+  ADMETOS_SCOPES,
+  type AdmetosOAuthConfig,
+  admetosDiscoveryUrl,
+  admetosIdentity,
+  admetosSubject,
+} from "./admetos.js";
 import { type CompanyOsOAuthConfig, companyOsIdentity, companyOsSubject } from "./company-os.js";
+
+export {
+  ADMETOS_PROVIDER_ID,
+  type AdmetosOAuthConfig,
+  admetosIdentity,
+  admetosOAuthFromEnv,
+  admetosSubject,
+} from "./admetos.js";
 
 export {
   companyOsIdentity,
@@ -16,6 +32,8 @@ export {
 
 export interface AuthEnv {
   companyOsOAuth?: CompanyOsOAuthConfig;
+  /** Sign in with Admetos. Mutually exclusive with companyOsOAuth. */
+  admetosOAuth?: AdmetosOAuthConfig;
   secret: string;
   baseURL: string;
   webOrigin: string;
@@ -45,6 +63,10 @@ export async function resolveSignupPolicy(
 }
 
 export function createAuth(prisma: PrismaClient, env: AuthEnv) {
+  if (env.companyOsOAuth && env.admetosOAuth) throw new Error("Choose one hosted sign-in provider");
+  // A hosted provider owns identity: local passwords are off and only verified emails register.
+  const hosted = Boolean(env.companyOsOAuth || env.admetosOAuth);
+  const hostedProviderId = env.admetosOAuth ? ADMETOS_PROVIDER_ID : "company-os";
   return betterAuth({
     appName: "Cadre",
     account: {
@@ -52,9 +74,9 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       accountLinking: {
         enabled: true,
         allowDifferentEmails: false,
-        // Hosted identity is verified by Company OS. Before linking, retire the
+        // Hosted identity is verified by the provider. Before linking, retire the
         // old local credential and every existing session to prevent pre-hijacking.
-        requireLocalEmailVerified: !env.companyOsOAuth,
+        requireLocalEmailVerified: !hosted,
       },
     },
     secret: env.secret,
@@ -62,7 +84,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     trustedOrigins: [env.webOrigin, env.baseURL, ...(env.extraOrigins ?? [])],
     database: prismaAdapter(prisma, { provider: "postgresql" }),
     emailAndPassword: {
-      enabled: !env.companyOsOAuth,
+      enabled: !hosted,
       // Signup policy is mutable deployment state, so the request hook below
       // enforces it instead of freezing an environment value at process start.
       disableSignUp: false,
@@ -149,6 +171,35 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             }),
           ]
         : []),
+      ...(env.admetosOAuth
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: ADMETOS_PROVIDER_ID,
+                  clientId: env.admetosOAuth.clientId,
+                  clientSecret: env.admetosOAuth.clientSecret,
+                  discoveryUrl: admetosDiscoveryUrl(env.admetosOAuth),
+                  issuer: env.admetosOAuth.issuer,
+                  requireIssuerValidation: true,
+                  pkce: true,
+                  authentication: "post",
+                  scopes: ADMETOS_SCOPES,
+                  getUserInfo: async (tokens) => {
+                    if (!tokens.accessToken) return null;
+                    const identity = await admetosIdentity(env.admetosOAuth!, tokens.accessToken);
+                    return {
+                      id: admetosSubject(env.admetosOAuth!, identity.sub),
+                      name: identity.name,
+                      email: identity.email.toLowerCase(),
+                      emailVerified: true,
+                    };
+                  },
+                },
+              ],
+            }),
+          ]
+        : []),
       bearer(),
       organization({
         allowUserToCreateOrganization: false,
@@ -158,7 +209,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     hooks: {
       before: async (ctx) => {
         const path = String((ctx as { path?: string }).path ?? "");
-        if (env.companyOsOAuth && ctx.body && typeof ctx.body === "object") {
+        if (hosted && ctx.body && typeof ctx.body === "object") {
           for (const field of ["callbackURL", "errorCallbackURL", "newUserCallbackURL"] as const) {
             const value = (ctx.body as Record<string, unknown>)[field];
             if (value === undefined) continue;
@@ -208,7 +259,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       account: {
         create: {
           before: async (account) => {
-            if (env.companyOsOAuth && account.providerId === "company-os") {
+            if (hosted && account.providerId === hostedProviderId) {
               await prisma.$transaction([
                 prisma.session.deleteMany({ where: { userId: account.userId } }),
                 prisma.account.deleteMany({
@@ -224,7 +275,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         create: {
           before: async (user) => {
             if (
-              env.companyOsOAuth &&
+              hosted &&
               (!user.emailVerified ||
                 !emailAllowed(user.email, parseAllowlist(env.signupAllowlist)))
             ) {

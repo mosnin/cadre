@@ -29,7 +29,7 @@ import {
 import { SiteLoginsSettings } from "../components/SiteLoginsSettings";
 import { SoftwareUpdateSection } from "../components/SoftwareUpdateSection";
 import { authClient } from "../lib/auth";
-import { useAuthCapabilities } from "../lib/auth-capabilities";
+import { isHostedSignIn, useAuthCapabilities } from "../lib/auth-capabilities";
 import { getActiveUiLocale, setUiLocale } from "../lib/i18n";
 import { localTimezone } from "../lib/local-timezone";
 import { rpc } from "../lib/rpc";
@@ -705,7 +705,7 @@ function ChangePasswordSection() {
     }
   }
 
-  if (!capabilities || capabilities.provider === "convex-company-os") return null;
+  if (!capabilities || isHostedSignIn(capabilities)) return null;
   return (
     <section>
       <h3 className="text-[15px] font-medium text-foreground">
