@@ -2,21 +2,10 @@ import { orbColors, orbSeed } from "@cadre/core";
 import { useEffect, useRef, useState } from "react";
 import type { AgentState } from "./components/ui/orb.js";
 import { Orb } from "./components/ui/orb.js";
+import { createLiveOrbBudget } from "./live-orb-budget.js";
 import type { OrbState } from "./orb-avatar.js";
 
-const LIVE_ORB_BUDGET = 16;
-
-let liveOrbs = 0;
-const budgetListeners = new Set<() => void>();
-function claimOrb(): boolean {
-  if (liveOrbs >= LIVE_ORB_BUDGET) return false;
-  liveOrbs += 1;
-  return true;
-}
-function releaseOrb(): void {
-  liveOrbs = Math.max(0, liveOrbs - 1);
-  for (const listener of budgetListeners) listener();
-}
+const liveOrbBudget = createLiveOrbBudget(16);
 
 function agentStateFor(state: OrbState): AgentState {
   if (state === "listening") return "listening";
@@ -54,30 +43,14 @@ export function LiveOrb({
     return () => observer.disconnect();
   }, []);
 
-  const [budgetEpoch, setBudgetEpoch] = useState(0);
   useEffect(() => {
-    const bump = () => setBudgetEpoch((value) => value + 1);
-    budgetListeners.add(bump);
+    if (!onScreen) return;
+    const release = liveOrbBudget.request(() => setHasBudget(true));
     return () => {
-      budgetListeners.delete(bump);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!onScreen) {
-      setHasBudget(false);
-      return;
-    }
-    if (!claimOrb()) {
-      setHasBudget(false);
-      return;
-    }
-    setHasBudget(true);
-    return () => {
-      releaseOrb();
+      release();
       setHasBudget(false);
     };
-  }, [onScreen, budgetEpoch]);
+  }, [onScreen]);
 
   return (
     <div
