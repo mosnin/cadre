@@ -162,13 +162,43 @@ const runCommand: UpdaterCommandRunner = (
     );
   });
 
+export interface TextResponse {
+  ok: boolean;
+  status: number;
+  text: string;
+}
+
+export type UpdaterTextFetcher = (url: string, timeoutMs: number) => Promise<TextResponse>;
+
+/** The release list is a few lines; anything far larger is not a release list. */
+const MAX_RELEASE_LIST_BYTES = 1_000_000;
+
+/** Redirects are refused so the https URL that was configured is the one that answers. */
+const fetchText: UpdaterTextFetcher = async (url, timeoutMs) => {
+  try {
+    const response = await fetch(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { accept: "text/plain" },
+    });
+    const text = await response.text();
+    if (text.length > MAX_RELEASE_LIST_BYTES) {
+      return { ok: false, status: response.status, text: "The release list is too large." };
+    }
+    return { ok: response.ok, status: response.status, text };
+  } catch (error) {
+    return { ok: false, status: 0, text: error instanceof Error ? error.message : String(error) };
+  }
+};
+
 export function createUpdaterApp(
   config: UpdaterConfig,
-  options: { run?: UpdaterCommandRunner; logger?: Logger } = {},
+  options: { run?: UpdaterCommandRunner; fetchText?: UpdaterTextFetcher; logger?: Logger } = {},
 ) {
   const app = new Hono();
   app.use("*", requestLogging(options.logger));
   const run = options.run ?? runCommand;
+  const readText = options.fetchText ?? fetchText;
   const composeTarget = {
     composeFile: config.composeFile,
     envFiles: [config.envFile],
@@ -244,9 +274,13 @@ export function createUpdaterApp(
           checkout,
         };
       })();
-      planInFlight = work.finally(() => {
-        planInFlight = null;
-      });
+      // The caller awaits `work` and reports its failure; this copy only tracks that a plan is
+      // running, so it must not surface the same rejection again as an unhandled one.
+      planInFlight = work
+        .catch(() => undefined)
+        .finally(() => {
+          planInFlight = null;
+        });
       return c.json(await work);
     } catch (error) {
       return refusal(c, error);
@@ -407,8 +441,23 @@ export function createUpdaterApp(
     };
   }
 
-  /** `ls-remote` reads the tag list without cloning, so it works for the pull path with no checkout. */
-  async function resolveRelease(repoUrl: string) {
+  /**
+   * The published release list when the download host is configured, so a private source
+   * repository does not stop official deployments from updating. Otherwise `ls-remote` reads the
+   * tag list without cloning, so it works for the pull path with no checkout.
+   */
+  async function readReleaseList(repoUrl: string) {
+    if (config.releasesUrl !== null) {
+      const listed = await readText(
+        config.releasesUrl,
+        STEP_TIMEOUT_MS.remote ?? DEFAULT_TIMEOUT_MS,
+      );
+      if (!listed.ok) {
+        const detail = listed.status === 0 ? listed.text : `HTTP ${listed.status}`;
+        throw new UpdateRefused(`Could not read releases from ${config.releasesUrl}: ${detail}`);
+      }
+      return { source: config.releasesUrl, output: listed.text };
+    }
     const listed = await run("git", ["ls-remote", "--tags", "--", repoUrl], {
       cwd: config.deployDir,
       timeoutMs: STEP_TIMEOUT_MS.fetch ?? DEFAULT_TIMEOUT_MS,
@@ -416,10 +465,15 @@ export function createUpdaterApp(
     if (!listed.ok) {
       throw new UpdateRefused(`Could not read releases from ${repoUrl}: ${listed.output}`);
     }
+    return { source: repoUrl, output: listed.output };
+  }
+
+  async function resolveRelease(repoUrl: string) {
+    const listed = await readReleaseList(repoUrl);
     const release = selectLatestRelease(parseLsRemoteReleases(listed.output));
     if (release === null) {
       throw new UpdateRefused(
-        `${repoUrl} has no published release tags, so there is no image to pull.`,
+        `${listed.source} has no published release tags, so there is no image to pull.`,
       );
     }
     return {

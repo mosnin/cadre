@@ -85,6 +85,28 @@ jobs:
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$tag_sha" >> "$GITHUB_OUTPUT"
+      - name: Require the download host
+        env:
+          # Installed apps update from Cadre's download host, never from GitHub releases, so the
+          # feed works whatever the repository's visibility is.
+          CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CADRE_DOWNLOADS_URL R2_ACCOUNT_ID R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "Set the $name repository secret; see docs/distribution.md." >&2
+              exit 1
+            fi
+          done
+          if [[ ! "$CADRE_DOWNLOADS_URL" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-])?$ ]]; then
+            echo "CADRE_DOWNLOADS_URL must be an https URL with no trailing slash, query or credentials." >&2
+            exit 1
+          fi
       - name: Choose release platforms
         id: platforms
         env:
@@ -152,9 +174,11 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ runner.temp }}/apple-api-key.p8
+          CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
         run: >-
           pnpm --filter @cadre/desktop exec electron-builder
           --mac --universal --publish never -c.forceCodeSigning=true
+          "-c.publish.url=${CADRE_DOWNLOADS_URL}/desktop"
       - name: Remove the App Store Connect API key from the runner
         if: always() && runner.os == 'macOS'
         shell: bash
@@ -164,15 +188,16 @@ jobs:
       - name: Verify macOS signature, notarization ticket, and update feed
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
         run: |
           set -euo pipefail
           app="apps/desktop/out/mac-universal/Cadre.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=2 "$app"
-          grep -Fqx "provider: github" "$app/Contents/Resources/app-update.yml"
-          grep -Fqx "owner: mosnin" "$app/Contents/Resources/app-update.yml"
-          grep -Fqx "repo: cadre" "$app/Contents/Resources/app-update.yml"
+          grep -Fqx "provider: generic" "$app/Contents/Resources/app-update.yml"
+          grep -Fqx "url: ${CADRE_DOWNLOADS_URL}/desktop" "$app/Contents/Resources/app-update.yml"
 
       - name: Require Windows signing credentials
         if: runner.os == 'Windows'
@@ -186,15 +211,20 @@ jobs:
           test -n "$WIN_CSC_KEY_PASSWORD"
       - name: Package signed x64 Windows app
         if: runner.os == 'Windows'
+        shell: bash
         env:
           WIN_CSC_LINK: ${{ secrets.DESKTOP_WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.DESKTOP_WIN_CSC_KEY_PASSWORD }}
+          CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
         run: >-
           pnpm --filter @cadre/desktop exec electron-builder
           --win --x64 --publish never -c.forceCodeSigning=true
+          "-c.publish.url=${CADRE_DOWNLOADS_URL}/desktop"
       - name: Verify Windows Authenticode signature and publisher-bound update feed
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
         run: |
           $ErrorActionPreference = "Stop"
           $executables = @(
@@ -213,7 +243,7 @@ jobs:
             throw "Windows update config is not bound to the signing publisher."
           }
           $feed = Get-Content -Raw $config
-          foreach ($expected in @("provider: github", "owner: mosnin", "repo: cadre")) {
+          foreach ($expected in @("provider: generic", "url: $($env:CADRE_DOWNLOADS_URL)/desktop")) {
             if ($feed -notmatch "(?m)^$([regex]::Escape($expected))\r?$") {
               throw "Windows update config missing '$expected'."
             }
@@ -221,14 +251,18 @@ jobs:
 
       - name: Package x64 Linux AppImage
         if: runner.os == 'Linux'
+        env:
+          CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
         run: >-
           pnpm --filter @cadre/desktop exec electron-builder
           --linux --x64 --publish never
-      - name: Verify Linux update feed is pinned to the official GitHub channel
+          "-c.publish.url=${CADRE_DOWNLOADS_URL}/desktop"
+      - name: Verify Linux update feed is pinned to the Cadre download host
         if: runner.os == 'Linux'
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
         run: |
           set -euo pipefail
           config="apps/desktop/out/linux-unpacked/resources/app-update.yml"
@@ -237,9 +271,8 @@ jobs:
           fi
           test -n "$config"
           test -f "$config"
-          grep -Fqx "provider: github" "$config"
-          grep -Fqx "owner: mosnin" "$config"
-          grep -Fqx "repo: cadre" "$config"
+          grep -Fqx "provider: generic" "$config"
+          grep -Fqx "url: ${CADRE_DOWNLOADS_URL}/desktop" "$config"
           test -f apps/desktop/out/latest-linux.yml
           grep -Fqx "version: $RELEASE_VERSION" apps/desktop/out/latest-linux.yml
 
@@ -319,9 +352,28 @@ jobs:
               xargs -0 sha256sum > SHA256SUMS
           )
       - name: Attest release provenance
+        # Attestations in a private repository need GitHub Enterprise Cloud; without it this step
+        # fails, and a private repository must still be able to ship.
+        continue-on-error: ${{ github.event.repository.private == true }}
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: release-artifacts/*
+      - name: Publish installers and update feeds to the download host
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          WINDOWS_BUILT: ${{ needs.validate.outputs.windows }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Installers first, then checksums, then the feeds installed apps poll.
+          pointers=(SHA256SUMS latest-mac.yml latest-linux.yml)
+          if [[ "$WINDOWS_BUILT" == "true" ]]; then
+            pointers+=(latest.yml)
+          fi
+          scripts/publish-downloads.sh release-artifacts desktop "${pointers[@]}"
       - name: Create draft and upload every platform
         id: create_release
         env:

@@ -185,6 +185,62 @@ describe("updater orchestration", () => {
     expect((await first).status).toBe(200);
   });
 
+  it("plans from the download host's release list without reading the source repository", async () => {
+    const fixture = await deployment();
+    const config = {
+      ...fixture.config,
+      releasesUrl: "https://downloads.cadre.example/server/releases.txt",
+    };
+    const commands: string[][] = [];
+    const run: UpdaterCommandRunner = async (_command, args) => {
+      commands.push(args);
+      return ok();
+    };
+    const fetched: string[] = [];
+    const fetchText = async (url: string) => {
+      fetched.push(url);
+      return {
+        ok: true,
+        status: 200,
+        text: `${currentCommit} refs/tags/v1.0.0\n${targetCommit} refs/tags/v1.1.0\n`,
+      };
+    };
+    const response = await request(createUpdaterApp(config, { run, fetchText }), "/plan", {
+      repoUrl: "https://github.com/mosnin/cadre",
+      branch: "main",
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      strategy: "pull",
+      targetTag: `sha-${targetCommit}`,
+      targetCommit,
+    });
+    expect(fetched).toEqual(["https://downloads.cadre.example/server/releases.txt"]);
+    expect(commands.some((args) => args.includes("ls-remote"))).toBe(false);
+  });
+
+  it("refuses to plan when the download host's release list cannot be read", async () => {
+    const fixture = await deployment();
+    const config = {
+      ...fixture.config,
+      releasesUrl: "https://downloads.cadre.example/server/releases.txt",
+    };
+    const fetchText = async () => ({ ok: false, status: 404, text: "not found" });
+    const response = await request(
+      createUpdaterApp(config, { run: async () => ok(), fetchText }),
+      "/plan",
+      {
+        repoUrl: "https://github.com/mosnin/cadre",
+        branch: "main",
+      },
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error:
+        "Could not read releases from https://downloads.cadre.example/server/releases.txt: HTTP 404",
+    });
+  });
+
   it("restores the previous remote when a fork update fails after repointing it", async () => {
     const fixture = await deployment();
     await mkdir(path.join(fixture.deployDir, ".git"));

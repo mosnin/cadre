@@ -77,12 +77,9 @@
         "AppImage"
       ]
     },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "mosnin",
-        "repo": "cadre"
-      }
-    ]
+    "publish": {
+      "provider": "generic",
+      "url": "https://downloads.cadre.example/desktop"
+    }
   }
 }

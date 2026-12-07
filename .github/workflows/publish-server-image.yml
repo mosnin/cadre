@@ -178,7 +178,10 @@ jobs:
           # A fork can publish only to its own namespace; no credential can redirect this value.
           outputs: type=image,name=ghcr.io/${{ github.repository }}/${{ matrix.name }},push-by-digest=true,name-canonical=true,push=true
           # GET /health can report the exact source commit without a deployment-supplied override.
-          build-args: ${{ matrix.name == 'app' && format('GIT_SHA={0}', github.sha) || '' }}
+          # The updater reads the release list from the download host, not the source repository.
+          build-args: |
+            ${{ matrix.name == 'app' && format('GIT_SHA={0}', github.sha) || '' }}
+            ${{ matrix.name == 'updater' && format('CADRE_DOWNLOADS_URL={0}', secrets.CADRE_DOWNLOADS_URL) || '' }}
           cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.arch }}
           provenance: mode=max
@@ -270,8 +273,89 @@ jobs:
           done
           echo "digest=$(docker buildx imagetools inspect "$first_tag" --format '{{.Manifest.Digest}}')" >> "$GITHUB_OUTPUT"
       - name: Attest the published image
+        # Attestations in a private repository need GitHub Enterprise Cloud; without it this step
+        # fails, and a private repository must still be able to ship.
+        continue-on-error: ${{ github.event.repository.private == true }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/${{ github.repository }}/${{ matrix.name }}
           subject-digest: ${{ steps.manifest.outputs.digest }}
           push-to-registry: true
+
+  downloads:
+    name: Publish installer and release list
+    # GHCR serves the images; the download host serves the installer and the release list, so
+    # neither depends on the source repository being public. See docs/distribution.md.
+    if: github.event_name == 'push'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CADRE_DOWNLOADS_URL: ${{ secrets.CADRE_DOWNLOADS_URL }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the download host
+        id: host
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in CADRE_DOWNLOADS_URL R2_ACCOUNT_ID R2_BUCKET R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if [[ "${#missing[@]}" -gt 0 ]]; then
+            # A release must reach running servers, so a tag fails; main only skips the installer.
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+              echo "Set the ${missing[*]} repository secrets; see docs/distribution.md." >&2
+              exit 1
+            fi
+            echo "::warning::Installer not published: set ${missing[*]} (docs/distribution.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$CADRE_DOWNLOADS_URL" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-])?$ ]]; then
+            echo "CADRE_DOWNLOADS_URL must be an https URL with no trailing slash, query or credentials." >&2
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Publish the installer for main
+        if: steps.host.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pinned="$RUNNER_TEMP/install-pinned"
+          entry="$RUNNER_TEMP/install-entry"
+          mkdir -p "$pinned" "$entry"
+          cp infra/compose/docker-compose.images.yml infra/compose/.env.images.example "$pinned/"
+          # The published installer downloads the files of exactly this commit.
+          placeholder='https://downloads.cadre.example/install/current'
+          grep -Fq "$placeholder" infra/compose/install-images.sh
+          sed "s#${placeholder}#${CADRE_DOWNLOADS_URL}/install/${GITHUB_SHA}#" \
+            infra/compose/install-images.sh > "$entry/install-images.sh"
+          grep -Fq "${CADRE_DOWNLOADS_URL}/install/${GITHUB_SHA}" "$entry/install-images.sh"
+          bash -n "$entry/install-images.sh"
+          cp "$entry/install-images.sh" "$pinned/install-images.sh"
+          (cd "$pinned" && sha256sum docker-compose.images.yml .env.images.example install-images.sh > SHA256SUMS)
+          (cd "$entry" && sha256sum install-images.sh > SHA256SUMS)
+          scripts/publish-downloads.sh "$pinned" "install/${GITHUB_SHA}" SHA256SUMS
+          scripts/publish-downloads.sh "$entry" install SHA256SUMS install-images.sh
+      - name: Publish the release list for running servers
+        if: steps.host.outputs.ready == 'true' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          list="$RUNNER_TEMP/server"
+          mkdir -p "$list"
+          # `git ls-remote --tags` lines (peeled tags included), which the updater already parses.
+          git show-ref --tags -d | grep -E ' refs/tags/v[0-9]' > "$list/releases.txt"
+          grep -Fq " refs/tags/${GITHUB_REF_NAME}" "$list/releases.txt"
+          scripts/publish-downloads.sh "$list" server releases.txt

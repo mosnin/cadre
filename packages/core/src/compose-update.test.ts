@@ -35,6 +35,7 @@ import {
   SOURCE_MANUAL_UPGRADE_COMMANDS,
   selectLatestRelease,
   selectLatestReleaseTag,
+  serverReleasesUrl,
   upsertEnvAssignments,
   validateUpdateRequest,
 } from "./compose-update.js";
@@ -576,5 +577,40 @@ describe("sidecar boundary validation", () => {
       const result = validateUpdateRequest(input);
       expect("error" in result, JSON.stringify(input)).toBe(true);
     }
+  });
+});
+
+describe("serverReleasesUrl", () => {
+  it("names the release list on the download host", () => {
+    expect(serverReleasesUrl("https://downloads.cadre.example")).toBe(
+      "https://downloads.cadre.example/server/releases.txt",
+    );
+    expect(serverReleasesUrl(" https://cdn.cadre.example/cadre/ ")).toBe(
+      "https://cdn.cadre.example/cadre/server/releases.txt",
+    );
+  });
+
+  it("refuses a base that is not plain https", () => {
+    for (const base of [
+      undefined,
+      "",
+      "http://downloads.cadre.example",
+      "https://user:pass@downloads.cadre.example",
+      "https://downloads.cadre.example/?a=1",
+      "https://downloads.cadre.example/#x",
+      "downloads.cadre.example",
+    ]) {
+      expect(serverReleasesUrl(base), String(base)).toBeNull();
+    }
+  });
+
+  it("produces a list the ls-remote parser reads, peeled tags included", () => {
+    const commit = "a".repeat(40);
+    const tagObject = "b".repeat(40);
+    // `git show-ref --tags -d` separates with a space; ls-remote with a tab. Both parse.
+    const releases = parseLsRemoteReleases(
+      `${tagObject} refs/tags/v1.2.0\n${commit} refs/tags/v1.2.0^{}\n`,
+    );
+    expect(selectLatestRelease(releases)).toEqual({ tag: "v1.2.0", commit });
   });
 });

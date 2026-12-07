@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   DEFAULT_IMAGE_TAG,
+  DOWNLOADS_URL_ENV,
   IMAGE_TAG_ENV,
   isValidImageName,
   isValidImageTag,
@@ -8,6 +9,7 @@ import {
   PREVIOUS_IMAGE_TAG_ENV,
   resolveComposeProjectName,
   resolveUpdaterToken,
+  serverReleasesUrl,
 } from "@cadre/core";
 
 export const DEFAULT_UPDATER_PORT = 7092;
@@ -25,6 +27,11 @@ export interface UpdaterConfig {
   token: string;
   host: string;
   port: number;
+  /**
+   * The published release list on the download host. Null reads release tags from the source
+   * repository with `git ls-remote` instead, which needs that repository to be readable.
+   */
+  releasesUrl: string | null;
 }
 
 /**
@@ -48,6 +55,11 @@ export function resolveUpdaterConfig(env: NodeJS.ProcessEnv): UpdaterConfig {
   if (!Number.isInteger(port) || port <= 0 || port > 65_535) {
     throw new Error("CADRE_UPDATER_PORT is not a port number.");
   }
+  const downloads = env[DOWNLOADS_URL_ENV]?.trim() ?? "";
+  const releasesUrl = serverReleasesUrl(downloads);
+  if (downloads !== "" && releasesUrl === null) {
+    throw new Error(`${DOWNLOADS_URL_ENV} must be an https URL without credentials or a query.`);
+  }
   return {
     deployDir,
     composeFile: path.posix.join(deployDir, composeFile),
@@ -57,6 +69,7 @@ export function resolveUpdaterConfig(env: NodeJS.ProcessEnv): UpdaterConfig {
     token: resolveUpdaterToken(env),
     host: env.CADRE_UPDATER_HOST?.trim() || "127.0.0.1",
     port,
+    releasesUrl,
   };
 }
 
