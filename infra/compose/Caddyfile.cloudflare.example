@@ -38,13 +38,8 @@ http://{$CADRE_HOST:app.example.com} {
 		}
 	}
 
-	handle /rpc/* {
-		reverse_proxy api:3100 {
-			import deploy_retry
-		}
-	}
-
-	handle /.well-known/admetos-app.json {
+	@runtime path /rpc/* /.well-known/admetos-app.json
+	handle @runtime {
 		reverse_proxy api:3100 {
 			import deploy_retry
 		}
