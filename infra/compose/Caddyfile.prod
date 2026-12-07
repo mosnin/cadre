@@ -24,6 +24,12 @@
 		}
 	}
 
+	handle /.well-known/admetos-app.json {
+		reverse_proxy api:3100 {
+			import deploy_retry
+		}
+	}
+
 	handle {
 		reverse_proxy web:5173 {
 			import deploy_retry

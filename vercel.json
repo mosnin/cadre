@@ -2,5 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm --filter @cadre/db generate && pnpm --filter @cadre/web build && node infra/vercel-build.mjs"
+  "buildCommand": "pnpm --filter @cadre/db generate && pnpm --filter @cadre/web build && node infra/vercel-build.mjs",
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false
+    }
+  }
 }

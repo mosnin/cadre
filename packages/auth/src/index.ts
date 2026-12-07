@@ -17,6 +17,7 @@ import { type CompanyOsOAuthConfig, companyOsIdentity, companyOsSubject } from "
 
 export {
   ADMETOS_PROVIDER_ID,
+  ADMETOS_SCOPES,
   type AdmetosOAuthConfig,
   admetosIdentity,
   admetosOAuthFromEnv,
@@ -306,7 +307,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
  * Identity providers keep the redirect URI they registered before Better Auth
  * moved generic providers onto its core `/callback/:id` route.
  */
-function hostedCallbackURL(baseURL: string, providerId: string) {
+export function hostedCallbackURL(baseURL: string, providerId: string) {
   return new URL(`/api/auth/oauth2/callback/${providerId}`, baseURL).href;
 }
 

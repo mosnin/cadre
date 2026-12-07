@@ -70,6 +70,7 @@ for (const marketing of ["https://marketing.example.com", ""]) {
         "/api/auth/sign-in/email",
         "/api/auth/get-session",
         "/rpc/bots.list",
+        "/.well-known/admetos-app.json",
       ]) {
         assert.equal(resolve(path), `https://runtime.example.com${path}`, path);
       }

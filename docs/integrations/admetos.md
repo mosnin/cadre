@@ -6,7 +6,7 @@ Admetos is a standard OpenID Connect issuer. Cadre reads endpoints from the issu
 
 ## Enable
 
-1. Register Cadre as a confidential client with the exact redirect `https://<cadre-api-origin>/api/auth/oauth2/callback/admetos`, `client_secret_post`, and the scopes `openid profile email org:read offline_access`.
+1. Register Cadre from its manifest at `https://<cadre-origin>/.well-known/admetos-app.json` (served only on HTTPS installs), or by hand as a confidential client with the exact redirect `https://<cadre-api-origin>/api/auth/oauth2/callback/admetos`, `client_secret_post`, and the scopes `openid profile email org:read offline_access`.
 2. Set on the API:
    - `AUTH_PROVIDER=admetos`
    - `ADMETOS_CLIENT_ID` and `ADMETOS_CLIENT_SECRET`

@@ -1,0 +1,190 @@
+import { createAuth } from "@cadre/auth";
+import type { PrismaClient } from "@cadre/db";
+import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import {
+  ADMETOS_MANIFEST_PATH,
+  admetosManifest,
+  mountAdmetosManifest,
+} from "./admetos-manifest.js";
+
+const env = { authUrl: "https://cadre.example.com", webOrigin: "https://cadre.example.com" };
+const issuer = "https://accounts.example.com";
+
+describe("Admetos app manifest", () => {
+  it("serves a manifest that satisfies the Admetos AppManifest contract", async () => {
+    const app = new Hono();
+    mountAdmetosManifest(app, env);
+    const response = await app.request(ADMETOS_MANIFEST_PATH);
+    expect(response.status).toBe(200);
+    const manifest = AppManifest.parse(await response.json());
+    expect(manifestProblems(manifest)).toEqual([]);
+    expect(manifest.id).toBe("cadre");
+    expect(manifest.auth.scopes).toEqual([
+      "openid",
+      "profile",
+      "email",
+      "org:read",
+      "offline_access",
+    ]);
+    expect(manifest.auth.postLogoutRedirectUris).toEqual([]);
+    expect(manifest.auth.backchannelLogoutUri).toBeUndefined();
+    expect(manifest.mcp).toBeUndefined();
+    expect(manifest.events).toEqual({ publishes: [], subscribes: [] });
+  });
+
+  it("declares each install's own origins", () => {
+    const manifest = admetosManifest({
+      authUrl: "https://api.self-hosted.example",
+      webOrigin: "https://app.self-hosted.example",
+    });
+    expect(manifest?.homepage).toBe("https://app.self-hosted.example/");
+    expect(manifest?.auth.redirectUris).toEqual([
+      "https://api.self-hosted.example/api/auth/oauth2/callback/admetos",
+    ]);
+  });
+
+  it("serves nothing for an install without HTTPS origins", async () => {
+    const app = new Hono();
+    mountAdmetosManifest(app, {
+      authUrl: "http://127.0.0.1:5173",
+      webOrigin: "http://127.0.0.1:5173",
+    });
+    expect((await app.request(ADMETOS_MANIFEST_PATH)).status).toBe(404);
+  });
+
+  it("declares the redirect the Admetos sign-in callback answers", async () => {
+    const auth = createAuth({} as PrismaClient, {
+      admetosOAuth: { issuer, clientId: "cadre-test", clientSecret: "test-secret" },
+      secret: "a".repeat(32),
+      baseURL: env.authUrl,
+      webOrigin: env.webOrigin,
+    });
+    const [redirect] = admetosManifest(env)?.auth.redirectUris ?? [];
+    // A callback naming the wrong issuer is refused by Cadre's Admetos callback
+    // route before any state is read, which proves that route owns this URI.
+    const callback = await auth.handler(
+      new Request(`${redirect}?code=x&state=y&iss=https://other.example`),
+    );
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get("location")).toBe(`${env.webOrigin}/login?error=oauth`);
+    const other = await auth.handler(
+      new Request(`${env.authUrl}/api/auth/oauth2/callback/unknown?iss=https://other.example`),
+    );
+    expect(other.headers.get("location")).not.toBe(`${env.webOrigin}/login?error=oauth`);
+  });
+});
+
+/*
+ * A copy of `AppManifest` and `manifestProblems` from the Admetos contracts package
+ * (platform/packages/contracts/src/manifest.ts, scopes.ts, ids.ts, events.ts). That package
+ * is not published, and this suite stays offline, so the schema is vendored here.
+ */
+const HttpsUrl = z
+  .string()
+  .url()
+  .refine((u) => new URL(u).protocol === "https:", "must be https");
+const LoopbackRedirectUri = z
+  .string()
+  .url()
+  .refine((u) => {
+    const url = new URL(u);
+    return (
+      url.protocol === "http:" &&
+      (url.hostname === "127.0.0.1" || url.hostname === "[::1]") &&
+      !url.port &&
+      !url.hash &&
+      !url.username
+    );
+  });
+const Slug = z
+  .string()
+  .min(2)
+  .max(40)
+  .regex(/^[a-z][a-z0-9-]*[a-z0-9]$/);
+const Scope = z.enum([
+  "openid",
+  "profile",
+  "email",
+  "offline_access",
+  "org:read",
+  "org:admin",
+  "events:publish",
+  "events:subscribe",
+  "context:read",
+  "context:write",
+  "agents:read",
+  "agents:act",
+  "wallet:read",
+  "wallet:charge",
+  "realtime:subscribe",
+]);
+const EVENT_TYPE_PATTERN = /^com\.admetos\.[a-z][a-z0-9-]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
+const TypeFilter = z.string().regex(/^com\.admetos\.([a-z0-9_.-]+|\*)(\.\*)?$/);
+const AppManifest = z.object({
+  $schema: z.string().optional(),
+  manifestVersion: z.literal(1),
+  id: Slug,
+  name: z.string().min(1).max(60),
+  description: z.string().min(1).max(280),
+  homepage: HttpsUrl,
+  publisher: z.object({
+    name: z.string().min(1).max(100),
+    url: HttpsUrl,
+    firstParty: z.boolean().default(false),
+  }),
+  auth: z.object({
+    redirectUris: z.array(HttpsUrl).min(1).max(10),
+    postLogoutRedirectUris: z.array(HttpsUrl).max(10).default([]),
+    backchannelLogoutUri: HttpsUrl.optional(),
+    scopes: z
+      .array(Scope)
+      .min(1)
+      .refine((s) => s.includes("openid"), "openid is required"),
+    native: z.object({ redirectUris: z.array(LoopbackRedirectUri).min(1).max(10) }).optional(),
+  }),
+  events: z
+    .object({
+      publishes: z
+        .array(
+          z.object({
+            type: z.string().regex(EVENT_TYPE_PATTERN),
+            description: z.string().max(200).optional(),
+            schema: HttpsUrl.optional(),
+          }),
+        )
+        .max(200)
+        .default([]),
+      subscribes: z
+        .array(z.object({ filter: TypeFilter, endpoint: HttpsUrl }))
+        .max(50)
+        .default([]),
+    })
+    .default({ publishes: [], subscribes: [] }),
+  mcp: z.object({ url: HttpsUrl }).optional(),
+  links: z
+    .array(z.object({ pattern: z.string().max(200), description: z.string().max(200).optional() }))
+    .max(50)
+    .default([]),
+  onboarding: z.object({ intentUrl: HttpsUrl }).optional(),
+  categories: z.array(z.string().max(40)).max(5).default([]),
+});
+
+function manifestProblems(m: z.infer<typeof AppManifest>): string[] {
+  const problems: string[] = [];
+  for (const p of m.events.publishes) {
+    if (!p.type.startsWith(`com.admetos.${m.id}.`))
+      problems.push(`publishes ${p.type} outside com.admetos.${m.id}.*`);
+  }
+  if (m.events.publishes.length && !m.auth.scopes.includes("events:publish"))
+    problems.push("publishes events without events:publish scope");
+  if (m.events.subscribes.length && !m.auth.scopes.includes("events:subscribe"))
+    problems.push("subscribes to events without events:subscribe scope");
+  if (m.auth.backchannelLogoutUri) {
+    const host = new URL(m.auth.backchannelLogoutUri).host;
+    if (!m.auth.redirectUris.some((u) => new URL(u).host === host))
+      problems.push("backchannelLogoutUri host matches no redirect URI host");
+  }
+  return problems;
+}
