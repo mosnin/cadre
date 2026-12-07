@@ -40,6 +40,12 @@ export function assertTransition(from: RunStatus, to: RunStatus): void {
   }
 }
 
+/**
+ * A bot's listed status while its agent authority has paused it. It stands in
+ * for the run status because a paused bot runs nothing until a person resumes it.
+ */
+export const PAUSED_BOT_STATUS = "paused";
+
 export function isActive(status: RunStatus): boolean {
   return (ACTIVE_RUN_STATUSES as readonly RunStatus[]).includes(status);
 }

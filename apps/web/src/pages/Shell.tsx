@@ -43,6 +43,7 @@ import {
   isToolActivityBlock,
   latestAnswerableAskMessageId,
   mentionChipKey,
+  PAUSED_BOT_STATUS,
   paintGroupMembers,
   reorderBotTo,
   resolveComposerSendPlan,
@@ -58,6 +59,7 @@ import {
   waitForComputerStartup,
 } from "@cadre/core";
 import {
+  Badge,
   BotAvatar,
   Button,
   DropdownMenuItem,
@@ -100,6 +102,7 @@ import {
   Monitor,
   MoreHorizontal,
   PanelLeftOpen,
+  Play,
   Plus,
   Puzzle,
   Reply,
@@ -338,6 +341,7 @@ export function ShellPage() {
   const userId = session.data?.user.id;
   const [groups, setGroups] = useState<Group[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
+  const [resumingBotId, setResumingBotId] = useState<string | null>(null);
   const botsRef = useRef(bots);
   botsRef.current = bots;
   const botOrderEpochRef = useRef(0);
@@ -3420,10 +3424,14 @@ export function ShellPage() {
                                     ) : null}
                                   </span>
                                   <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted-foreground/80 md:text-[11px]">
-                                    {desktopLayout &&
+                                    {(desktopLayout || item.chat.status === PAUSED_BOT_STATUS) &&
                                     item.kind === "bot" &&
                                     item.chat.status !== "idle" ? (
-                                      item.chat.status
+                                      item.chat.status === PAUSED_BOT_STATUS ? (
+                                        <Trans>Paused</Trans>
+                                      ) : (
+                                        item.chat.status
+                                      )
                                     ) : !pinnedShelf ? (
                                       <time dateTime={item.chat.updatedAt}>
                                         {new Intl.DateTimeFormat(
@@ -3676,6 +3684,15 @@ export function ShellPage() {
                   ) : (
                     t`Select a bot`
                   )}
+                  {!inGroup && active?.status === PAUSED_BOT_STATUS ? (
+                    <Badge
+                      variant="secondary"
+                      className="ms-1 max-sm:sr-only"
+                      data-testid="bot-paused"
+                    >
+                      <Trans>Paused</Trans>
+                    </Badge>
+                  ) : null}
                   {atWorkspaceHome ? (
                     <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
                   ) : null}
@@ -3684,6 +3701,29 @@ export function ShellPage() {
             </button>
           </div>
           <div className="flex items-center gap-1">
+            {!inGroup && active?.status === PAUSED_BOT_STATUS ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="app-no-drag w-11 sm:w-auto sm:px-3"
+                aria-label={t`Resume`}
+                disabled={resumingBotId === active.id}
+                onClick={() => {
+                  const botId = active.id;
+                  setResumingBotId(botId);
+                  void rpc.bots
+                    .resume({ botId })
+                    .then(() => refreshBots())
+                    .catch(() => undefined)
+                    .finally(() => setResumingBotId(null));
+                }}
+              >
+                <Play size={15} className="sm:hidden" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  <Trans>Resume</Trans>
+                </span>
+              </Button>
+            ) : null}
             {!inGroup && active ? (
               <Button
                 variant="ghost"

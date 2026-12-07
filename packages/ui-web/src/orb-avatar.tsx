@@ -61,7 +61,8 @@ export const OrbAvatar = memo(function OrbAvatar({
   useEffect(() => {
     setHydrated(true);
   }, []);
-  const wantsLive = hydrated && size >= LIVE_ORB_MIN_SIZE && !reducedMotion;
+  // A muted orb is still: a paused agent does nothing, so it draws nothing moving.
+  const wantsLive = hydrated && size >= LIVE_ORB_MIN_SIZE && !reducedMotion && state !== "muted";
   const [light, mid, dark] = orbGradientStops(color);
 
   return (

@@ -6,7 +6,7 @@ import {
   type MessageBlock,
   type SpaceBot,
 } from "@cadre/contracts";
-import { isUserFacingPeerCallback, userVisibleMessages } from "@cadre/core";
+import { isUserFacingPeerCallback, PAUSED_BOT_STATUS, userVisibleMessages } from "@cadre/core";
 import { cadreLink, cadreUrn, governAgentLink } from "./admetos-objects.js";
 import { enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { PrismaClient } from "./client.js";
@@ -43,6 +43,7 @@ function mapBot(
     modelId?: string | null;
     thinkingLevel?: string | null;
     webhookSecretId?: string | null;
+    admetosPausedAt?: Date | null;
   },
   preview = "",
   status = "idle",
@@ -67,7 +68,7 @@ function mapBot(
     memoryScope: bot.memoryScope as "isolated" | "shared" | null,
     threadId: bot.thread.id,
     preview,
-    status,
+    status: bot.admetosPausedAt ? PAUSED_BOT_STATUS : status,
     computerMode: bot.computer ? parseComputerMode(bot.computer.scope) : "team",
     createdAt: bot.createdAt.toISOString(),
     updatedAt: bot.updatedAt.toISOString(),

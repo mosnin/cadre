@@ -552,6 +552,12 @@
   animation: cadre-orb-working 1.8s ease-in-out infinite;
 }
 
+/* A paused agent keeps its shape but loses its colour. */
+.cadre-orb[data-orb-state="muted"] {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cadre-orb[data-halo="true"] {
     animation: none;

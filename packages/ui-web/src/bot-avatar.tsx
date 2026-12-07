@@ -1,3 +1,4 @@
+import { PAUSED_BOT_STATUS } from "@cadre/core";
 import { memo } from "react";
 import { OrbAvatar, type OrbState } from "./orb-avatar.js";
 import "./styles.css";
@@ -33,9 +34,11 @@ export const BotAvatar = memo(function BotAvatar({
 
 /**
  * A run in flight is the orb speaking, one waiting on an answer is it
- * listening, one starting up is it connecting, and anything else is at rest.
+ * listening, one starting up is it connecting, a paused agent is muted, and
+ * anything else is at rest.
  */
 function orbStateForStatus(status: string | undefined): OrbState {
+  if (status === PAUSED_BOT_STATUS) return "muted";
   if (status === "waiting_input") return "listening";
   if (status === "queued" || status === "leased") return "connecting";
   if (status === "running" || status === "waiting_takeover") return "speaking";

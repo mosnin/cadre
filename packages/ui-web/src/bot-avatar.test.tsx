@@ -23,6 +23,7 @@ describe("BotAvatar", () => {
     ["waiting_input", "listening"],
     ["queued", "connecting"],
     ["leased", "connecting"],
+    ["paused", "muted"],
     ["idle", "idle"],
     [undefined, "idle"],
   ])("maps run status %s to the orb's %s", (status, state) => {
