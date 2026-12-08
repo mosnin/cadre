@@ -26,6 +26,7 @@
       "!**/packages/ui-web/src/number-flow",
       "!**/packages/ui-web/src/transitions",
       "!**/apps/www/src/motion",
+      "!**/packages/ui-web/src/preloader",
       "!**/apps/mobile/.expo",
       "!**/playwright-report",
       "!**/test-results",

@@ -115,6 +115,7 @@ import {
   ThumbLike,
 } from "@cadre/ui-web/jiggicons";
 import { LiveNumber } from "@cadre/ui-web/live-number";
+import { consumePreloaderFlag, PostSignInPreloader } from "@cadre/ui-web/preloader";
 import { StreamingText } from "@cadre/ui-web/streaming-text";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -343,6 +344,7 @@ export function ShellPage() {
   searchParamsRef.current = searchParams;
   const session = authClient.useSession();
   const userId = session.data?.user.id;
+  const [playPreloader] = useState(consumePreloaderFlag);
   const [groups, setGroups] = useState<Group[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
   const [resumingBotId, setResumingBotId] = useState<string | null>(null);
@@ -4761,8 +4763,24 @@ export function ShellPage() {
     </div>
   );
 
-  return shell;
+  return (
+    <>
+      {shell}
+      {/* Once per sign-in: Cadre's mark, then "by Admetos", over the shell
+          as it loads. Monochrome: the sweep runs through ink only. */}
+      <PostSignInPreloader
+        play={playPreloader}
+        ready={bootstrapRouted}
+        logoSrc="/brand/cadre-icon.svg"
+        admetosMarkSrc="/admetos-mark-96.png"
+        productName="Cadre"
+        colors={PRELOADER_INK}
+      />
+    </>
+  );
 }
+
+const PRELOADER_INK = ["var(--foreground)", "var(--muted-foreground)", "var(--foreground)"];
 
 const Transcript = memo(function Transcript({
   scrollRef,

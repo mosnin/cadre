@@ -14,6 +14,7 @@
     "./live-transcript": "./src/live-transcript.tsx",
     "./magnetic-slider": "./src/magnetic-slider.tsx",
     "./transitions": "./src/transitions/transitions.ts",
+    "./preloader": "./src/preloader.tsx",
     "./lib/utils": "./src/lib/utils.ts",
     "./components/ui/*": "./src/components/ui/*.tsx",
     "./hooks/*": "./src/hooks/*.ts",
