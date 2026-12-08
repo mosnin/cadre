@@ -153,7 +153,7 @@ export function magneticSlider(
   const px = (n: string) => parseFloat(getComputedStyle(el).getPropertyValue(n)) || 0;
   const travel = () => el.getBoundingClientRect().width - px("--mslider-thumb") - px("--mslider-inset") * 2;
 
-  // Stop dots on both layers, placed in CSS so they follow any width.
+  // Stop marks on both layers, placed in CSS so they follow any width.
   el.querySelectorAll<HTMLElement>(".t-mslider-dots").forEach((layer) => {
     layer.replaceChildren(
       ...stops.map((_, i) => {

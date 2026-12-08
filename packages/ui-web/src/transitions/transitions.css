@@ -197,15 +197,15 @@
   clip-path: inset(0 var(--cut, 50%) 0 0 round 999px 0 0 999px);
 }
 .t-mslider-fill { background: var(--mslider-fill); }
-/* kit: stop dots, from the site demo, in tokens. */
+/* kit: stop marks, from the site demo, in tokens. Cadre draws them as
+   square-ended ticks, not the kit's round dots (no dots, AGENTS.md). */
 .t-mslider-dots { position: absolute; inset: 0; }
 .t-mslider-dot {
   position: absolute;
   top: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  border-radius: 50%;
+  width: 2px;
+  height: 8px;
+  margin: -4px 0 0 -1px;
   background: color-mix(in srgb, var(--t-ink) 18%, transparent);
 }
 .t-mslider-dots--on .t-mslider-dot { background: color-mix(in srgb, var(--t-knob) 60%, transparent); }
