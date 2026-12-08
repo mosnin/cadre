@@ -218,11 +218,8 @@ export function renderPlaywrightDashboard(history: PlaywrightRun[]): string {
     tbody tr:last-child td { border-bottom: 0; }
     tbody tr:hover { background: rgba(46, 16, 101, 0.32); }
     .status { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; text-transform: capitalize; }
-    .status::before { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; content: ""; box-shadow: 0 0 18px currentColor; }
     .status.success { color: #4ade80; }
-    .status.success::before { background: #4ade80; }
     .status.failure, .status.cancelled { color: #fb7185; }
-    .status.failure::before, .status.cancelled::before { background: #fb7185; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     .links { display: flex; gap: 14px; white-space: nowrap; }
     .links a { color: #c4b5fd; text-decoration: none; }

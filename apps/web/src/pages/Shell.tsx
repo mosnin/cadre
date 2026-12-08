@@ -586,7 +586,7 @@ export function ShellPage() {
     return () => desktop.removeEventListener("change", closeMobileSidebar);
   }, []);
   /**
-   * The rail takes 268px and the side panel 384. Below 1024 there is not enough
+   * The rail takes 236px and the side panel 384. Below 1024 there is not enough
    * left for a conversation between them — at 768 it measured 68px — so the
    * panel floats over the conversation until there is room for both.
    */
@@ -2832,11 +2832,14 @@ export function ShellPage() {
     .slice(0, 2)
     .toUpperCase();
 
+  // The window, the rail on its ground and the work as one inset card; the
+  // geometry is in styles.css. Adapted from yoji (Apache-2.0); see
+  // THIRD_PARTY_NOTICES.md.
   const shell = (
     <div
       data-testid="shell-root"
       data-ready={shellReady}
-      className="relative flex h-full min-w-0 overflow-hidden bg-sidebar text-foreground/90 md:p-3 md:gap-3"
+      className="shell-window relative flex h-full min-w-0 overflow-hidden bg-sidebar text-foreground/90"
     >
       {bootstrapMe !== undefined ? (
         <HostComputerPrompt initialMe={bootstrapMe ?? undefined} />
@@ -2860,13 +2863,13 @@ export function ShellPage() {
         data-testid="bots-sidebar"
         data-collapsed={botsSidebarCollapsed ? "true" : "false"}
         inert={desktopLayout ? botsSidebarCollapsed : !mobileSidebarOpen}
-        // The rail is in the layout on desktop, not over it: 268px beside the
-        // conversation, which is what makes this read as the reference rather
-        // than as a panel that covers the screen. Below md it is still a
-        // drawer, because 268px of rail leaves nothing for the conversation.
-        className={`absolute inset-0 z-40 flex w-full min-w-0 flex-col bg-background md:relative md:inset-auto md:z-auto md:my-0 md:ms-0 md:rounded-2xl md:bg-sidebar ${
+        // The rail is in the layout on desktop, not over it: it sits on the
+        // window's own ground beside the conversation card, with no card of
+        // its own. Below md it is still a drawer, because a full rail leaves
+        // nothing for the conversation.
+        className={`shell-rail absolute inset-0 z-40 flex w-full min-w-0 flex-col bg-background md:relative md:inset-auto md:z-auto md:my-0 md:ms-0 md:bg-transparent ${
           mobileSidebarOpen ? "" : "invisible pointer-events-none md:visible md:pointer-events-auto"
-        } ${desktopLayout && botsSidebarCollapsed ? "md:hidden" : "md:w-[268px] md:shrink-0"}`}
+        } ${desktopLayout && botsSidebarCollapsed ? "md:hidden" : "md:shrink-0"}`}
       >
         <SidebarProvider
           className="min-h-0 h-full w-full mx-auto max-w-3xl md:mx-0 md:max-w-none"
@@ -3212,7 +3215,7 @@ export function ShellPage() {
                           <div className="pt-2">
                             <button
                               type="button"
-                              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-muted-foreground/80 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                              className="flex min-h-9 w-full items-center gap-1.5 rounded-lg px-1.5 text-[12.5px] font-medium text-muted-foreground/80 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                               onClick={() => {
                                 if (group.emptySpaceId) {
                                   openSpaceChat(group.emptySpaceId, "/onboarding");
@@ -3229,20 +3232,23 @@ export function ShellPage() {
                                     : t`Collapse ${group.title}`
                               }
                             >
-                              <span className="flex min-w-0 items-center gap-1.5 truncate">
-                                {group.showLock ? <Lock animate="none" size={11} /> : null}
-                                <span className="truncate">{group.title}</span>
-                              </span>
                               {group.emptySpaceId ? null : (
                                 <ChevronDown
                                   animate="none"
                                   size={14}
-                                  className={
-                                    collapsed
-                                      ? "-rotate-90 transition-transform"
-                                      : "transition-transform"
-                                  }
+                                  className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${
+                                    collapsed ? "-rotate-90" : ""
+                                  }`}
                                 />
+                              )}
+                              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                {group.showLock ? <Lock animate="none" size={11} /> : null}
+                                <span className="truncate">{group.title}</span>
+                              </span>
+                              {group.emptySpaceId || group.bots.length === 0 ? null : (
+                                <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground/70">
+                                  {group.bots.length}
+                                </span>
                               )}
                             </button>
                           </div>
@@ -3443,12 +3449,6 @@ export function ShellPage() {
                                         ).format(new Date(item.chat.updatedAt))}
                                       </time>
                                     ) : null}
-                                    {item.chat.unread ? (
-                                      <span
-                                        aria-hidden="true"
-                                        className="inline-block h-2 w-2 rounded-full bg-foreground"
-                                      />
-                                    ) : null}
                                   </span>
                                 </div>
                                 {pinnedShelf ? null : item.kind === "bot" &&
@@ -3596,11 +3596,11 @@ export function ShellPage() {
       <main
         aria-hidden={mainCovered || undefined}
         inert={mainCovered}
-        className="flex min-w-0 flex-1 flex-col bg-background md:rounded-2xl overflow-hidden"
+        className="shell-card flex min-w-0 flex-1 flex-col bg-background overflow-hidden"
       >
         <div
           data-testid="conversation-header"
-          className="app-drag flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:min-h-20 sm:gap-3 sm:py-3 md:px-6"
+          className="shell-view-head app-drag flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:min-h-20 sm:gap-3 sm:py-3 md:px-6"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             {desktopBridge() ? <WindowChrome /> : null}
@@ -3899,9 +3899,9 @@ export function ShellPage() {
       <aside
         data-testid="side-panel"
         data-panel={panel ?? "closed"}
-        className={`absolute inset-y-0 end-0 z-40 flex min-h-0 shrink-0 flex-col overflow-hidden bg-card md:rounded-2xl lg:relative lg:z-20 ${
+        className={`shell-side-card absolute inset-y-0 end-0 z-40 flex min-h-0 shrink-0 flex-col overflow-hidden bg-card lg:relative lg:z-20 ${
           panel && (active || activeGroup || panel === "create" || panel === "create-group")
-            ? "w-full max-w-[384px] border-s border-sidebar-border md:inset-y-3 md:end-3 md:border-0 lg:inset-auto lg:w-[384px] lg:max-w-none"
+            ? "w-full max-w-[384px] border-s border-sidebar-border md:inset-y-2 md:end-2 md:border-0 lg:inset-auto lg:w-[384px] lg:max-w-none"
             : "pointer-events-none w-0"
         }`}
       >

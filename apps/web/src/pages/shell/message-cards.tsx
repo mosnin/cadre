@@ -127,6 +127,7 @@ export function AppConnectCard({
     setError(null);
     try {
       const started = await rpc.connections.begin({
+        ...(block.connectorId ? { connectorId: block.connectorId } : {}),
         provider: block.provider,
         displayName: block.name,
       });

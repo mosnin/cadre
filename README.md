@@ -181,6 +181,8 @@ pnpm test:integration
 pnpm test:e2e
 ```
 
+`pnpm --filter @cadre/api mcp:check` runs the MCPJam check against `/rpc/mcp`: every read tool is called, a missing credential must get 401, a read grant sees and cannot call a mutation, and the tool surface and server instructions are compared with `apps/api/src/test-support/mcp-surface.json` (`MCP_CHECK_UPDATE=1` rewrites it; `MCP_EVALS=1` adds model evals).
+
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for the development workflow and test matrix.
 
 ## Documentation

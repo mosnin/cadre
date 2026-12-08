@@ -235,10 +235,6 @@ export function TeachComputerOverlayControl({
           )
         }
       >
-        <span
-          aria-hidden
-          className="inline-block h-2 w-2 shrink-0 rounded-full border border-foreground"
-        />
         <Trans>Teach a task</Trans>
       </PopoverTrigger>
       <PopoverContent

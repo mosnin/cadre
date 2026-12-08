@@ -73,7 +73,8 @@ export type ComposioCatalogItem = Omit<ConnectorCatalogItem, "connectorId">;
 
 export interface ComposioProvider extends ManagedConnectorProvider {
   warmDirectory(): Promise<void>;
-  listConnectedSlugs(userId: string): Promise<string[]>;
+  /** `spaceId` lets an account-level router answer without asking Composio. */
+  listConnectedSlugs(userId: string, spaceId?: string): Promise<string[]>;
 }
 
 export function filterCatalog<T extends Pick<ComposioCatalogItem, "name" | "slug">>(

@@ -88,3 +88,22 @@ Membership changes are written to the admin audit log with the actor `admetos`. 
 - Deliveries arrive at `https://<cadre-api-origin>/api/admetos/events` (override with `ADMETOS_EVENTS_WEBHOOK_URL`, HTTPS only). Each is checked against the org's secrets (`admetos-signature`, HMAC-SHA256, five-minute window) and refused with 401 otherwise, then recorded in `admetos_inbound_events` in the same transaction that applies it, so a redelivery is a no-op.
 - A status other than `active`, or a deletion, pauses the agent's bot and cancels its active runs. A paused bot answers its agent's tokens with 403 and runs nothing.
 - Reactivation in Govern never resumes the bot. Its owner resumes it in Cadre (`bots.resume`); a deleted agent's bot stays marked deleted.
+
+## Connected apps
+
+Optional and off by default. With it on, an organization linked to an Admetos org connects apps (GitHub, Gmail, Notion and the rest) once, in its Admetos account, and Cadre's agents use them from there (Admetos ADR 0035). Cadre never holds the app's credentials. Organizations that are not linked keep using Composio exactly as before.
+
+### Enable
+
+1. Set `ADMETOS_CONNECTIONS_URL` (the connections service origin, HTTPS) on the API and the worker. It authenticates as the same confidential client sign-in uses, so it reads `ADMETOS_CLIENT_ID`, `ADMETOS_CLIENT_SECRET` and `ADMETOS_ISSUER`. Without all of them nothing changes.
+2. An org owner or admin installs Cadre in their Admetos org (the manifest declares `connections:read` and `connections:use`) and grants Cadre the connections it may use.
+
+### How it works
+
+For a space whose organization is linked (see [How it works](#how-it-works)), the plugin catalog lists the org's toolkits from Admetos, and an app counts as connected when Admetos says Cadre may use it. Connecting an app that is not yet connected opens the org's connections page in Admetos rather than an OAuth window. Disconnecting it in Cadre only stops Cadre using it; the connection belongs to the org and is removed in Admetos.
+
+Tools are listed and run through the connections service with a machine token (client credentials with `org`, `resource=urn:admetos:connections`, `scope=connections:read connections:use`), cached until 30 seconds before it expires. Every call times out after 15 seconds.
+
+For a linked organization, the Composio connector answers every account call itself (an empty catalog, no tools, a refusal to connect or run), so nothing about that organization reaches Composio. The shared app directory Composio serves has no account in it and still loads. Only connections owned by the org are used; connections a person owns in Admetos are not yet available to Cadre.
+
+The provider sits behind the same `ManagedConnectorProvider` port as Composio and Pipedream (`packages/adapters/src/admetos-connections.ts`), and its tests run against a fake connections service, offline.

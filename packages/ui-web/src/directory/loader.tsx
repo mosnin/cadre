@@ -8,9 +8,7 @@ import { cn } from "./support/utils";
 
 export type LoaderVariant =
   | "spinner"
-  | "dots"
   | "bars"
-  | "dot-matrix"
   | "dither"
   | "ascii"
   | "ascii-line"
@@ -67,9 +65,7 @@ export function Loader({
       className={cn("inline-flex items-center justify-center text-foreground", className)}
     >
       {variant === "spinner" && <Spinner size={size} speed={speed} reduce={reduce} />}
-      {variant === "dots" && <Dots size={size} speed={speed} reduce={reduce} />}
       {variant === "bars" && <Bars size={size} speed={speed} reduce={reduce} />}
-      {variant === "dot-matrix" && <DotMatrix size={size} speed={speed} reduce={reduce} />}
       {variant === "dither" && <Dither size={size} speed={speed} reduce={reduce} />}
       {ASCII_SETS[variant] && (
         <Ascii frames={ASCII_SETS[variant]} size={size} speed={speed} reduce={reduce} />
@@ -122,30 +118,6 @@ function Spinner({ size, speed, reduce }: PartProps) {
         strokeLinecap="round"
       />
     </motion.svg>
-  );
-}
-
-function Dots({ size, speed, reduce }: PartProps) {
-  const dot = size * 0.24;
-  return (
-    <span className="flex items-center" style={{ gap: size * 0.14 }}>
-      {[0, 1, 2].map((i) => (
-        <motion.span
-          key={i}
-          className="rounded-full bg-current"
-          style={{ width: dot, height: dot }}
-          animate={
-            reduce ? { opacity: [0.4, 1, 0.4] } : { y: [0, -size * 0.3, 0], opacity: [0.5, 1, 0.5] }
-          }
-          transition={{
-            duration: speed,
-            ease: EASE_IN_OUT,
-            repeat: Infinity,
-            delay: i * speed * 0.16,
-          }}
-        />
-      ))}
-    </span>
   );
 }
 
@@ -456,45 +428,6 @@ function Bars({ size, speed, reduce }: PartProps) {
           }}
         />
       ))}
-    </span>
-  );
-}
-
-function DotMatrix({ size, speed, reduce }: PartProps) {
-  const n = 3;
-  const gap = size * 0.14;
-  const dot = (size - gap * (n - 1)) / n;
-  const cells = Array.from({ length: n * n }, (_, idx) => idx);
-  return (
-    <span
-      className="grid"
-      style={{
-        gap,
-        gridTemplateColumns: `repeat(${n}, ${dot}px)`,
-      }}
-    >
-      {cells.map((idx) => {
-        const x = idx % n;
-        const y = Math.floor(idx / n);
-        // Diagonal wave: cells light in order of their distance from the corner.
-        const delay = ((x + y) / (2 * (n - 1))) * speed;
-        return (
-          <motion.span
-            key={idx}
-            className="rounded-full bg-current"
-            style={{ width: dot, height: dot }}
-            animate={
-              reduce ? { opacity: [0.3, 1, 0.3] } : { opacity: [0.2, 1, 0.2], scale: [0.7, 1, 0.7] }
-            }
-            transition={{
-              duration: speed,
-              ease: EASE_IN_OUT,
-              repeat: Infinity,
-              delay,
-            }}
-          />
-        );
-      })}
     </span>
   );
 }

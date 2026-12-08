@@ -93,16 +93,6 @@ export type TimelineProps = {
   nowLabel: string;
 };
 
-function BotDot({ color }: { color: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="size-2.5 shrink-0 rounded-full ring-2 ring-surface"
-      style={{ background: color }}
-    />
-  );
-}
-
 const Timeline = ({ rows, dayLabels, nowLabel }: TimelineProps) => {
   const playX = PLAYHEAD_X;
   const laid = ROW_GEOMETRY.map((g, i) => ({ ...g, ...rows[i] })).filter((r) => r.title);
@@ -158,7 +148,6 @@ const Timeline = ({ rows, dayLabels, nowLabel }: TimelineProps) => {
               </p>
             </div>
 
-            <BotDot color={r.color} />
           </div>
         ))}
 

@@ -10,13 +10,16 @@ import type {
   TransactionalEmailProvider,
 } from "@cadre/adapter-kit";
 import {
+  admetosConnectionsFromEnv,
   applyMessagingOutboundStatus,
   ChatSdkMessagingSurface,
   CompanyWorkspaces,
+  ComposioConnector,
   type ComposioProvider,
   ConnectedMemoryProviderResolver,
   type ConnectorRegistry,
   companyWorkspaceConfig,
+  composioForAccounts,
   createBackgroundJobHandlers,
   createCompanyOsWorkforce,
   createConnectorStack,
@@ -290,11 +293,22 @@ export async function createApp(
       ? new SmtpEmailProvider({ url: env.smtpUrl, from: env.emailFrom ?? "" })
       : localEmailEmulator);
   const installed = new InstalledConnectorProvider(prisma, secrets, remoteConnectors);
-  const stack = createConnectorStack(isComposioEnabled(env.composioApiKey), composioOverride, [
-    installed,
-    ...(pipedream ? [pipedream] : []),
-    mcp,
-  ]);
+  // Organizations linked to an Admetos org connect apps once, in their Admetos account; Composio stays for the rest.
+  const admetosConnections = admetosConnectionsFromEnv(prisma);
+  const stack = createConnectorStack(
+    false,
+    composioForAccounts(
+      composioOverride ??
+        (isComposioEnabled(env.composioApiKey) ? new ComposioConnector() : undefined),
+      admetosConnections,
+    ),
+    [
+      installed,
+      ...(admetosConnections ? [admetosConnections.connector] : []),
+      ...(pipedream ? [pipedream] : []),
+      mcp,
+    ],
+  );
   const connector = stack.destination;
   await connector.start();
   void stack.composio?.warmDirectory().catch(() => undefined);
