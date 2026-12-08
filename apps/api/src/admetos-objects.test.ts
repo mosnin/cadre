@@ -26,6 +26,7 @@ const C_UNIVERSAL_KINDS = [
   "meeting",
   "run",
   "file",
+  "claim",
 ] as const;
 const C_LINK_RELATIONS = [
   "from",

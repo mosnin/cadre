@@ -254,6 +254,7 @@ const AppManifest = z.object({
             "meeting",
             "run",
             "file",
+            "claim",
           ]),
           url: z
             .string()
@@ -300,6 +301,15 @@ function manifestProblems(m: z.infer<typeof AppManifest>): string[] {
   }
   if (m.mcp && !m.auth.scopes.some((scope) => !PERSON_SCOPES.includes(scope)))
     problems.push("mcp needs a scope an installation can grant");
+  for (const o of m.objects) {
+    if ((o.is === "claim") !== (o.kind === "claim"))
+      problems.push(`objects.${o.kind}: the noun claim is a claim, and only it`);
+  }
+  const claims = m.events.publishes.filter((p) => /\.claim\.(made|graded)$/.test(p.type));
+  if (claims.length && !m.objects.some((o) => o.kind === "claim"))
+    problems.push(
+      `publishes ${claims.map((p) => p.type).join(", ")} without declaring the object kind claim`,
+    );
   const hosts = new Set([m.homepage, ...m.auth.redirectUris].map((u) => new URL(u).host));
   for (const o of m.objects) {
     if (!hosts.has(new URL(o.url.replace("{id}", "x")).host))
