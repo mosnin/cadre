@@ -27,7 +27,8 @@ const ext = manifest.typescript === false ? "js" : "tsx";
 const require = createRequire(join(root, "package.json"));
 const free = new Set();
 try {
-  for (const icon of require("jiggicons/icons.json")) free.add(icon.id);
+  const listed = require("jiggicons/icons.json");
+  for (const icon of listed.icons ?? listed) free.add(icon.id);
 } catch {
   // The runtime is not installed yet: every icon is treated as paid.
 }
