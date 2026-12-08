@@ -5,6 +5,11 @@ import { describe, expect, it } from "vitest";
 import { manifestViolations, sourceViolations } from "./icon-policy";
 
 const root = join(import.meta.dirname, "../../..");
+// The guard and its fixtures name the banned imports on purpose.
+const GUARD_FILES = new Set([
+  "packages/ui-web/src/icon-policy.ts",
+  "packages/ui-web/src/icon-policy.test.ts",
+]);
 const tracked = (...patterns: string[]) =>
   execFileSync("git", ["ls-files", "--", ...patterns], { cwd: root, encoding: "utf8" })
     .split("\n")
@@ -12,8 +17,8 @@ const tracked = (...patterns: string[]) =>
 
 describe("icon policy", () => {
   it("holds across the repository", () => {
-    const sources = tracked("apps", "packages").filter((path) =>
-      /\.(?:[cm]?[jt]sx?|astro)$/.test(path),
+    const sources = tracked("apps", "packages").filter(
+      (path) => /\.(?:[cm]?[jt]sx?|astro)$/.test(path) && !GUARD_FILES.has(path),
     );
     const problems = sources.flatMap((path) =>
       sourceViolations(path, readFileSync(join(root, path), "utf8")),
