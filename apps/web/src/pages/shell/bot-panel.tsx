@@ -24,9 +24,9 @@ import {
   Toggle,
 } from "@cadre/ui-web";
 import { Disclosure } from "@cadre/ui-web/components/ui/disclosure";
+import { Add, Dismiss } from "@cadre/ui-web/jiggicons";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Plus, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { ElasticRangeSlider } from "../../components/ElasticRangeSlider";
 import { rpc } from "../../lib/rpc";
@@ -124,7 +124,7 @@ export function CreateBotForm({
           disabled={submitting}
           onClick={onCancel}
         >
-          <X size={16} strokeWidth={1.8} />
+          <Dismiss size={16} />
         </Button>
       </div>
       {error ? (
@@ -362,7 +362,7 @@ export function BotSettings({
             className="grid size-6 place-items-center rounded-full border border-dashed border-muted-foreground/60 text-muted-foreground"
             title={t`Custom colour`}
           >
-            <Plus size={13} aria-hidden="true" />
+            <Add size={13} />
             <input
               type="color"
               value={color}

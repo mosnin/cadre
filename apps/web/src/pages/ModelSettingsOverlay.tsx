@@ -29,8 +29,8 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@cadre/ui-web/directory/combobox";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChatGptDeviceCodeHelp } from "../components/chatgpt-device-code-help";
 import { localizedProviderHint } from "../lib/localized-provider-hint";
@@ -336,7 +336,7 @@ export function ModelSettingsOverlay({ onClose }: { onClose: () => void }) {
           <DialogClose
             render={<Button variant="ghost" size="icon-sm" aria-label={t`Close model settings`} />}
           >
-            <X />
+            <Dismiss />
           </DialogClose>
         </DialogHeader>
 

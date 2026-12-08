@@ -1,4 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { defineConfig } from "vitest/config";
+
+// The icon components are built, not committed (see scripts/sync-jiggicons.mjs).
+execFileSync(process.execPath, ["../../scripts/sync-jiggicons.mjs"], {
+  cwd: new URL("./packages/ui-web/", import.meta.url),
+  stdio: "inherit",
+});
 
 export default defineConfig({
   test: {

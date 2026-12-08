@@ -11,7 +11,8 @@ import {
 import { WebView } from "react-native-webview";
 import { ComputerMaintenanceActions } from "../components/computer-maintenance-actions";
 import { ComputerModePicker } from "../components/computer-mode-picker";
-import { NativeSymbol } from "../components/native-symbol";
+import { Icon } from "../components/icon";
+import * as icons from "../components/jiggicons";
 import { currentApiBase, rpc } from "../lib/api";
 import {
   COMPUTER_HEARTBEAT_MS,
@@ -408,12 +409,7 @@ export default function Computer() {
                       justifyContent: "center",
                     }}
                   >
-                    <NativeSymbol
-                      ios="xmark"
-                      android="close"
-                      size={16}
-                      color={tokens.mutedForeground}
-                    />
+                    <Icon icon={icons.dismiss} size={16} color={tokens.mutedForeground} />
                   </Pressable>
                 </View>
               </SafeAreaView>

@@ -245,10 +245,6 @@ button {
 .site-menu__icon {
   width: 20px;
   height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
 }
 
 .site-menu__icon--close,
@@ -710,10 +706,6 @@ button {
 .get-started-dialog__close svg {
   width: 20px;
   height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 1.8;
 }
 
 .get-started-dialog h2 {
@@ -813,11 +805,6 @@ button {
 .get-started-dialog__success-mark svg {
   width: 24px;
   height: 24px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
 }
 
 .get-started-dialog__actions {

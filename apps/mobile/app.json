@@ -21,7 +21,6 @@
       "expo-secure-store",
       "expo-audio",
       "expo-localization",
-      "@react-native-vector-icons/ionicons",
       "@react-native-vector-icons/material-design-icons",
       [
         "expo-notifications",

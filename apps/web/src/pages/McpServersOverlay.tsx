@@ -22,9 +22,9 @@ import {
   TabsTrigger,
 } from "@cadre/ui-web";
 import { Disclosure } from "@cadre/ui-web/components/ui/disclosure";
+import { Checkmark, Dismiss } from "@cadre/ui-web/jiggicons";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { connectMcpOauth, MCP_OAUTH_CHANNEL } from "../lib/mcp-connect";
 import { rpc } from "../lib/rpc";
@@ -258,7 +258,7 @@ export function McpServersOverlay({ onClose }: { onClose: () => void }) {
           <DialogClose
             render={<Button variant="ghost" size="icon-sm" aria-label={t`Close MCP servers`} />}
           >
-            <X />
+            <Dismiss />
           </DialogClose>
         </DialogHeader>
         {error ? (
@@ -394,7 +394,7 @@ export function McpServersOverlay({ onClose }: { onClose: () => void }) {
                             aria-pressed={selected}
                             onClick={() => toggleBot(bot.id)}
                           >
-                            {selected ? <Check aria-hidden="true" /> : null}
+                            {selected ? <Checkmark animate="none" /> : null}
                             {bot.name}
                           </Button>
                         );
@@ -462,7 +462,7 @@ export function McpServersOverlay({ onClose }: { onClose: () => void }) {
                                 aria-pressed={assigned}
                                 onClick={() => void toggleAssignment(server, bot.id)}
                               >
-                                {assigned ? <Check aria-hidden="true" /> : null}
+                                {assigned ? <Checkmark animate="none" /> : null}
                                 {bot.name}
                               </Button>
                             );

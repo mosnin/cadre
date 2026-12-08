@@ -1,7 +1,7 @@
 "use client";
 // beui.dev/components/motion/center-morph-modal
 
-import { X } from "lucide-react";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   cloneElement,
@@ -461,7 +461,7 @@ export function CenterMorphModalContent({
                         }}
                         className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <X className="h-4 w-4" aria-hidden="true" />
+                        <Dismiss className="h-4 w-4" aria-hidden="true" />
                       </motion.button>
                     ) : null}
                   </motion.div>

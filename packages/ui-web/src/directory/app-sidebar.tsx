@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelLeftIcon, X } from "lucide-react";
+import { Dismiss, PanelLeft } from "@cadre/ui-web/jiggicons";
 import type * as React from "react";
 import { Button } from "../components/ui/button";
 import { cn } from "../lib/utils";
@@ -77,7 +77,7 @@ function SidebarHeaderContent({
             onClick={() => setOpenMobile(false)}
             aria-label={closeLabel}
           >
-            <X className="size-4" />
+            <Dismiss className="size-4" />
           </Button>
         </div>
       </div>
@@ -96,7 +96,7 @@ function SidebarHeaderContent({
         >
           <div className="relative flex size-8 items-center justify-center">
             <AppBrand className="transition-opacity group-hover:opacity-0" size={20} />
-            <PanelLeftIcon className="cn-rtl-flip absolute size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+            <PanelLeft className="cn-rtl-flip absolute size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
           </div>
         </button>
       </div>
@@ -119,7 +119,7 @@ function SidebarHeaderContent({
           onClick={() => toggleSidebar()}
           aria-label={closeLabel}
         >
-          <X className="size-4" />
+          <Dismiss className="size-4" />
         </Button>
 
         {actions}

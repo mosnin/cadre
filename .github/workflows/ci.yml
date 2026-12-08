@@ -63,6 +63,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env:
+          # Without the secret (forks) paid icons build as neutral placeholders.
+          JIGGICONS_LICENSE_KEY: ${{ secrets.JIGGICONS_LICENSE_KEY }}
           DATABASE_URL: postgres://cadre:cadre@127.0.0.1:5433/cadre
           BETTER_AUTH_SECRET: ci-build-auth-secret-at-least-32-characters
           ENCRYPTION_KEY: ci-build-encryption-key-at-least-32-characters
@@ -243,6 +245,16 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Require Jiggicons licence
+        if: steps.ota.outputs.publish == 'true'
+        env:
+          JIGGICONS_LICENSE_KEY: ${{ secrets.JIGGICONS_LICENSE_KEY }}
+        run: |
+          if [[ -z "$JIGGICONS_LICENSE_KEY" ]]; then
+            echo "Add a JIGGICONS_LICENSE_KEY repository secret so the production update ships the real icons." >&2
+            exit 1
+          fi
+
       - name: Set up Expo
         if: steps.ota.outputs.publish == 'true'
         uses: expo/expo-github-action@eab7a230208c952974db8c3245cfd78402c7b385 # v9
@@ -255,6 +267,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Verify mobile project
         if: steps.ota.outputs.publish == 'true'
+        env:
+          JIGGICONS_LICENSE_KEY: ${{ secrets.JIGGICONS_LICENSE_KEY }}
         run: pnpm --filter @cadre/mobile check
       - name: Publish production update
         if: steps.ota.outputs.publish == 'true'

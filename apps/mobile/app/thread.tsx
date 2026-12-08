@@ -54,6 +54,8 @@ import { AppConnectCard } from "../components/AppConnectCard";
 import { AskActions } from "../components/AskActions";
 import { BotAvatar } from "../components/bot-avatar";
 import { GroupAvatar } from "../components/group-avatar";
+import { Icon } from "../components/icon";
+import * as icons from "../components/jiggicons";
 import {
   MarkdownArtifactPreview,
   type MarkdownArtifactPreviewTarget,
@@ -551,7 +553,7 @@ function Thread() {
           >
             <NativeSymbol
               ios="gearshape"
-              android="settings-outline"
+              icon={icons.settings}
               size={21}
               color={tokens.foreground}
             />
@@ -568,18 +570,13 @@ function Thread() {
             >
               <NativeSymbol
                 ios="calendar"
-                android="calendar-outline"
+                icon={icons.calendar}
                 size={21}
                 color={tokens.foreground}
               />
             </Pressable>
             <Pressable accessibilityLabel={t("Bot actions")} hitSlop={8} onPress={showBotActions}>
-              <NativeSymbol
-                ios="ellipsis"
-                android="ellipsis-horizontal"
-                size={21}
-                color={tokens.foreground}
-              />
+              <NativeSymbol ios="ellipsis" icon={icons.more} size={21} color={tokens.foreground} />
             </Pressable>
           </View>
         ),
@@ -1646,12 +1643,7 @@ function Thread() {
               justifyContent: "center",
             }}
           >
-            <NativeSymbol
-              ios="arrow.down"
-              android="arrow-down"
-              size={18}
-              color={tokens.foreground}
-            />
+            <Icon icon={icons.arrowDown} size={18} color={tokens.foreground} />
             {threadScrollState.unread ? (
               <View
                 style={{
@@ -1745,12 +1737,7 @@ function Thread() {
                     )
                   }
                 >
-                  <NativeSymbol
-                    ios="xmark"
-                    android="close"
-                    size={14}
-                    color={tokens.mutedForeground}
-                  />
+                  <Icon icon={icons.dismiss} size={14} color={tokens.mutedForeground} />
                 </Pressable>
               </View>
             ))}
@@ -1826,12 +1813,7 @@ function Thread() {
                   paddingVertical: 10,
                 }}
               >
-                <NativeSymbol
-                  ios="cube"
-                  android="cube-outline"
-                  size={16}
-                  color={tokens.mutedForeground}
-                />
+                <Icon icon={icons.box} size={16} color={tokens.mutedForeground} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: tokens.foreground, fontSize: 14 }}>{skill.name}</Text>
                   <Text
@@ -1856,12 +1838,7 @@ function Thread() {
                   paddingVertical: 10,
                 }}
               >
-                <NativeSymbol
-                  ios="gearshape"
-                  android="settings-outline"
-                  size={16}
-                  color={tokens.mutedForeground}
-                />
+                <Icon icon={icons.settings} size={16} color={tokens.mutedForeground} />
                 <Text style={{ color: tokens.foreground, fontSize: 14 }}>{t(action.label)}</Text>
               </Pressable>
             ))}
@@ -1888,7 +1865,7 @@ function Thread() {
               justifyContent: "center",
             }}
           >
-            <NativeSymbol ios="plus" android="add" size={18} color={tokens.mutedForeground} />
+            <Icon icon={icons.add} size={18} color={tokens.mutedForeground} />
           </Pressable>
           <View
             style={{
@@ -1918,12 +1895,7 @@ function Thread() {
                   maxWidth: "100%",
                 }}
               >
-                <NativeSymbol
-                  ios="cube"
-                  android="cube-outline"
-                  size={13}
-                  color={tokens.mutedForeground}
-                />
+                <Icon icon={icons.box} size={13} color={tokens.mutedForeground} />
                 <Text
                   numberOfLines={1}
                   style={{ color: tokens.foreground, fontSize: 13, flexShrink: 1 }}
@@ -1935,12 +1907,7 @@ function Thread() {
                   hitSlop={8}
                   onPress={() => setSelectedSkill(null)}
                 >
-                  <NativeSymbol
-                    ios="xmark"
-                    android="close"
-                    size={12}
-                    color={tokens.mutedForeground}
-                  />
+                  <Icon icon={icons.dismiss} size={12} color={tokens.mutedForeground} />
                 </Pressable>
               </View>
             ) : null}
@@ -1977,12 +1944,7 @@ function Thread() {
                     )
                   }
                 >
-                  <NativeSymbol
-                    ios="xmark"
-                    android="close"
-                    size={12}
-                    color={tokens.mutedForeground}
-                  />
+                  <Icon icon={icons.dismiss} size={12} color={tokens.mutedForeground} />
                 </Pressable>
               </View>
             ))}
@@ -2037,12 +1999,7 @@ function Thread() {
               opacity: sending || !canSend ? 0.5 : 1,
             }}
           >
-            <NativeSymbol
-              ios="arrow.up"
-              android="arrow-up"
-              size={18}
-              color={tokens.primaryForeground}
-            />
+            <Icon icon={icons.arrowUp} size={18} color={tokens.primaryForeground} />
           </Pressable>
           {working ? (
             <Pressable
@@ -2060,7 +2017,7 @@ function Thread() {
                 opacity: sending ? 0.5 : 1,
               }}
             >
-              <NativeSymbol ios="stop.fill" android="stop" size={15} color={tokens.foreground} />
+              <Icon icon={icons.square} size={15} color={tokens.foreground} solid />
             </Pressable>
           ) : null}
         </View>
@@ -2125,19 +2082,10 @@ function Thread() {
 function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
   const tokens = useMobileTokens();
   if (mention.kind === "routine") {
-    return (
-      <NativeSymbol ios="clock" android="time-outline" size={16} color={tokens.mutedForeground} />
-    );
+    return <Icon icon={icons.clock} size={16} color={tokens.mutedForeground} />;
   }
   if (mention.kind === "connector") {
-    return (
-      <NativeSymbol
-        ios="puzzlepiece.extension"
-        android="extension-puzzle-outline"
-        size={16}
-        color={tokens.mutedForeground}
-      />
-    );
+    return <Icon icon={icons.puzzlePiece} size={16} color={tokens.mutedForeground} />;
   }
   if (mention.kind === "group") {
     return (
@@ -2186,19 +2134,10 @@ function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
 function MentionChipIcon({ mention }: { mention: ComposerMention }) {
   const tokens = useMobileTokens();
   if (mention.kind === "routine") {
-    return (
-      <NativeSymbol ios="clock" android="time-outline" size={13} color={tokens.mutedForeground} />
-    );
+    return <Icon icon={icons.clock} size={13} color={tokens.mutedForeground} />;
   }
   if (mention.kind === "connector") {
-    return (
-      <NativeSymbol
-        ios="puzzlepiece.extension"
-        android="extension-puzzle-outline"
-        size={13}
-        color={tokens.mutedForeground}
-      />
-    );
+    return <Icon icon={icons.puzzlePiece} size={13} color={tokens.mutedForeground} />;
   }
   if (mention.kind === "group" || mention.kind === "everyone") {
     return (

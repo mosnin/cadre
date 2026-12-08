@@ -1,6 +1,8 @@
 import type { AgentSkill, AgentSkillCatalogEntry, CapabilityInstall } from "@cadre/contracts";
 import { buildSkillMd, parseSkillMd, validatePluginBundle } from "@cadre/core";
 import { Button, Input, Textarea } from "@cadre/ui-web";
+import { playIconSound } from "@cadre/ui-web/icon-play";
+import { Delete } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
 import { rpc } from "../lib/rpc";
@@ -285,15 +287,16 @@ export function WorkspaceLibraryPanel({
             <Button
               variant="destructive"
               disabled={busy}
-              onClick={() =>
+              onClick={() => {
+                playIconSound(Delete);
                 void run(async () => {
                   if ("kind" in confirmDelete)
                     await rpc.capabilities.remove({ id: confirmDelete.id });
                   else await rpc.agentSkills.remove({ skillId: confirmDelete.id });
                   setConfirmDelete(null);
                   await refreshSaved();
-                })
-              }
+                });
+              }}
             >
               <Trans>Remove</Trans>
             </Button>

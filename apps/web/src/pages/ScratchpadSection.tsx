@@ -1,7 +1,7 @@
 import type { ScratchpadItem } from "@cadre/contracts";
 import { Button, Checkbox, Input } from "@cadre/ui-web";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { rpc } from "../lib/rpc";
@@ -167,7 +167,7 @@ export function ScratchpadSection({ botId }: { botId: string }) {
               onClick={() => void removeItem(item)}
               className="shrink-0 text-muted-foreground/70"
             >
-              <X />
+              <Dismiss />
             </Button>
           </div>
         ))

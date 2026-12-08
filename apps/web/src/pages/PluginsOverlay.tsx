@@ -21,8 +21,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@cadre/ui-web";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceLibraryPanel } from "../components/WorkspaceLibraryPanel";
 import { reserveAuthorizationWindow } from "../lib/authorization-window";
@@ -316,7 +316,7 @@ export function PluginsOverlay({
           <DialogClose
             render={<Button variant="ghost" size="icon-sm" aria-label={t`Close integrations`} />}
           >
-            <X />
+            <Dismiss />
           </DialogClose>
         </DialogHeader>
 

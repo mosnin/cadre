@@ -10,8 +10,8 @@ import {
 } from "@cadre/core";
 import { Button, Input, NativeSelect, NativeSelectOption, Textarea } from "@cadre/ui-web";
 import { Disclosure } from "@cadre/ui-web/components/ui/disclosure";
+import { Checkmark } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Check } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChatGptDeviceCodeHelp } from "../components/chatgpt-device-code-help";
@@ -612,7 +612,7 @@ export function OnboardingPage() {
                     <span className="flex size-5 shrink-0 items-center justify-center" aria-hidden>
                       {isSelected ? (
                         <span className="flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                          <Check className="size-3" strokeWidth={2.5} />
+                          <Checkmark animate="none" className="size-3" />
                         </span>
                       ) : null}
                     </span>

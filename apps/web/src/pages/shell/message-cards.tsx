@@ -1,8 +1,8 @@
 import type { MessageBlock } from "@cadre/contracts";
 import { abortableDelay } from "@cadre/core";
 import { Button, Dialog, DialogClose, DialogContent, DialogTitle } from "@cadre/ui-web";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BuiCard, SuccessStatus } from "../../components/ai/primitives";
 import { type ArtifactTarget, decodeArtifactBase64 } from "../../lib/artifact-open";
@@ -65,7 +65,7 @@ export function ChoiceCard({
             onClick={() => void dismiss()}
             className="absolute end-2 top-2 text-muted-foreground"
           >
-            <X size={16} strokeWidth={1.8} />
+            <Dismiss size={16} />
           </Button>
         ) : null}
         <div className="pe-8 text-[15.5px] text-foreground/90">{block.question}</div>
@@ -435,7 +435,7 @@ export function ChartBlockView({
               aria-label={t`Close chart`}
               render={<Button variant="ghost" size="icon-sm" />}
             >
-              <X />
+              <Dismiss />
             </DialogClose>
           </div>
           <ChartCanvas
@@ -538,7 +538,7 @@ export function ArtifactImage({
               aria-label={t`Close image preview`}
               render={<Button variant="ghost" size="icon-sm" className="absolute end-2 top-2" />}
             >
-              <X />
+              <Dismiss />
             </DialogClose>
             <img
               src={src}

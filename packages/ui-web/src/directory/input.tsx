@@ -1,6 +1,9 @@
 "use client";
+
 // beui.dev/components/motion/input
 
+import { usePlayWhen } from "@cadre/ui-web/icon-play";
+import { Checkmark } from "@cadre/ui-web/jiggicons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type ChangeEvent,
@@ -77,6 +80,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 
   // Right edge shows the success check, otherwise the caller's right icon.
   const rightSlot = success ? null : rightIcon;
+  // The check plays once when the field turns valid.
+  const successRef = usePlayWhen(Boolean(success));
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (!controlled) setInternal(event.target.value);
@@ -146,25 +151,14 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         />
 
         {success ? (
-          <motion.svg
-            viewBox="0 0 24 24"
-            fill="none"
+          <Checkmark
+            ref={successRef}
+            animate="none"
             className={cn(
               "absolute right-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-success",
               classNames?.successIcon,
             )}
-          >
-            <motion.path
-              d="M5 12.5l4.5 4.5L19 7.5"
-              stroke="currentColor"
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              initial={false}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0 }}
-            />
-          </motion.svg>
+          />
         ) : rightSlot ? (
           <span
             className={cn(

@@ -1,7 +1,7 @@
 "use client";
 // beui.dev/components/blocks/signup-form
 
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "@cadre/ui-web/jiggicons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type FormEvent,

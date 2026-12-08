@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  ArrowLeftToLine,
-  ArrowRightToLine,
+  ArrowNext,
+  ArrowPrevious,
   ChevronUp,
-  GripVertical,
-  MoreHorizontal,
-  Trash2,
-} from "lucide-react";
+  Delete,
+  More,
+  ReOrderDotsVertical,
+} from "@cadre/ui-web/jiggicons";
 import { motion } from "motion/react";
 import { type PointerEvent as ReactPointerEvent, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -60,12 +60,12 @@ function columnMenuItems<T>(
       ? [
           {
             label: "Insert before",
-            icon: <ArrowLeftToLine />,
+            icon: <ArrowPrevious />,
             onSelect: () => onInsertColumn(index, "before"),
           },
           {
             label: "Insert after",
-            icon: <ArrowRightToLine />,
+            icon: <ArrowNext />,
             onSelect: () => onInsertColumn(index, "after"),
           },
         ]
@@ -74,7 +74,7 @@ function columnMenuItems<T>(
       ? [
           {
             label: "Delete column",
-            icon: <Trash2 />,
+            icon: <Delete />,
             destructive: true,
             onSelect: () => onDeleteColumn(column.key, index),
           },
@@ -126,7 +126,7 @@ function ColumnHandle<T>({
       <TableMenu
         ariaLabel={`${column.key} column options`}
         triggerClassName="flex h-2 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-        trigger={<MoreHorizontal className="h-3 w-3" />}
+        trigger={<More className="h-3 w-3" />}
         items={columnMenuItems(column, index, onInsertColumn, onDeleteColumn)}
       />
     </div>,
@@ -245,7 +245,7 @@ export function TableHeader<T>({
                         TOUCH_GESTURE_CLASS,
                       )}
                     >
-                      <GripVertical className="h-3.5 w-3.5" />
+                      <ReOrderDotsVertical className="h-3.5 w-3.5" />
                     </button>
                   ) : null}
                   {column.sortable ? (
@@ -268,7 +268,7 @@ export function TableHeader<T>({
                         }}
                         transition={reduce ? { duration: 0 } : { duration: 0.18, ease: EASE_OUT }}
                       >
-                        <ChevronUp className="h-3.5 w-3.5" />
+                        <ChevronUp animate="none" className="h-3.5 w-3.5" />
                       </motion.span>
                     </button>
                   ) : onColumnRename ? (

@@ -142,8 +142,15 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - name: Build renderer and Electron main process
-        run: pnpm --filter @cadre/web build && pnpm --filter @cadre/desktop build
+        shell: bash
+        run: |
+          if [[ -z "$JIGGICONS_LICENSE_KEY" ]]; then
+            echo "Add a JIGGICONS_LICENSE_KEY repository secret so the release ships the real icons." >&2
+            exit 1
+          fi
+          pnpm --filter @cadre/web build && pnpm --filter @cadre/desktop build
         env:
+          JIGGICONS_LICENSE_KEY: ${{ secrets.JIGGICONS_LICENSE_KEY }}
           CADRE_ALLOW_DEV_SECRETS: "1"
 
       - name: Require macOS signing and notarization credentials

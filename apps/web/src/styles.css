@@ -57,11 +57,9 @@ body,
   filter: invert(1);
 }
 
-/* One optical weight across application controls, regardless of local SVG props. */
-svg.lucide {
-  stroke-width: 1.75;
-}
-:where(button, a, [role="button"]) svg.lucide {
+/* One icon size across application controls. Jiggicons and their keyless
+   placeholders both draw on the 24 grid, which is what this matches. */
+:where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] {
   width: 1.125rem;
   height: 1.125rem;
   flex-shrink: 0;
@@ -69,7 +67,7 @@ svg.lucide {
 /* The rail is built to the reference's icon, 19px at 1920 and so 15 here, on a
    38px row. Below md it is a drawer and keeps the 18px touch size. */
 @media (min-width: 768px) {
-  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg.lucide {
+  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] {
     width: 0.9375rem;
     height: 0.9375rem;
   }

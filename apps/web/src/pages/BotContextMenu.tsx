@@ -9,20 +9,20 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@cadre/ui-web";
-import { useLingui } from "@lingui/react/macro";
 import {
+  AlertBadge,
   Archive,
   Bell,
-  BellDot,
-  Check,
+  Checkmark,
   Copy,
+  Delete,
+  Edit,
   Eraser,
   Folder,
-  FolderPlus,
-  Pencil,
+  FolderAdd,
   Pin,
-  Trash2,
-} from "lucide-react";
+} from "@cadre/ui-web/jiggicons";
+import { useLingui } from "@lingui/react/macro";
 
 export type ContextMenuPosition = { x: number; y: number };
 
@@ -98,28 +98,30 @@ export function BotContextMenu({
               <DropdownMenuItem key={section.id} onClick={() => onMoveToSection(section.id)}>
                 <Folder />
                 <span dir="auto">{section.name}</span>
-                {bot.sectionId === section.id ? <Check className="ms-auto" /> : null}
+                {bot.sectionId === section.id ? (
+                  <Checkmark animate="none" className="ms-auto" />
+                ) : null}
               </DropdownMenuItem>
             ))}
             <DropdownMenuItem onClick={() => onMoveToSection(null)}>
               <Folder />
               {t`Unassigned`}
-              {bot.sectionId === null ? <Check className="ms-auto" /> : null}
+              {bot.sectionId === null ? <Checkmark animate="none" className="ms-auto" /> : null}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onCreateSection}>
-              <FolderPlus />
+              <FolderAdd />
               {t`New section`}
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuItem onClick={onToggleUnread}>
-          {bot.unread ? <BellDot /> : <Bell />}
+          {bot.unread ? <AlertBadge /> : <Bell />}
           {bot.unread ? t`Mark as Read` : t`Mark as Unread`}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onEdit}>
-          <Pencil />
+          <Edit />
           {t`Edit Profile`}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={onDuplicate}>
@@ -136,7 +138,7 @@ export function BotContextMenu({
           {t`Archive`}
         </DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onClick={onDelete}>
-          <Trash2 />
+          <Delete />
           {t`Delete`}
         </DropdownMenuItem>
       </DropdownMenuContent>

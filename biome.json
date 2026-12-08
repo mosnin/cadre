@@ -16,6 +16,7 @@
       "!**/packages/db/src/generated",
       "!**/packages/ui-web/src/components/ui/orb.tsx",
       "!**/packages/ui-web/src/components/ui/shimmering-text.tsx",
+      "!**/scripts/sync-jiggicons.mjs",
       "!**/apps/mobile/.expo",
       "!**/playwright-report",
       "!**/test-results",

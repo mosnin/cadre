@@ -82,37 +82,38 @@ import { Message, MessageBubble, MessageBubbleContent } from "@cadre/ui-web/dire
 import { MessageScroller } from "@cadre/ui-web/directory/message-scroller";
 import { PromptInput } from "@cadre/ui-web/directory/prompt-input";
 import { SidebarProvider } from "@cadre/ui-web/directory/sidebar";
-import { t } from "@lingui/core/macro";
-import { Trans, useLingui } from "@lingui/react/macro";
-import NumberFlow from "@number-flow/react";
+import { playIconSound } from "@cadre/ui-web/icon-play";
 import {
+  Add,
   ArrowDown,
+  ArrowMaximize,
+  ArrowReply,
   ArrowUp,
   Box,
   ChevronDown,
   Clock,
+  CommentAdd,
   Copy,
   Cpu,
+  Desktop,
+  Dismiss,
   Gauge,
   Lock,
-  LogOut,
-  Maximize2,
-  MessageSquarePlus,
   Mic,
-  Monitor,
-  MoreHorizontal,
-  PanelLeftOpen,
+  More,
+  PanelLeftExpand,
   Play,
-  Plus,
-  Puzzle,
-  Reply,
+  PuzzlePiece,
   Search,
   Settings,
+  SignOut,
+  Speaker,
   Square,
-  ThumbsUp,
-  Volume2,
-  X,
-} from "lucide-react";
+  ThumbLike,
+} from "@cadre/ui-web/jiggicons";
+import { t } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
+import NumberFlow from "@number-flow/react";
 import {
   type DragEvent,
   Fragment,
@@ -222,7 +223,6 @@ import {
   DeleteItemDialog,
   NewBotSectionDialog,
 } from "./shell/dialogs";
-import { RAIL } from "./shell/home-tokens";
 import {
   AppConnectCard,
   ArtifactImage,
@@ -2881,7 +2881,7 @@ export function ShellPage() {
                     aria-label={t`Create`}
                     data-testid="create-menu-trigger"
                   >
-                    <Plus size={18} strokeWidth={1.8} />
+                    <Add size={18} />
                     <span className="md:hidden">
                       <Trans>Create</Trans>
                     </span>
@@ -2926,7 +2926,7 @@ export function ShellPage() {
                 <nav aria-label={t`Workspace`} className="flex w-full flex-col gap-2">
                   <RailNavRow
                     testId="rail-new-chat"
-                    icon={<MessageSquarePlus size={RAIL.navIconSize} />}
+                    icon={CommentAdd}
                     label={t`New chat`}
                     active={!botId && !groupId}
                     onSelect={() => {
@@ -2936,7 +2936,7 @@ export function ShellPage() {
                   />
                   <RailNavRow
                     testId="rail-schedules"
-                    icon={<Clock size={RAIL.navIconSize} />}
+                    icon={Clock}
                     label={t`Schedules`}
                     active={panel === "schedules"}
                     onSelect={() => {
@@ -2951,7 +2951,7 @@ export function ShellPage() {
                   />
                   <RailNavRow
                     testId="rail-computers"
-                    icon={<Monitor size={RAIL.navIconSize} />}
+                    icon={Desktop}
                     label={t`Computers`}
                     active={panel === "computer"}
                     onSelect={() => {
@@ -2967,7 +2967,7 @@ export function ShellPage() {
                   />
                   <RailNavRow
                     testId="rail-more"
-                    icon={<MoreHorizontal size={RAIL.navIconSize} />}
+                    icon={More}
                     label={t`More`}
                     onSelect={() => {
                       setMobileSidebarOpen(false);
@@ -2980,7 +2980,7 @@ export function ShellPage() {
                   className="mt-3 h-11 w-full rounded-xl bg-background md:h-8 md:rounded-lg"
                 >
                   <InputGroupAddon>
-                    <Search size={15} aria-hidden="true" />
+                    <Search animate="none" size={15} />
                   </InputGroupAddon>
                   <InputGroupInput
                     ref={sidebarSearchRef}
@@ -3097,7 +3097,7 @@ export function ShellPage() {
                             setModelsOpen(true);
                           }}
                         >
-                          <Cpu size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                          <Cpu size={16} className="text-muted-foreground" />
                           <Trans>Models</Trans>
                         </Button>
                       ) : null}
@@ -3119,7 +3119,7 @@ export function ShellPage() {
                           setVoiceOpen(true);
                         }}
                       >
-                        <Volume2 size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                        <Speaker size={16} className="text-muted-foreground" />
                         <Trans>Voice</Trans>
                       </Button>
                       <Button
@@ -3129,7 +3129,7 @@ export function ShellPage() {
                           setUsage(await rpc.usage.summary());
                         }}
                       >
-                        <Gauge size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                        <Gauge size={16} className="text-muted-foreground" />
                         <Trans>Usage</Trans>
                       </Button>
                       {usage ? (
@@ -3154,7 +3154,7 @@ export function ShellPage() {
                           })
                         }
                       >
-                        <LogOut size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                        <SignOut size={16} className="text-muted-foreground" />
                         <Trans>Log out</Trans>
                       </Button>
                     </PopoverContent>
@@ -3228,21 +3228,18 @@ export function ShellPage() {
                               }
                             >
                               <span className="flex min-w-0 items-center gap-1.5 truncate">
-                                {group.showLock ? (
-                                  <Lock size={11} strokeWidth={2} aria-hidden="true" />
-                                ) : null}
+                                {group.showLock ? <Lock animate="none" size={11} /> : null}
                                 <span className="truncate">{group.title}</span>
                               </span>
                               {group.emptySpaceId ? null : (
                                 <ChevronDown
+                                  animate="none"
                                   size={14}
-                                  strokeWidth={1.8}
                                   className={
                                     collapsed
                                       ? "-rotate-90 transition-transform"
                                       : "transition-transform"
                                   }
-                                  aria-hidden="true"
                                 />
                               )}
                             </button>
@@ -3615,7 +3612,7 @@ export function ShellPage() {
                 onClick={() => setBotsSidebarCollapsedPref(false)}
                 className="app-no-drag hidden min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-foreground/75 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 md:inline-flex"
               >
-                <PanelLeftOpen size={20} strokeWidth={1.8} aria-hidden="true" />
+                <PanelLeftExpand size={20} />
               </button>
             ) : null}
             <button
@@ -3626,7 +3623,7 @@ export function ShellPage() {
               onClick={() => setMobileSidebarOpen(true)}
               className="app-no-drag grid h-11 w-11 shrink-0 place-items-center rounded-full text-foreground/75 hover:bg-accent md:hidden"
             >
-              <PanelLeftOpen size={20} aria-hidden="true" />
+              <PanelLeftExpand size={20} />
             </button>
             <span
               data-testid="workspace-name"
@@ -3718,7 +3715,7 @@ export function ShellPage() {
                     .finally(() => setResumingBotId(null));
                 }}
               >
-                <Play size={15} className="sm:hidden" aria-hidden="true" />
+                <Play size={15} className="sm:hidden" />
                 <span className="hidden sm:inline">
                   <Trans>Resume</Trans>
                 </span>
@@ -3733,7 +3730,7 @@ export function ShellPage() {
                 aria-pressed={panel === "schedules"}
                 onClick={() => setPanel(panel === "schedules" ? null : "schedules")}
               >
-                <Clock size={17} />
+                <Clock variant={panel === "schedules" ? "solid" : "outline"} size={17} />
                 <span className="hidden sm:inline">
                   <Trans>Schedules</Trans>
                 </span>
@@ -3759,7 +3756,11 @@ export function ShellPage() {
                 data-active={panel ? "" : undefined}
                 className="app-no-drag grid h-11 w-11 place-items-center rounded-xl hover:bg-accent data-active:bg-accent"
               >
-                <Monitor size={18} strokeWidth={1.6} className="text-foreground/75" />
+                <Desktop
+                  variant={panel ? "solid" : "outline"}
+                  size={18}
+                  className="text-foreground/75"
+                />
               </button>
             ) : null}
           </div>
@@ -3938,7 +3939,7 @@ export function ShellPage() {
                       onClick={() => setPanel(panel === "settings" ? "computer" : "settings")}
                       className={panel === "settings" ? "text-foreground" : "text-muted-foreground"}
                     >
-                      <Settings size={16} strokeWidth={1.7} />
+                      <Settings variant={panel === "settings" ? "solid" : "outline"} size={16} />
                     </Button>
                   ) : null}
                   <Button
@@ -3947,7 +3948,7 @@ export function ShellPage() {
                     aria-label={t`Close panel`}
                     onClick={() => setPanel(null)}
                   >
-                    <X size={16} strokeWidth={1.8} />
+                    <Dismiss size={16} />
                   </Button>
                 </div>
               </div>
@@ -4002,7 +4003,7 @@ export function ShellPage() {
                       onClick={() => void openComputer()}
                     >
                       <span className="inline-flex items-center gap-2 rounded-full bg-overlay px-3.5 py-2 text-[14px] text-foreground shadow-md">
-                        <Maximize2 size={15} strokeWidth={1.9} aria-hidden />
+                        <ArrowMaximize animate="none" size={15} />
                         <Trans>Open</Trans>
                       </span>
                     </button>
@@ -4593,7 +4594,7 @@ export function ShellPage() {
               aria-label={t`Close computer`}
               onClick={() => setComputerOpen(false)}
             >
-              <PanelLeftOpen size={20} aria-hidden="true" />
+              <PanelLeftExpand size={20} />
             </Button>
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <BotAvatar
@@ -5042,7 +5043,7 @@ const Transcript = memo(function Transcript({
           atEnd ? "pointer-events-none translate-y-2 opacity-0" : "translate-y-0 opacity-100"
         }`}
       >
-        <ArrowDown size={17} strokeWidth={1.8} />
+        <ArrowDown size={17} />
       </button>
     </div>
   );
@@ -5267,6 +5268,7 @@ const Composer = memo(function Composer({
     setSelectedSkill(null);
     const mentions = selectedMentions;
     setSelectedMentions([]);
+    playIconSound(ArrowUp);
     void onSend(text, mentions);
   }
 
@@ -5350,7 +5352,7 @@ const Composer = memo(function Composer({
             }}
             className="shrink-0 text-destructive hover:text-foreground"
           >
-            <X size={13} strokeWidth={2} />
+            <Dismiss size={13} />
           </button>
         </div>
       ) : null}
@@ -5366,7 +5368,7 @@ const Composer = memo(function Composer({
             onClick={onClearReply}
             className="shrink-0 text-muted-foreground hover:text-foreground"
           >
-            <X size={13} strokeWidth={2} />
+            <Dismiss size={13} />
           </button>
         </div>
       ) : null}
@@ -5449,7 +5451,7 @@ const Composer = memo(function Composer({
               onClick={() => insertSkill(skill)}
               className="flex w-full items-start gap-3 px-4 py-2.5 text-start hover:bg-accent"
             >
-              <Box size={16} strokeWidth={1.7} className="mt-0.5 shrink-0 text-muted-foreground" />
+              <Box size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0">
                 <span dir="auto" className="block text-[14px] text-foreground">
                   {skill.name}
@@ -5470,7 +5472,7 @@ const Composer = memo(function Composer({
                 onClick={() => runSlashAction(action.id)}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-start hover:bg-accent"
               >
-                <Settings size={16} strokeWidth={1.7} className="shrink-0 text-muted-foreground" />
+                <Settings size={16} className="shrink-0 text-muted-foreground" />
                 <span className="text-[14px] text-foreground">{label}</span>
               </button>
             );
@@ -5555,7 +5557,7 @@ const Composer = memo(function Composer({
                 data-testid="skill-chip"
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[13px] text-foreground"
               >
-                <Box size={13} strokeWidth={1.7} className="shrink-0 text-muted-foreground/70" />
+                <Box animate="none" size={13} className="shrink-0 text-muted-foreground/70" />
                 <span dir="auto" className="truncate">
                   {selectedSkill.name}
                 </span>
@@ -5565,7 +5567,7 @@ const Composer = memo(function Composer({
                   onClick={() => setSelectedSkill(null)}
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X size={12} strokeWidth={2} />
+                  <Dismiss size={12} />
                 </button>
               </span>
             ) : null}
@@ -5592,7 +5594,7 @@ const Composer = memo(function Composer({
                   }
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X size={12} strokeWidth={2} />
+                  <Dismiss size={12} />
                 </button>
               </span>
             ))}
@@ -5631,7 +5633,7 @@ const Composer = memo(function Composer({
               }`}
               title={transcribe ? t`Hold to talk` : t`Hold to talk (on-device dictation)`}
             >
-              <Mic size={16} strokeWidth={1.8} />
+              <Mic size={16} />
             </Button>
           </>
         }
@@ -5647,7 +5649,7 @@ const Composer = memo(function Composer({
                   onClick={send}
                   className="ms-auto size-8 min-h-8 min-w-8 rounded-full"
                 >
-                  <ArrowUp size={18} strokeWidth={2} />
+                  <ArrowUp size={18} />
                 </Button>
                 <Button
                   variant="outline"
@@ -5657,7 +5659,7 @@ const Composer = memo(function Composer({
                   onClick={() => void onStop()}
                   className="size-8 min-h-8 min-w-8 rounded-full text-foreground/75"
                 >
-                  <Square size={12} strokeWidth={0} fill="currentColor" />
+                  <Square variant="solid" size={12} />
                 </Button>
               </>
             ) : (
@@ -5668,7 +5670,7 @@ const Composer = memo(function Composer({
                 onClick={send}
                 className="ms-auto size-8 min-h-8 min-w-8 rounded-full"
               >
-                <ArrowUp size={18} strokeWidth={2} />
+                <ArrowUp size={18} />
               </Button>
             )}
           </>
@@ -5691,10 +5693,12 @@ function slashActionLabel(id: SlashActionId) {
 
 function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
   if (mention.kind === "routine") {
-    return <Clock size={16} strokeWidth={1.7} className="mt-0.5 shrink-0 text-muted-foreground" />;
+    return <Clock animate="none" size={16} className="mt-0.5 shrink-0 text-muted-foreground" />;
   }
   if (mention.kind === "connector") {
-    return <Puzzle size={16} strokeWidth={1.7} className="mt-0.5 shrink-0 text-muted-foreground" />;
+    return (
+      <PuzzlePiece animate="none" size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
+    );
   }
   if (mention.kind === "group") {
     return (
@@ -5715,10 +5719,10 @@ function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
 
 function MentionChipIcon({ mention }: { mention: ComposerMention }) {
   if (mention.kind === "routine") {
-    return <Clock size={13} strokeWidth={1.7} className="shrink-0 text-muted-foreground/70" />;
+    return <Clock animate="none" size={13} className="shrink-0 text-muted-foreground/70" />;
   }
   if (mention.kind === "connector") {
-    return <Puzzle size={13} strokeWidth={1.7} className="shrink-0 text-muted-foreground/70" />;
+    return <PuzzlePiece animate="none" size={13} className="shrink-0 text-muted-foreground/70" />;
   }
   if (mention.kind === "group" || mention.kind === "everyone") {
     return (
@@ -5759,6 +5763,7 @@ function MessageHoverActions({
   function copyMessage() {
     const text = copyableMessageText(message);
     if (!text || !navigator.clipboard) return;
+    playIconSound(Copy);
     void navigator.clipboard.writeText(text).catch(() => undefined);
   }
 
@@ -5774,7 +5779,7 @@ function MessageHoverActions({
           onClick={() => onReply(message)}
           className="grid h-7 w-7 place-items-center rounded-full text-foreground/75 hover:bg-accent hover:text-foreground"
         >
-          <Reply size={14} strokeWidth={1.8} />
+          <ArrowReply size={14} />
         </button>
         {canReactToThreadMessage(message) ? (
           <button
@@ -5786,7 +5791,7 @@ function MessageHoverActions({
               message.thumbsUp ? "text-warning" : "text-foreground/75"
             }`}
           >
-            <ThumbsUp size={14} strokeWidth={1.8} />
+            <ThumbLike variant={message.thumbsUp ? "solid" : "outline"} size={14} />
           </button>
         ) : null}
         <button
@@ -5795,7 +5800,7 @@ function MessageHoverActions({
           onClick={copyMessage}
           className="grid h-7 w-7 place-items-center rounded-full text-foreground/75 hover:bg-accent hover:text-foreground"
         >
-          <Copy size={14} strokeWidth={1.8} />
+          <Copy size={14} />
         </button>
       </div>
     </MessageHoverMetadata>

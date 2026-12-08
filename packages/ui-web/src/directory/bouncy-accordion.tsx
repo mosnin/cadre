@@ -2,7 +2,7 @@
 
 // beui.dev/components/motion/bouncy-accordion
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@cadre/ui-web/jiggicons";
 import { motion, type Transition, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { EASE_OUT } from "./support/ease";
@@ -206,7 +206,7 @@ function BouncyAccordionRow({
               classNames?.chevron,
             )}
           >
-            <ChevronDown className="h-4 w-4" />
+            <ChevronDown animate="none" className="h-4 w-4" />
           </motion.span>
         </button>
 

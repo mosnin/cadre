@@ -56,3 +56,5 @@ __pycache__/
 
 # Local capture harness for the shell rebuild.
 .shots/
+packages/ui-web/src/components/jiggicons
+apps/mobile/components/jiggicons

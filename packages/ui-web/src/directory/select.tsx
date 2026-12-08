@@ -1,7 +1,7 @@
 "use client";
 // beui.dev/components/motion/select
 
-import { Check, ChevronDown } from "lucide-react";
+import { Checkmark, ChevronDown } from "@cadre/ui-web/jiggicons";
 import { motion, type Transition, useReducedMotion, type Variants } from "motion/react";
 import {
   createContext,
@@ -263,7 +263,7 @@ export function SelectTrigger({
         transition={ctx.reduce ? { duration: 0 } : CHEVRON_TRANSITION}
         className="text-muted-foreground"
       >
-        <ChevronDown className="h-4 w-4" />
+        <ChevronDown animate="none" className="h-4 w-4" />
       </motion.span>
     </motion.button>
   );
@@ -463,7 +463,7 @@ export function SelectItem({ value, disabled = false, className, children }: Sel
         )}
       >
         {children}
-        {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
+        {selected ? <Checkmark animate="none" className="h-3.5 w-3.5 shrink-0" /> : null}
       </button>
     </motion.li>
   );

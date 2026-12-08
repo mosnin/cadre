@@ -176,22 +176,20 @@ for (const phone of [false, true]) {
     );
     const glyphs = await page
       .getByTestId("bots-sidebar")
-      .locator("button svg.lucide")
+      .locator('button svg[viewBox="0 0 24 24"]')
       .evaluateAll((nodes) =>
         nodes
           .filter((node) => node.getBoundingClientRect().width > 0)
           .map((node) => ({
             width: node.getBoundingClientRect().width,
             height: node.getBoundingClientRect().height,
-            stroke: getComputedStyle(node).strokeWidth,
           })),
       );
     expect(glyphs.length).toBeGreaterThan(0);
-    // One optical weight across the rail: the reference's 15px icon where the
-    // rail is part of the layout, the 18px touch size where it is a drawer.
+    // One icon size across the rail: the reference's 15px icon where the rail
+    // is part of the layout, the 18px touch size where it is a drawer.
     const glyphSize = phone ? 18 : 15;
-    for (const glyph of glyphs)
-      expect(glyph).toEqual({ width: glyphSize, height: glyphSize, stroke: "1.75px" });
+    for (const glyph of glyphs) expect(glyph).toEqual({ width: glyphSize, height: glyphSize });
     if (phone) {
       await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
       await captureScreenshot(page, testInfo, "connected-company-dark");

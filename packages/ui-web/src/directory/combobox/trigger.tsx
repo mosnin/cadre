@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, Search } from "lucide-react";
+import { ChevronUpDown, Search } from "@cadre/ui-web/jiggicons";
 import type {
   InputHTMLAttributes,
   KeyboardEvent as ReactKeyboardEvent,
@@ -39,7 +39,7 @@ export function ComboboxTrigger({ children, className }: ComboboxTriggerProps) {
     >
       <span className="min-w-0 flex-1 text-left">{children}</span>
       <span aria-hidden className="shrink-0 text-muted-foreground">
-        <ChevronsUpDown className="size-4" />
+        <ChevronUpDown className="size-4" />
       </span>
     </div>
   );
@@ -132,7 +132,7 @@ export function ComboboxInput({
 
   return (
     <div className={cn("flex min-w-0 flex-1 items-center gap-2", wrapperClassName)}>
-      <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <Search animate="none" className="size-4 shrink-0 text-muted-foreground" />
       <input
         {...props}
         ref={mergeRefs(ref, context.inputRef)}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpToLine, MoreVertical, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Delete, MoreVertical } from "@cadre/ui-web/jiggicons";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { TableMenu } from "./table-menu";
@@ -67,7 +67,7 @@ export function RowHandle({
             ? [
                 {
                   label: "Delete row",
-                  icon: <Trash2 />,
+                  icon: <Delete />,
                   destructive: true,
                   onSelect: () => onDeleteRow(id, index),
                 },

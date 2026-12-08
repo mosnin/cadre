@@ -9,8 +9,8 @@ import {
   Input,
   Textarea,
 } from "@cadre/ui-web";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthCapabilities } from "../lib/auth-capabilities";
@@ -135,7 +135,7 @@ export function WorkforceOverlay({
           <DialogClose
             render={<Button variant="ghost" size="icon-sm" aria-label={t`Close workforce`} />}
           >
-            <X size={18} />
+            <Dismiss size={18} />
           </DialogClose>
         </DialogHeader>
         {error ? (

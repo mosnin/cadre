@@ -65,6 +65,7 @@ test("account settings appearance control switches to light mode", async ({ page
 
   const picker = settings.getByTestId("ui-appearance-select");
   await expect(picker).toBeVisible();
+  await expect(settings.getByRole("switch", { name: "Sounds" })).toBeChecked();
   await captureScreenshot(page, testInfo, "ui-appearance-control");
 
   await settings.getByTestId("ui-appearance-light").click();

@@ -1,7 +1,7 @@
 "use client";
 // beui.dev/components/agents/prompt-input
 
-import { ArrowUp, Plus, Square } from "lucide-react";
+import { Add, ArrowUp, Square } from "@cadre/ui-web/jiggicons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type FormEvent,
@@ -203,7 +203,7 @@ export function PromptInput({
                   animate={{ rotate: actionsOpen ? 45 : 0 }}
                   transition={reduce ? { duration: 0 } : SPRING_SWAP}
                 >
-                  <Plus className="size-4" />
+                  <Add animate="none" className="size-4" />
                 </motion.span>
               </Button>
             </MorphPopoverTrigger>
@@ -305,7 +305,7 @@ export function PromptInput({
                 className="grid place-items-center"
               >
                 {loading ? (
-                  <Square className="size-3 fill-current" />
+                  <Square variant="solid" className="size-3" />
                 ) : (
                   <ArrowUp className="size-4" />
                 )}

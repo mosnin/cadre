@@ -3,7 +3,8 @@ import { memo } from "react";
 import { View } from "react-native";
 import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
 import { useI18n } from "../lib/i18n";
-import { NativeSymbol } from "./native-symbol";
+import { Icon } from "./icon";
+import * as icons from "./jiggicons";
 
 /**
  * An agent, drawn. There is one way to draw one — the orb, in the agent's own
@@ -72,11 +73,11 @@ export const BotAvatar = memo(function BotAvatar({
             justifyContent: "center",
           }}
         >
-          <NativeSymbol
-            ios="bell.slash.fill"
-            android="notifications-off"
+          <Icon
+            icon={icons.alertOff}
             size={Math.max(8, Math.round(size * 0.17))}
             color="#ECECEE"
+            solid
           />
         </View>
       ) : null}

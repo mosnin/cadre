@@ -1,7 +1,15 @@
 "use client";
 // beui.dev/components/agents/tool-approval
 
-import { Check, ChevronDown, CircleAlert, LoaderCircle, ShieldCheck, X } from "lucide-react";
+import { playIconSound, usePlayWhen } from "@cadre/ui-web/icon-play";
+import {
+  Checkmark,
+  ChevronDown,
+  Dismiss,
+  ErrorCircle,
+  ShieldCheckmark,
+  SpinnerArc,
+} from "@cadre/ui-web/jiggicons";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { AgentCode, type AgentCodeLanguage } from "./agent-code";
@@ -124,6 +132,7 @@ export function ToolApproval({
   const busy = status === "approving" || status === "running";
   const pending = status === "pending";
   const error = status === "error";
+  const approvedRef = usePlayWhen(status === "approved");
 
   useEffect(() => {
     if (previousStatus.current === "pending" && status !== "pending") {
@@ -150,15 +159,15 @@ export function ToolApproval({
           )}
         >
           {busy ? (
-            <LoaderCircle className={cn("size-4", !reduce && "animate-spin")} />
+            <SpinnerArc animate="none" className={cn("size-4", !reduce && "animate-spin")} />
           ) : error ? (
-            <CircleAlert className="size-4" />
+            <ErrorCircle animate="none" className="size-4" />
           ) : status === "denied" ? (
-            <X className="size-4" />
+            <Dismiss animate="none" className="size-4" />
           ) : status === "approved" || status === "complete" ? (
-            <Check className="size-4" />
+            <Checkmark ref={approvedRef} animate="none" className="size-4" />
           ) : (
-            <ShieldCheck className="size-4" />
+            <ShieldCheckmark animate="none" className="size-4" />
           )}
         </span>
 
@@ -195,7 +204,7 @@ export function ToolApproval({
                 animate={{ rotate: currentOpen ? 180 : 0 }}
                 transition={reduce ? { duration: 0 } : SPRING_SWAP}
               >
-                <ChevronDown className="size-3.5" />
+                <ChevronDown animate="none" className="size-3.5" />
               </motion.span>
             </button>
           ) : null}
@@ -226,7 +235,10 @@ export function ToolApproval({
         >
           <motion.button
             type="button"
-            onClick={onApprove}
+            onClick={() => {
+              playIconSound(ShieldCheckmark);
+              onApprove?.();
+            }}
             whileTap={reduce ? undefined : { scale: 0.97 }}
             transition={SPRING_PRESS}
             className="min-h-11 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -236,7 +248,10 @@ export function ToolApproval({
           {onAlwaysAllow ? (
             <motion.button
               type="button"
-              onClick={onAlwaysAllow}
+              onClick={() => {
+                playIconSound(ShieldCheckmark);
+                onAlwaysAllow();
+              }}
               whileTap={reduce ? undefined : { scale: 0.97 }}
               transition={SPRING_PRESS}
               className="min-h-11 rounded-xl border border-border/60 bg-background px-4 py-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"

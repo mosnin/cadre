@@ -3527,6 +3527,10 @@ msgstr "Slack 消息"
 msgid "Software update"
 msgstr "软件更新"
 
+#: src/pages/AccountSettingsOverlay.tsx
+msgid "Sounds"
+msgstr "声音"
+
 #: src/pages/PluginsOverlay.tsx:590
 msgid "Source URL"
 msgstr ""

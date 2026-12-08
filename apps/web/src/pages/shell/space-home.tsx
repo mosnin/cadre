@@ -1,8 +1,9 @@
 import type { Bot } from "@cadre/contracts";
 import { conversationPreview } from "@cadre/core";
 import { BotAvatar } from "@cadre/ui-web";
+import { playIconSound } from "@cadre/ui-web/icon-play";
+import { Add, ArrowUp, CalendarClock, CircleDashes, Desktop, Globe } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ArrowUp, CalendarClock, CircleDashed, Globe, Monitor, Plus, Zap } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { HOME } from "./home-tokens";
@@ -93,7 +94,9 @@ export function SpaceHome({
   if (draftTarget) {
     rows.push({
       id: "computer",
-      mark: <Monitor size={HOME.suggestionIconSize} className="text-muted-foreground" />,
+      mark: (
+        <Desktop animate="none" size={HOME.suggestionIconSize} className="text-muted-foreground" />
+      ),
       label: (
         <>
           {t`Open a browser on`} <Strong>{t`${draftTarget.name}'s computer`}</Strong>
@@ -103,7 +106,13 @@ export function SpaceHome({
     });
     rows.push({
       id: "schedule",
-      mark: <CalendarClock size={HOME.suggestionIconSize} className="text-muted-foreground" />,
+      mark: (
+        <CalendarClock
+          animate="none"
+          size={HOME.suggestionIconSize}
+          className="text-muted-foreground"
+        />
+      ),
       label: (
         <>
           {t`Have it run on a schedule with`} <Strong>{t`Routines`}</Strong>
@@ -119,7 +128,7 @@ export function SpaceHome({
     // one this home replaced.
     rows.push({
       id: "create",
-      mark: <Plus size={HOME.suggestionIconSize} className="text-muted-foreground" />,
+      mark: <Add animate="none" size={HOME.suggestionIconSize} className="text-muted-foreground" />,
       label: (
         <>
           {t`Start with your`} <Strong>{t`first bot`}</Strong>
@@ -131,7 +140,9 @@ export function SpaceHome({
 
   rows.push({
     id: "connect",
-    mark: <Globe size={HOME.suggestionIconSize} className="text-muted-foreground/70" />,
+    mark: (
+      <Globe animate="none" size={HOME.suggestionIconSize} className="text-muted-foreground/70" />
+    ),
     label: t`Connect your apps for better answers`,
     onSelect: onOpenIntegrations,
   });
@@ -140,6 +151,7 @@ export function SpaceHome({
     const text = draft.trim();
     if (!text) return;
     setDraft("");
+    playIconSound(ArrowUp);
     onSend(text);
   }
 
@@ -163,7 +175,6 @@ export function SpaceHome({
           className="flex items-center gap-2.5 bg-card px-4 py-3"
           style={{ minHeight: HOME.composerHeight, borderRadius: HOME.composerRadius }}
         >
-          <Zap size={16} className="shrink-0 self-start text-muted-foreground/70" />
           <label className="sr-only" htmlFor="workspace-home-composer">
             <Trans>What would you like to do?</Trans>
           </label>
@@ -202,7 +213,7 @@ export function SpaceHome({
             onClick={onCreateBot}
             className="flex items-center gap-1.5 hover:text-foreground"
           >
-            <Plus size={13} />
+            <Add size={13} />
             <Trans>Create</Trans>
           </button>
           <button
@@ -210,11 +221,11 @@ export function SpaceHome({
             onClick={onOpenIntegrations}
             className="flex items-center gap-1.5 hover:text-foreground"
           >
-            <Plus size={13} />
+            <Add size={13} />
             <Trans>Sources</Trans>
           </button>
           <span className="ms-auto flex items-center gap-1.5">
-            <CircleDashed size={13} />
+            <CircleDashes animate="none" size={13} />
             {modelLabel}
           </span>
         </div>

@@ -111,18 +111,42 @@ it starts from.
 
 ## 4. Icons
 
-Lucide, and nothing hand-drawn. No emoji or Unicode pictographs anywhere —
-they render in whatever font the OS supplies, so weight, size and baseline
-vary per machine.
+Jiggicons, and nothing hand-drawn. Web, desktop and the site import them from
+`@cadre/ui-web/jiggicons`; mobile imports icon data from
+`apps/mobile/components/jiggicons`. The drawings are licensed, so neither
+folder is committed: `scripts/sync-jiggicons.mjs` builds them from each
+package's `jiggicons.icons.json` before dev, build, check and test. With
+`JIGGICONS_LICENSE_KEY` set it fetches the real icons; without it (a fork, a
+contributor, offline CI) free icons are real and paid ones are a neutral
+square of the same size, so everything still builds and tests. To use a new
+icon, add its id to the manifest.
+
+No other icon package, no sparkle, magic wand or lightning glyphs, and no
+emoji or Unicode pictographs anywhere: they render in whatever font the OS
+supplies, so weight, size and baseline vary per machine.
+`packages/ui-web/src/icon-policy.test.ts` fails on any of these. The one
+exception is `apps/www/src/components/brand-logo.tsx`: third-party marks for
+the integration wall, which no icon set draws. `shadcn add` still writes
+lucide imports (its `iconLibrary` has no Jiggicons option), so swap them when
+vendoring a component.
+
+Motion follows one rule: controls move on hover (the default), dense or
+repeated glyphs and status marks take `animate="none"`, a state change plays
+the icon once (`usePlayWhen` from `@cadre/ui-web/icon-play`), and the active
+or selected state is `variant="solid"`. Sound plays only from the action it
+confirms (send, approve, copy, confirm a delete) through `playIconSound`,
+never on hover, and the person can turn it off with Sounds in settings.
+Mobile keeps SF Symbols for system chrome (header buttons, settings lists,
+sheets) through `NativeSymbol`, whose Android fallback is the same Jiggicon;
+custom surfaces (thread, composer, avatars) use `Icon`.
 
 One optical weight across controls, enforced in CSS rather than per call
-site, because a `size` prop on a lucide icon inside a button is overridden
-by it:
+site, because a `size` prop on an icon inside a button is overridden by it:
 
 ```css
-:where(button, a, [role="button"]) svg.lucide { width: 1.125rem; height: 1.125rem; }
+:where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] { width: 1.125rem; height: 1.125rem; }
 @media (min-width: 768px) {
-  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg.lucide {
+  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] {
     width: 0.9375rem; height: 0.9375rem;
   }
 }
@@ -130,8 +154,8 @@ by it:
 
 18px everywhere, 15px in the rail where the reference measures 15 on a 38px
 row, and 18 below `md` where the rail is a drawer and 15 is not a touch
-target. `spaces.spec.ts` asserts every visible rail glyph is one size at one
-stroke, so a new icon cannot quietly arrive at another.
+target. `spaces.spec.ts` asserts every visible rail glyph is one size, so a
+new icon cannot quietly arrive at another.
 
 Inline SVG is acceptable only for data visualisation and for the avatar
 shapes, which no icon set ships.
