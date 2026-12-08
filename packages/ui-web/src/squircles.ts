@@ -163,7 +163,7 @@ function squircle(
   // figma-squircle writes absolute M and L commands and relative curves, so moving the path moves those two.
   return d.replace(
     /([ML])\s*(-?[\d.]+(?:e-?\d+)?)\s+(-?[\d.]+(?:e-?\d+)?)/g,
-    (_, c, a, b) => `${c}${n(+a + x)} ${n(+b + y)}`,
+    (_: string, c: string, a: string, b: string) => `${c}${n(+a + x)} ${n(+b + y)}`,
   );
 }
 
