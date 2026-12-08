@@ -245,10 +245,6 @@ button {
 .site-menu__icon {
   width: 20px;
   height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
 }
 
 .site-menu__icon--close,
@@ -710,10 +706,6 @@ button {
 .get-started-dialog__close svg {
   width: 20px;
   height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-width: 1.8;
 }
 
 .get-started-dialog h2 {
@@ -813,11 +805,6 @@ button {
 .get-started-dialog__success-mark svg {
   width: 24px;
   height: 24px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
 }
 
 .get-started-dialog__actions {
@@ -1039,30 +1026,6 @@ button {
   color: #c9c9ce;
 }
 
-.product-demo__traffic {
-  display: flex;
-  gap: 7px;
-}
-
-.product-demo__traffic span {
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  border-radius: 999px;
-}
-
-.product-demo__traffic span:nth-child(1) {
-  background: #ff5f57;
-}
-
-.product-demo__traffic span:nth-child(2) {
-  background: #febc2e;
-}
-
-.product-demo__traffic span:nth-child(3) {
-  background: #28c840;
-}
-
 .product-demo__search {
   display: flex;
   align-items: center;
@@ -1259,14 +1222,6 @@ button {
   padding: 3px 9px;
   color: var(--panel-muted-2);
   font-size: 12.5px;
-}
-
-.product-demo__status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--success);
-  animation: pulse 2.4s ease-in-out infinite;
 }
 
 .product-demo__panel-toggle {
@@ -1492,13 +1447,6 @@ button {
   gap: 5px;
   border-bottom: 1px solid #1b1b1d;
   padding: 7px 9px;
-}
-
-.product-demo__window-bar span {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #3a3a3e;
 }
 
 .product-demo__window-url {
@@ -2410,4 +2358,15 @@ button {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* The hero sweep (Admetos motion kit, reveal 06) in the site's own blues,
+   settling on the heading ink. */
+.hero h1 [data-reveal-06] {
+  --reveal-resting-color: var(--ink);
+  --reveal-color-1: var(--blue-soft-2);
+  --reveal-color-2: var(--blue-bottom);
+  --reveal-color-3: var(--blue);
+  --reveal-color-4: var(--blue-top);
+  --reveal-color-5: var(--blue-bottom);
 }

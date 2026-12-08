@@ -1,6 +1,7 @@
+import type { JiggiconComponent } from "@cadre/ui-web/jiggicons";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
+import { LiveNumber } from "@cadre/ui-web/live-number";
 import { Trans, useLingui } from "@lingui/react/macro";
-import NumberFlow from "@number-flow/react";
-import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { RAIL } from "./home-tokens";
 
@@ -17,13 +18,13 @@ import { RAIL } from "./home-tokens";
  */
 
 export function RailNavRow({
-  icon,
+  icon: Icon,
   label,
   active,
   onSelect,
   testId,
 }: {
-  icon: ReactNode;
+  icon: JiggiconComponent;
   label: ReactNode;
   active?: boolean;
   onSelect: () => void;
@@ -40,7 +41,9 @@ export function RailNavRow({
       }`}
       style={{ height: RAIL.navPitch, fontSize: RAIL.navFontSize }}
     >
-      <span className="grid shrink-0 place-items-center text-muted-foreground">{icon}</span>
+      <span className="grid shrink-0 place-items-center text-muted-foreground">
+        <Icon variant={active ? "solid" : "outline"} size={RAIL.navIconSize} />
+      </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </button>
   );
@@ -73,7 +76,7 @@ export function RailUsage({
         data-testid="rail-usage-dismiss"
         className="absolute top-1.5 end-1.5 grid size-8 place-items-center rounded-md text-foreground/75 hover:bg-accent hover:text-foreground"
       >
-        <X size={15} strokeWidth={1.75} />
+        <Dismiss size={15} />
       </button>
       <span
         aria-hidden
@@ -84,11 +87,11 @@ export function RailUsage({
         }}
       />
       <p className="text-[11.8px] leading-[1.35] text-foreground">
-        <NumberFlow value={runs} className="font-medium tabular-nums" /> <Trans>runs and</Trans>{" "}
-        <NumberFlow
+        <LiveNumber value={runs} className="font-medium" /> <Trans>runs and</Trans>{" "}
+        <LiveNumber
           value={tokens}
           format={{ notation: "compact", maximumFractionDigits: 1 }}
-          className="font-medium tabular-nums"
+          className="font-medium"
         />{" "}
         <Trans>tokens this month</Trans>
       </p>

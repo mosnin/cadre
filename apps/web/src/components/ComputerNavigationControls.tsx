@@ -9,18 +9,18 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@cadre/ui-web";
-import { Trans, useLingui } from "@lingui/react/macro";
 import {
-  ArrowDownUp,
+  ArrowMove,
+  ArrowSort,
   Clipboard,
-  Crosshair,
-  HelpCircle,
+  Cursor,
   Keyboard,
-  MousePointer2,
-  Move,
+  QuestionCircle,
   Scan,
+  Target,
   ZoomIn,
-} from "lucide-react";
+} from "@cadre/ui-web/jiggicons";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { ComputerMaintenanceActions } from "./ComputerMaintenanceActions";
 
@@ -88,7 +88,7 @@ export function ComputerNavigationControls({
         className="shrink-0 rounded-full"
         onClick={() => setHelpOpen(true)}
       >
-        <HelpCircle size={21} />
+        <QuestionCircle size={21} />
       </Button>
       <ComputerMaintenanceActions botId={botId} computer={computer} onChanged={onChanged}>
         <DropdownMenuCheckboxItem
@@ -104,11 +104,11 @@ export function ComputerNavigationControls({
             }
           }}
         >
-          <MousePointer2 size={17} />
+          <Cursor size={17} />
           <Trans>Trackpad mode</Trans>
         </DropdownMenuCheckboxItem>
         <DropdownMenuItem disabled={!enabled || !ready} onClick={() => command("recenter")}>
-          <Crosshair size={17} />
+          <Target size={17} />
           <Trans>Recenter pointer</Trans>
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!enabled || !ready} onClick={() => command("resetZoom")}>
@@ -135,17 +135,17 @@ export function ComputerNavigationControls({
               </h3>
               <div className="divide-y divide-border rounded-3xl bg-muted/60">
                 <HelpRow
-                  icon={ArrowDownUp}
+                  icon={ArrowSort}
                   title={t`Scroll`}
                   text={t`Move two fingers up, down, or sideways.`}
                 />
                 <HelpRow
-                  icon={Move}
+                  icon={ArrowMove}
                   title={t`Click and drag`}
                   text={t`Tap to click. Move one finger to drag an item.`}
                 />
                 <HelpRow
-                  icon={MousePointer2}
+                  icon={Cursor}
                   title={t`Right-click`}
                   text={t`Tap with two fingers, or touch and hold.`}
                 />
@@ -179,7 +179,7 @@ export function ComputerNavigationControls({
               </h3>
               <div className="rounded-3xl bg-muted/60">
                 <HelpRow
-                  icon={MousePointer2}
+                  icon={Cursor}
                   title={t`Move the pointer`}
                   text={t`Turn on Trackpad mode in the menu. Slide one finger to move the pointer and tap to click. Tap twice and hold the second touch to drag. Recenter pointer brings it back to the middle.`}
                 />
@@ -196,13 +196,13 @@ function HelpRow({
   title,
   text,
 }: {
-  icon: typeof MousePointer2;
+  icon: typeof Cursor;
   title: string;
   text: string;
 }) {
   return (
     <div className="flex gap-3 p-4">
-      <Icon size={20} strokeWidth={1.7} className="mt-0.5 shrink-0 text-muted-foreground" />
+      <Icon animate="none" size={20} className="mt-0.5 shrink-0 text-muted-foreground" />
       <div>
         <p className="font-medium">{title}</p>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p>

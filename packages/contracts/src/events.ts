@@ -117,9 +117,11 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     answerId: z.string().optional(),
   }),
   z.object({
-    /** Inline app authorization card (Composio-backed): logo, name, one-line
-        description, and an Authorize button that flips to connected. */
+    /** Inline app authorization card: logo, name, one-line description, and an
+        Authorize button that flips to connected. `connectorId` names the managed
+        connector that owns it; absent means Composio. */
     kind: z.literal("app_connect"),
+    connectorId: z.string().optional(),
     provider: z.string(),
     name: z.string(),
     description: z.string(),

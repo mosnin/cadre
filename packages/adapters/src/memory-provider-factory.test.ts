@@ -70,7 +70,7 @@ describe("SpaceMemoryProviderResolver", () => {
       },
     );
 
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.supermemory.ai/v4/search");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.supermemory.ai/ns/cadre%3Abot-1/search");
     vi.unstubAllGlobals();
   });
 });

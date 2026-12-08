@@ -79,7 +79,9 @@ describe("Company OS OAuth boundary", () => {
     ).rejects.toThrow("authorization is unavailable");
   });
   it("releases the distributed refresh lock when token refresh fails", async () => {
-    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const query = vi.fn(async (sql: string) => ({
+      rows: sql.startsWith("SELECT id FROM account") ? [{ id: "account-one" }] : [],
+    }));
     const release = vi.fn();
     const auth = {
       api: { getAccessToken: vi.fn().mockRejectedValue(new Error("provider unavailable")) },
@@ -90,10 +92,11 @@ describe("Company OS OAuth boundary", () => {
     await expect(resolve("user-one")).rejects.toThrow("provider unavailable");
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
       "SELECT pg_advisory_lock(hashtextextended($1, 0))",
+      `SELECT id FROM account WHERE "userId" = $1 AND "providerId" = 'company-os' LIMIT 1`,
       "SELECT pg_advisory_unlock(hashtextextended($1, 0))",
     ]);
     expect(auth.api.getAccessToken).toHaveBeenCalledWith({
-      body: { providerId: "company-os", userId: "user-one" },
+      body: { accountId: "account-one", userId: "user-one" },
     });
     expect(release).toHaveBeenCalledOnce();
   });

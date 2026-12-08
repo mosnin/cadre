@@ -1,6 +1,7 @@
 import type { ThreadMessage, ThreadSnapshot } from "@cadre/contracts";
 import { isSecretAskBlock, speechFromBlocks, spokenDecision } from "@cadre/core";
 import { Button } from "@cadre/ui-web";
+import { LiveTranscript } from "@cadre/ui-web/live-transcript";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { hasWorkingRun, latestAskId, pendingSecretAsk } from "../lib/call-task";
@@ -253,7 +254,15 @@ function RecordedCallView({
         )}
       </div>
       <p className="max-h-[18dvh] min-h-[3.2em] w-full overflow-y-auto text-[14.5px] leading-[1.5] text-muted-foreground">
-        {phase === "listening" ? heard || t`Say something. Silence sends it.` : caption}
+        {phase === "listening" ? (
+          heard ? (
+            <LiveTranscript text={heard} />
+          ) : (
+            t`Say something. Silence sends it.`
+          )
+        ) : (
+          caption
+        )}
       </p>
       {error ? <p className="text-[13px] text-destructive">{error}</p> : null}
       <div className="mt-2 flex justify-center gap-3">

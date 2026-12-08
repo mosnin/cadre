@@ -4,10 +4,13 @@ import { loadRootEnv } from "@cadre/core/node/load-root-env";
 loadRootEnv();
 
 import {
+  admetosConnectionsFromEnv,
   ChatSdkMessagingSurface,
   CompanyWorkspaces,
+  ComposioConnector,
   ConnectedMemoryProviderResolver,
   companyWorkspaceConfig,
+  composioForAccounts,
   createBackgroundJobHandlers,
   createCompanyOsWorkforce,
   createConnectorStack,
@@ -42,6 +45,7 @@ import {
   resolveSandboxProvider,
   ScriptedAgentRuntime,
   SpaceMemoryProviderResolver,
+  startAdmetosEventPublishing,
   WorkspaceIntegrations,
   workspaceProviderOverridesFromEnv,
 } from "@cadre/adapters";
@@ -145,11 +149,21 @@ async function main() {
   })
     ? new ChatSdkMessagingSurface(messagingPlatforms)
     : undefined;
-  const stack = createConnectorStack(isComposioEnabled(process.env.COMPOSIO_API_KEY), undefined, [
-    new InstalledConnectorProvider(prisma, secrets),
-    ...(pipedream ? [pipedream] : []),
-    mcp,
-  ]);
+  // Organizations linked to an Admetos org connect apps once, in their Admetos account; Composio stays for the rest.
+  const admetosConnections = admetosConnectionsFromEnv(prisma);
+  const stack = createConnectorStack(
+    false,
+    composioForAccounts(
+      isComposioEnabled(process.env.COMPOSIO_API_KEY) ? new ComposioConnector() : undefined,
+      admetosConnections,
+    ),
+    [
+      new InstalledConnectorProvider(prisma, secrets),
+      ...(admetosConnections ? [admetosConnections.connector] : []),
+      ...(pipedream ? [pipedream] : []),
+      mcp,
+    ],
+  );
   const connector = stack.destination;
   await connector.start();
   const localMemoryProviders = new SpaceMemoryProviderResolver(prisma, secrets);
@@ -206,6 +220,7 @@ async function main() {
     notifications: new ExpoPushProvider(dataDir),
   });
   reconciler.start();
+  const admetosEvents = startAdmetosEventPublishing(prisma, { drain: true });
   const companyOsOAuth = companyOsOAuthFromEnv();
   const oauthCredential = companyOsOAuth
     ? createCompanyOsCredential(
@@ -249,6 +264,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     clearInterval(storedSyncTimer);
+    admetosEvents?.stop();
     try {
       await workforce.stop();
       await reconciler.stop();

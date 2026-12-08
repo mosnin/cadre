@@ -1,0 +1,28 @@
+{
+  "dir": "components/jiggicons",
+  "runtime": "jiggicons-react-native",
+  "format": "ts",
+  "variants": ["outline", "solid"],
+  "icons": [
+    "add",
+    "alert-off",
+    "arrow-down",
+    "arrow-up",
+    "bell",
+    "box",
+    "calendar",
+    "checkmark",
+    "clock",
+    "dismiss",
+    "folder",
+    "folder-add",
+    "more",
+    "pin",
+    "pin-off",
+    "puzzle-piece",
+    "search",
+    "settings",
+    "share",
+    "square"
+  ]
+}

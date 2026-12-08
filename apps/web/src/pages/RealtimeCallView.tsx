@@ -1,5 +1,6 @@
 import { speechFromBlocks, spokenDecision } from "@cadre/core";
 import { Button } from "@cadre/ui-web";
+import { LiveTranscript } from "@cadre/ui-web/live-transcript";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { OpenAIRealtimeCall, type RealtimePhase } from "../lib/adapters/openai-realtime";
@@ -141,7 +142,13 @@ export function RealtimeCallView(props: CallProps) {
               : t`Listening…`}
       </div>
       <p className="max-h-[18dvh] min-h-[3.2em] w-full overflow-y-auto text-[14.5px] leading-[1.5] text-muted-foreground">
-        {secret ? t`Enter the code on screen. Your microphone is muted.` : caption || heard}
+        {secret ? (
+          t`Enter the code on screen. Your microphone is muted.`
+        ) : caption ? (
+          caption
+        ) : heard ? (
+          <LiveTranscript text={heard} />
+        ) : null}
       </p>
       {error ? (
         <p role="alert" className="text-[13px] text-destructive">

@@ -111,18 +111,42 @@ it starts from.
 
 ## 4. Icons
 
-Lucide, and nothing hand-drawn. No emoji or Unicode pictographs anywhere —
-they render in whatever font the OS supplies, so weight, size and baseline
-vary per machine.
+Jiggicons, and nothing hand-drawn. Web, desktop and the site import them from
+`@cadre/ui-web/jiggicons`; mobile imports icon data from
+`apps/mobile/components/jiggicons`. The drawings are licensed, so neither
+folder is committed: `scripts/sync-jiggicons.mjs` builds them from each
+package's `jiggicons.icons.json` before dev, build, check and test. With
+`JIGGICONS_LICENSE_KEY` set it fetches the real icons; without it (a fork, a
+contributor, offline CI) free icons are real and paid ones are a neutral
+square of the same size, so everything still builds and tests. To use a new
+icon, add its id to the manifest.
+
+No other icon package, no sparkle, magic wand or lightning glyphs, and no
+emoji or Unicode pictographs anywhere: they render in whatever font the OS
+supplies, so weight, size and baseline vary per machine.
+`packages/ui-web/src/icon-policy.test.ts` fails on any of these. The one
+exception is `apps/www/src/components/brand-logo.tsx`: third-party marks for
+the integration wall, which no icon set draws. `shadcn add` still writes
+lucide imports (its `iconLibrary` has no Jiggicons option), so swap them when
+vendoring a component.
+
+Motion follows one rule: controls move on hover (the default), dense or
+repeated glyphs and status marks take `animate="none"`, a state change plays
+the icon once (`usePlayWhen` from `@cadre/ui-web/icon-play`), and the active
+or selected state is `variant="solid"`. Sound plays only from the action it
+confirms (send, approve, copy, confirm a delete) through `playIconSound`,
+never on hover, and the person can turn it off with Sounds in settings.
+Mobile keeps SF Symbols for system chrome (header buttons, settings lists,
+sheets) through `NativeSymbol`, whose Android fallback is the same Jiggicon;
+custom surfaces (thread, composer, avatars) use `Icon`.
 
 One optical weight across controls, enforced in CSS rather than per call
-site, because a `size` prop on a lucide icon inside a button is overridden
-by it:
+site, because a `size` prop on an icon inside a button is overridden by it:
 
 ```css
-:where(button, a, [role="button"]) svg.lucide { width: 1.125rem; height: 1.125rem; }
+:where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] { width: 1.125rem; height: 1.125rem; }
 @media (min-width: 768px) {
-  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg.lucide {
+  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] {
     width: 0.9375rem; height: 0.9375rem;
   }
 }
@@ -130,8 +154,8 @@ by it:
 
 18px everywhere, 15px in the rail where the reference measures 15 on a 38px
 row, and 18 below `md` where the rail is a drawer and 15 is not a touch
-target. `spaces.spec.ts` asserts every visible rail glyph is one size at one
-stroke, so a new icon cannot quietly arrive at another.
+target. `spaces.spec.ts` asserts every visible rail glyph is one size, so a
+new icon cannot quietly arrive at another.
 
 Inline SVG is acceptable only for data visualisation and for the avatar
 shapes, which no icon set ships.
@@ -140,28 +164,25 @@ shapes, which no icon set ships.
 
 ## 5. Avatars
 
-Three styles, an account preference, `orb` the default for new accounts.
-Anyone who chose robot or organic keeps it; the migration moves the column
-default only.
+An agent is drawn one way everywhere: the shared Admetos agent orb
+(`packages/ui-web/src/agent-orb`, `apps/mobile/components/agent-orb`, its
+palette and seed rule in `@cadre/core/agent-orb`, all copied verbatim from
+the Admetos kit; never edit `ORB_PALETTE`). People are never drawn as orbs.
 
-**The orb** is assistant-ui's voice orb (MIT, notice beside the file),
-carried across unchanged. What is ours:
-
-- **Colour.** Upstream ships four fixed variants. `orbStops` derives the
-  shader's three stops from the agent's own colour — the mid, a lift toward
-  white and a drop toward black, by the distance the upstream variants keep
-  between theirs. A colour anyone picks reads like a designed palette.
-- **Budget.** A browser allows a handful of live WebGL contexts and starts
-  dropping the oldest; a rail can show twenty agents. A context goes only to
-  an orb ≥40px, on screen, with motion allowed. Everything else draws the
-  same stops as a still gradient and breathes a halo while a run is in
-  flight.
-- Colour rides a **ref** into the render loop. In the effect's deps it tore
-  the context down on every change, and a canvas whose context was lost
-  hands the same dead context back — a blank white orb.
-
-Mobile has no shader and draws the same stops as a radial gradient from the
-same shared helper, so a colour chosen on the web reads the same there.
+- **Colour.** The agent's own: the person picks it in the agent panel and
+  `orbSwatch` turns it into the orb's three stops. An agent that came from
+  Admetos (it has an `admetosAgentId`) wears its ecosystem colours instead,
+  so it looks the same in every Admetos product, and its panel offers no
+  colour to pick.
+- **Seed.** The Admetos agent id when there is one, else the agent's id:
+  it sets where the colour drifts from, the angle and the blink.
+- **State** comes from the run (`agentOrbState`): working while a run is in
+  flight, paused when its authority paused it, at rest otherwise. Never
+  from a page loading.
+- **Motion.** CSS only on the web (compositor properties), Reanimated on
+  mobile. Off-screen orbs pause, and reduced motion holds them still.
+- The call screen's voice visualiser is a different thing (it listens to
+  the voice) and keeps its own shader.
 
 Never an empty grey circle. A slot with nothing in it reads as broken, not
 as a convention.

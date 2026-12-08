@@ -20,9 +20,9 @@ import {
   Input,
   Textarea,
 } from "@cadre/ui-web";
+import { Add, ChevronLeft, Clock, Dismiss, Globe, Pause } from "@cadre/ui-web/jiggicons";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronLeft, Clock, Globe, Pause, Plus, X } from "lucide-react";
 import { useId } from "react";
 import { RoutineRunClock } from "../components/RoutineRunClock";
 import { routineClockSource } from "../lib/routine-run-clock";
@@ -117,7 +117,7 @@ export function RoutineListHeader({ onCreate }: { onCreate: () => void }) {
         title={t`Create Routine`}
         onClick={onCreate}
       >
-        <Plus strokeWidth={1.9} />
+        <Add />
       </Button>
     </div>
   );
@@ -145,9 +145,9 @@ export function RoutineListRow({
       >
         <span className="grid h-5 w-5 place-items-center">
           {routine.active ? (
-            <Clock size={16} strokeWidth={1.6} className="text-success" aria-hidden />
+            <Clock animate="none" size={16} className="text-success" />
           ) : (
-            <Pause size={14} className="text-muted-foreground" />
+            <Pause animate="none" size={14} className="text-muted-foreground" />
           )}
         </span>
         <span className="min-w-0 flex-1">
@@ -248,7 +248,7 @@ export function RoutineEditor({
           className="text-muted-foreground"
           aria-label={t`Close`}
         >
-          <X />
+          <Dismiss />
         </Button>
       </div>
 
@@ -336,7 +336,7 @@ export function RoutineEditor({
                 }
                 className="absolute top-2 right-2 text-muted-foreground"
               >
-                <X />
+                <Dismiss />
               </Button>
             </div>
           ))}
@@ -371,7 +371,7 @@ export function RoutineEditor({
           <DropdownMenuTrigger
             render={<Button variant="outline" className="mt-2 h-auto w-full rounded-xl py-3" />}
           >
-            <Plus />
+            <Add />
             <Trans>Add trigger</Trans>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top">
@@ -470,7 +470,7 @@ function WebhookTriggerCard({
   return (
     <div className="rounded-xl border border-border p-3">
       <div className="flex items-center gap-2.5 px-0.5">
-        <Globe size={16} strokeWidth={1.6} className="text-muted-foreground" aria-hidden />
+        <Globe animate="none" size={16} className="text-muted-foreground" />
         <span className="flex-1 text-[14.5px] text-foreground">
           <Trans>When a webhook fires</Trans>
         </span>
@@ -481,7 +481,7 @@ function WebhookTriggerCard({
           onClick={onRemove}
           className="text-muted-foreground"
         >
-          <X />
+          <Dismiss />
         </Button>
       </div>
       <div className="mt-2.5 space-y-2.5 text-[13.5px]">

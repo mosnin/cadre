@@ -4,7 +4,20 @@ The `release-desktop` workflow builds, signs, notarizes, attests, and publishes
 the Electron app from a `vMAJOR.MINOR.PATCH` tag on `main`. Publishing the
 Docker images triggers from the same tag.
 
+Installed apps update from the download host's `desktop/` folder, not from GitHub releases, so
+updates keep working while the repository is private. The workflow uploads installers first, then
+`SHA256SUMS` and the `latest*.yml` feeds. A GitHub release is still created as the internal record.
+
 ## Repository secrets
+
+Download host (required; see [distribution.md](./distribution.md)):
+
+| Secret | Value |
+| --- | --- |
+| `CADRE_DOWNLOADS_URL` | `https://` base of the download host, no trailing slash |
+| `R2_ACCOUNT_ID` | Cloudflare account ID |
+| `R2_BUCKET` | R2 bucket name |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token with read and write on that bucket |
 
 macOS (required):
 

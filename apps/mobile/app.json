@@ -21,13 +21,13 @@
       "expo-secure-store",
       "expo-audio",
       "expo-localization",
-      "@react-native-vector-icons/ionicons",
       "@react-native-vector-icons/material-design-icons",
       [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#2965EC"
+          "color": "#2965EC",
+          "enableBackgroundRemoteNotifications": true
         }
       ],
       [

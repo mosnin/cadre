@@ -12,8 +12,8 @@ import {
   NativeSelectOption,
   Toggle,
 } from "@cadre/ui-web";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { XIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { rpc } from "../lib/rpc";
 import {
@@ -167,7 +167,7 @@ export function MemorySettingsOverlay({
             disabled={busy}
             render={<Button variant="ghost" size="icon-sm" />}
           >
-            <XIcon />
+            <Dismiss />
           </DialogClose>
         </div>
 

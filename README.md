@@ -1,11 +1,10 @@
 # Cadre
 
-[![GitHub stars](https://img.shields.io/github/stars/mosnin/cadre?labelColor=black&style=for-the-badge&color=2563EB)](https://github.com/mosnin/cadre/stargazers)
 [![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?labelColor=black&style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/RWwKa2Sn7h)
 
 ![Cadre — AI teammates you actually own](./docs/readme-hero.png)
 
-Cadre is an open-source platform for running persistent AI teammates. It is available on the web,
+Cadre is a platform for running persistent AI teammates. It is available on the web,
 as an Electron desktop app, and through an Expo mobile app. Bring your own model and computer
 provider, or run the complete stack locally.
 
@@ -45,11 +44,14 @@ You need Docker Engine, the Compose plugin, curl, and OpenSSL. No clone or Node 
 
 ```bash
 mkdir -p cadre && cd cadre &&
-curl -fsSLO https://raw.githubusercontent.com/mosnin/cadre/main/infra/compose/install-images.sh &&
+curl -fsSLO https://downloads.cadre.example/install/install-images.sh &&
+curl -fsSLO https://downloads.cadre.example/install/SHA256SUMS &&
+sha256sum --check SHA256SUMS &&
 bash install-images.sh
 ```
 
-The installer downloads the Compose files, creates `.env` with random secrets, and starts Cadre.
+On macOS use `shasum -a 256 --check SHA256SUMS`. The installer downloads the Compose files, checks
+them against the published checksums, creates `.env` with random secrets, and starts Cadre.
 It preserves an existing `.env` when rerun.
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173), create an account, and connect a model.
@@ -83,7 +85,7 @@ the `https://` address.
 
 ## Local development (source checkout)
 
-You need Node.js 22.22.2 or newer in the 22.x line, Node.js 24.x, or Node.js 26+;
+You need read access to the private source repository, Node.js 22.22.2 or newer in the 22.x line, Node.js 24.x, or Node.js 26+;
 pnpm 9; and Docker. Node.js 23.x and 25.x are not supported.
 
 ```bash
@@ -179,6 +181,8 @@ pnpm test:integration
 pnpm test:e2e
 ```
 
+`pnpm --filter @cadre/api mcp:check` runs the MCPJam check against `/rpc/mcp`: every read tool is called, a missing credential must get 401, a read grant sees and cannot call a mutation, and the tool surface and server instructions are compared with `apps/api/src/test-support/mcp-surface.json` (`MCP_CHECK_UPDATE=1` rewrites it; `MCP_EVALS=1` adds model evals).
+
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for the development workflow and test matrix.
 
 ## Documentation
@@ -199,6 +203,7 @@ COMPUTER_E2E_MODEL=<vision-capable-openrouter-model-id> pnpm test:computer
 - [Self-hosting](./docs/self-host.md)
 - [Computer runtime and isolation](./docs/computer-runtime.md)
 - [Desktop releases](./docs/desktop-release.md)
+- [Distribution and download host](./docs/distribution.md)
 - [Mobile releases](./docs/mobile-release.md)
 - [Performance testing](./docs/performance.md)
 
@@ -207,10 +212,13 @@ COMPUTER_E2E_MODEL=<vision-capable-openrouter-model-id> pnpm test:computer
 The Playwright workflow can also be started manually with **Sandbox provider** set to `e2b`, `daytona`, or `box`.
 Those options require `E2B_API_KEY`, `DAYTONA_API_KEY`, or `BOX_API_KEY`, keep the deterministic scripted agent runtime, and destroy
 the provider machines after the run. The default and all automatic runs remain on `fake`.
-Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull
-request. For security vulnerabilities, follow [SECURITY.md](./SECURITY.md) instead of filing a public
-issue.
+Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request. For security
+vulnerabilities, follow [SECURITY.md](./SECURITY.md).
 
-Cadre is licensed under the [Apache License 2.0](./LICENSE).
+## License
+
+Cadre's source repository is private. Code that was published while it was public was released
+under the [Apache License 2.0](./LICENSE), and that grant stands for those versions. Cadre is a
+derivative of rakazo, also Apache 2.0; [NOTICE](./NOTICE) keeps that attribution.
 
 Questions and ideas are welcome in the [Cadre Discord community](https://discord.gg/RWwKa2Sn7h).

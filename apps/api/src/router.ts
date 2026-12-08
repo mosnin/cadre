@@ -9,6 +9,7 @@ import {
   type JobPublisher,
   type MemoryStore,
   messagingDeliverJob,
+  type NotificationProvider,
   routineJobKey,
   routineWakeupJob,
   runContinueJob,
@@ -33,7 +34,7 @@ import {
   clearInactiveUserComputerControl,
   computerSupportsUpdate,
   createVoiceProvider,
-  deletePushToken,
+  deletePushDevice,
   deploymentAutoReviewDefault,
   destroyBot,
   displayBotWorkspacePath,
@@ -65,7 +66,7 @@ import {
   resolveAutoReviewChecker,
   resolveBotWorkspacePath,
   sanitizeComposioError,
-  savePushToken,
+  savePushDevice,
   scheduleComputerControlExpiry,
   scheduleComputerSleep,
   screenLeaseIdForRun,
@@ -122,6 +123,7 @@ import {
   Prisma,
   type PrismaClient,
   parseComputerMode,
+  resumeExternalAgentBot,
   SpaceLimitError,
   selectSpaceModelPreference,
   selectSpaceVoicePreference,
@@ -165,6 +167,7 @@ import {
   sendThreadMessage,
   setThreadUnreadState,
   stopThreadRuns,
+  type ThreadTarget,
   threadHead,
   threadSnapshot,
 } from "./thread-target.js";
@@ -358,6 +361,8 @@ export interface RouterDeps {
   remoteConnectors?: RemoteConnectorDependencies;
   artifacts: ArtifactStore;
   dataDir: string;
+  /** Clears a thread's pushes on the user's other devices once it is read or answered. */
+  notifications?: NotificationProvider;
   /** Present when the external messaging surface is enabled. */
   messaging?: { enabled: boolean; providers: string[]; openSignup: boolean };
   env: {
@@ -377,6 +382,24 @@ export interface RouterDeps {
 }
 
 export function createRouter(deps: RouterDeps) {
+  /** Best effort: a missed dismissal leaves a stale banner, never a wrong one. */
+  function dismissThreadPushes(actor: Actor, target: ThreadTarget) {
+    if (!deps.notifications) return;
+    const thread = {
+      threadId: target.threadId,
+      ...(target.kind === "bot" ? { botId: target.botId } : {}),
+    };
+    void deps.notifications
+      .dismiss(thread, {
+        operationId: "notifications.dismiss",
+        traceId: target.threadId,
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        signal: new AbortController().signal,
+      })
+      .catch((error: unknown) => getLogger().error("thread push dismiss", error));
+  }
+
   const os = implement(appContract).$context<{
     actor: Actor | null;
     signal?: AbortSignal;
@@ -902,6 +925,10 @@ export function createRouter(deps: RouterDeps) {
         await deps.prisma.bot.update({ where: { id: bot.id }, data: { archivedAt: null } });
         return { ok: true as const };
       }),
+      resume: authed.bots.resume.handler(async ({ context, input }) => {
+        await repos.getBot(context.actor, input.botId);
+        return { resumed: await resumeExternalAgentBot(deps.prisma, context.actor, input.botId) };
+      }),
       remove: authed.bots.remove.handler(async ({ context, input }) => {
         const bot = await repos.getBot(context.actor, input.botId, { includeArchived: true });
         try {
@@ -1340,11 +1367,14 @@ export function createRouter(deps: RouterDeps) {
           // The answer and queued run are durable; the reconciler repairs a missed immediate wake.
           getLogger().error("thread answer enqueue", error);
         });
+        dismissThreadPushes(context.actor, target);
         return { ok: true as const };
       }),
       markRead: authed.threads.markRead.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
-        await setThreadUnreadState(deps.prisma, context.actor, target, false);
+        if (await setThreadUnreadState(deps.prisma, context.actor, target, false)) {
+          dismissThreadPushes(context.actor, target);
+        }
         return { ok: true as const };
       }),
       markUnread: authed.threads.markUnread.handler(async ({ context, input }) => {
@@ -3019,7 +3049,12 @@ export function createRouter(deps: RouterDeps) {
       }),
       choose: authed.onboarding.choose.handler(async ({ context, input }) => {
         await chooseFocus(
-          { prisma: deps.prisma, events: deps.events, composio: deps.composio },
+          {
+            prisma: deps.prisma,
+            events: deps.events,
+            composio: deps.composio,
+            admetos: deps.connectors.managed("admetos"),
+          },
           context.actor,
           input.botId,
           input.optionId,
@@ -3828,11 +3863,14 @@ export function createRouter(deps: RouterDeps) {
     },
     notifications: {
       registerPush: authed.notifications.registerPush.handler(async ({ context, input }) => {
-        await savePushToken(deps.dataDir, context.actor.userId, input.token);
+        await savePushDevice(deps.dataDir, context.actor.userId, {
+          token: input.token,
+          hideContent: input.hideContent === true,
+        });
         return { ok: true as const };
       }),
-      unregisterPush: authed.notifications.unregisterPush.handler(async ({ context }) => {
-        await deletePushToken(deps.dataDir, context.actor.userId);
+      unregisterPush: authed.notifications.unregisterPush.handler(async ({ context, input }) => {
+        await deletePushDevice(deps.dataDir, context.actor.userId, input.token);
         return { ok: true as const };
       }),
     },

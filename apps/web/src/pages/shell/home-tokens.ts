@@ -33,12 +33,17 @@ export const HOME = {
   suggestionAvatarSize: 20,
 } as const;
 
-/** Rail geometry, shared with the navigator. */
+/**
+ * Rail geometry, shared with the navigator. The width and row pitch follow the
+ * window layout in styles.css. Adapted from yoji (Apache-2.0); see
+ * THIRD_PARTY_NOTICES.md.
+ */
 export const RAIL = {
-  width: 268,
-  navPitch: 38,
-  navFontSize: 13.5,
-  /** Also enforced in styles.css, which governs every lucide icon in a button. */
+  /** 200 below 1240px; the CSS in styles.css owns the breakpoint. */
+  width: 236,
+  navPitch: 30,
+  navFontSize: 13,
+  /** Also enforced in styles.css, which governs every icon in a button. */
   navIconSize: 15,
-  sectionFontSize: 11,
+  sectionFontSize: 12,
 } as const;

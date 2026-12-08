@@ -79,6 +79,8 @@ export const BotSchema = z.object({
   modelId: z.string().nullable(),
   thinkingLevel: ThinkingLevelSchema.nullable(),
   webhookConfigured: z.boolean(),
+  /** The Admetos agent id that vouches for an outside agent's profile; seeds its orb. */
+  admetosAgentId: z.string().nullable().optional(),
 });
 export type Bot = z.infer<typeof BotSchema>;
 
@@ -170,6 +172,7 @@ export const SpaceBotSchema = BotSchema.pick({
   preview: true,
   status: true,
   updatedAt: true,
+  admetosAgentId: true,
 });
 export type SpaceBot = z.infer<typeof SpaceBotSchema>;
 

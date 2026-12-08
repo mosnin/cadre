@@ -80,6 +80,7 @@ import {
   type Prisma,
   type PrismaClient,
   parseComputerMode,
+  RunHistoryWriteError,
   SpaceLimitError,
   type ThreadEvents,
 } from "@cadre/db";
@@ -454,7 +455,7 @@ export interface ExecutorDeps {
   jobs: JobPublisher;
   /** Messaging surface; absent means zero identity queries and no chat prompts. */
   messaging?: { hasIdentity(botId: string): Promise<boolean> };
-  listConnectedPluginSlugs?: (userId: string) => Promise<string[]>;
+  listConnectedPluginSlugs?: (userId: string, spaceId: string) => Promise<string[]>;
   /** Builtin web_search / web_fetch. Defaults to keyless HTTP when omitted. */
   web?: WebProvider;
   /**
@@ -478,10 +479,11 @@ export async function deferFutureRoutine(
 async function loadLivePluginSlugs(
   listConnectedPluginSlugs: ExecutorDeps["listConnectedPluginSlugs"],
   userId: string,
+  spaceId: string,
 ): Promise<{ ok: true; slugs: string[] } | { ok: false }> {
   if (!listConnectedPluginSlugs) return { ok: false };
   try {
-    return { ok: true, slugs: await listConnectedPluginSlugs(userId) };
+    return { ok: true, slugs: await listConnectedPluginSlugs(userId, spaceId) };
   } catch {
     return { ok: false };
   }
@@ -891,7 +893,10 @@ export function createRunExecutor(deps: ExecutorDeps) {
     },
 
     async continueRun(runId: string, workerId: string) {
-      const run = await deps.prisma.run.findUnique({ where: { id: runId } });
+      const run = await deps.prisma.run.findUnique({
+        where: { id: runId },
+        include: { bot: { select: { admetosPausedAt: true } } },
+      });
       if (!run) return;
       if (isTerminal(run.status as RunStatus)) return;
       const owner = await deps.prisma.user.findUnique({
@@ -899,6 +904,13 @@ export function createRunExecutor(deps: ExecutorDeps) {
         select: { suspendedAt: true },
       });
       if (!owner || owner.suspendedAt) {
+        await deps.prisma.$transaction((tx) =>
+          cancelUserRuns(tx, { userId: run.userId, id: run.id }),
+        );
+        return;
+      }
+      if (run.bot?.admetosPausedAt) {
+        // The agent's authority stopped it; nothing runs until a person resumes the bot.
         await deps.prisma.$transaction((tx) =>
           cancelUserRuns(tx, { userId: run.userId, id: run.id }),
         );
@@ -1136,7 +1148,11 @@ export function createRunExecutor(deps: ExecutorDeps) {
         );
         let liveSlugs: string[] = [];
         if (needsLivePluginSync(composioRows)) {
-          const listing = await loadLivePluginSlugs(deps.listConnectedPluginSlugs, run.userId);
+          const listing = await loadLivePluginSlugs(
+            deps.listConnectedPluginSlugs,
+            run.userId,
+            run.spaceId,
+          );
           if (listing.ok) {
             liveSlugs = listing.slugs;
             await persistLivePluginConnections(deps.prisma, run, composioRows, listing.slugs).catch(
@@ -4069,12 +4085,17 @@ export function createRunExecutor(deps: ExecutorDeps) {
               threadId: thread.id,
             });
           }
-          getLogger().error("run.execution.failed", {
-            "run.id": runId,
-            "error.message": message,
-            "error.stack":
-              error instanceof Error ? redactSecrets(error.stack ?? "", runSecrets) : undefined,
-          });
+          // A run cancelled mid-flight (stopped, deleted, paused) is refused history writes; not a failure.
+          const cancelled = error instanceof RunHistoryWriteError;
+          getLogger()[cancelled ? "info" : "error"](
+            cancelled ? "run.execution.cancelled" : "run.execution.failed",
+            {
+              "run.id": runId,
+              "error.message": message,
+              "error.stack":
+                error instanceof Error ? redactSecrets(error.stack ?? "", runSecrets) : undefined,
+            },
+          );
           const failed = await deps.events.finalizeRun({
             spaceId: run.spaceId,
             threadId: thread.id,

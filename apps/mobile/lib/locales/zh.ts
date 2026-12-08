@@ -51,6 +51,7 @@ export const ZH_MESSAGES: Record<string, string> = {
 
   "Company OS sign-in is available in the web app. Continue there to use your cloud workforce.":
     "请在网页应用中通过 Company OS 登录，继续使用您的云端劳动力。",
+  "Admetos sign-in is available in the web app.": "Admetos 登录仅在网页版中可用。",
   "Open Cadre": "打开 Cadre",
 
   " (unread)": "（未读）",
@@ -79,6 +80,8 @@ export const ZH_MESSAGES: Record<string, string> = {
   "Add thumbs-up": "点赞",
   "Add Treg": "添加 Treg",
   "Agent messages": "智能体消息",
+  "Hide message text": "隐藏消息内容",
+  "Show only New activity": "仅显示“新动态”",
   "Alerts from routines": "来自例行任务的提醒",
   "Allowed once": "已允许一次",
   "Allow once": "允许一次",

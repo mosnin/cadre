@@ -12,8 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@cadre/ui-web/directory/select";
+import { ChevronDown } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { rpc, withSpaceHeaders } from "../lib/rpc";
 

@@ -79,7 +79,14 @@ export function createCompanyOsCredential(auth: Auth, config: CompanyOsOAuthConf
     try {
       await lock.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [name]);
       held = true;
-      const token = await auth.api.getAccessToken({ body: { providerId: "company-os", userId } });
+      // Better Auth selects the account by its row id rather than by provider.
+      const account = await lock.query<{ id: string }>(
+        `SELECT id FROM account WHERE "userId" = $1 AND "providerId" = 'company-os' LIMIT 1`,
+        [userId],
+      );
+      const accountId = account.rows[0]?.id;
+      if (!accountId) throw new Error("Company OS account is not linked");
+      const token = await auth.api.getAccessToken({ body: { accountId, userId } });
       const identity = await companyOsIdentity(config, token.accessToken);
       return { token: token.accessToken, identity };
     } finally {

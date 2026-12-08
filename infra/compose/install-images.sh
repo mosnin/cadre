@@ -2,7 +2,9 @@
 
 set -Eeuo pipefail
 
-DOWNLOAD_BASE="${CADRE_DOWNLOAD_BASE:-https://raw.githubusercontent.com/mosnin/cadre/main/infra/compose}"
+# CI replaces this default with the download host's folder for the published commit, which holds
+# the files below and a SHA256SUMS list for them (docs/distribution.md).
+DOWNLOAD_BASE="${CADRE_DOWNLOAD_BASE:-https://downloads.cadre.example/install/current}"
 while [[ "$DOWNLOAD_BASE" == */ ]]; do
   DOWNLOAD_BASE="${DOWNLOAD_BASE%/}"
 done
@@ -18,6 +20,7 @@ readonly DOWNLOAD_BASE
 readonly COMPOSE_FILE="docker-compose.images.yml"
 readonly ENV_EXAMPLE=".env.images.example"
 readonly ENV_FILE=".env"
+readonly CHECKSUMS_FILE="SHA256SUMS"
 
 prepare_only=false
 skip_existing=false
@@ -41,9 +44,13 @@ for arg in "$@"; do
 done
 
 temporary_file=""
+checksums_file=""
 cleanup() {
   if [[ -n "$temporary_file" ]]; then
     rm -f -- "$temporary_file"
+  fi
+  if [[ -n "$checksums_file" ]]; then
+    rm -f -- "$checksums_file"
   fi
 }
 trap cleanup EXIT
@@ -58,6 +65,14 @@ for command_name in curl docker openssl; do
 done
 
 docker compose version >/dev/null 2>&1 || fail "the Docker Compose plugin is required."
+
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256_of() { sha256sum -- "$1" | awk '{print $1}'; }
+elif command -v shasum >/dev/null 2>&1; then
+  sha256_of() { shasum -a 256 -- "$1" | awk '{print $1}'; }
+else
+  fail "'sha256sum' or 'shasum' is required."
+fi
 
 # Optional proxy knobs from an existing .env (operators often set them there for
 # containers). Do not override values already present in the shell. Treat each
@@ -181,9 +196,22 @@ curl_download() {
   return 1
 }
 
+# The checksum list is fetched once, the first time a file is actually downloaded.
+expected_sha256() {
+  local filename="$1"
+  if [[ -z "$checksums_file" ]]; then
+    checksums_file=$(mktemp "./${CHECKSUMS_FILE}.tmp.XXXXXX")
+    if ! curl_download "${DOWNLOAD_BASE}/${CHECKSUMS_FILE}" "$checksums_file"; then
+      fail "could not download ${CHECKSUMS_FILE} from ${DOWNLOAD_BASE}."
+    fi
+  fi
+  awk -v name="$filename" '$2 == name || $2 == "*" name { print $1; exit }' "$checksums_file"
+}
+
 download() {
   local filename="$1"
   local url="${DOWNLOAD_BASE}/${filename}"
+  local expected actual
 
   if [[ "$skip_existing" == true && -e "$filename" ]]; then
     echo "Using local ${filename}"
@@ -194,6 +222,10 @@ download() {
   if ! curl_download "$url" "$temporary_file"; then
     fail "could not download ${filename} from ${url}. Set HTTP_PROXY/HTTPS_PROXY in the shell or .env (NO_PROXY for localhost), or pre-place the file and use --local."
   fi
+  expected=$(expected_sha256 "$filename")
+  [[ -n "$expected" ]] || fail "${CHECKSUMS_FILE} does not list ${filename}."
+  actual=$(sha256_of "$temporary_file")
+  [[ "$actual" == "$expected" ]] || fail "${filename} does not match its published checksum."
   mv -- "$temporary_file" "$filename"
   temporary_file=""
 }

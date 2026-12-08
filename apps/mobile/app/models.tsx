@@ -888,6 +888,7 @@ function createModelsStyles() {
       alignItems: "center",
       justifyContent: "center",
     },
+    // dot-policy: allow(radio control selected mark)
     radioDot: {
       width: 10,
       height: 10,

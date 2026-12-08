@@ -2,6 +2,7 @@ import { Children, Fragment, type ReactNode } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { mobileTokens } from "../lib/appearance";
 import { native, useThemedStyles } from "../lib/native";
+import * as icons from "./jiggicons";
 import { NativeSymbol } from "./native-symbol";
 
 /** Inset grouped list, in the style of the platform settings app. */
@@ -78,7 +79,7 @@ export function SettingsRow({
         </Text>
       ) : null}
       {trailing}
-      {checked ? <NativeSymbol ios="checkmark" android="checkmark" size={17} /> : null}
+      {checked ? <NativeSymbol ios="checkmark" icon={icons.checkmark} size={17} /> : null}
       {chevron ? <Text style={styles.chevron}>›</Text> : null}
     </>
   );

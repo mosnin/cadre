@@ -1,8 +1,9 @@
 import { Button, Input, Label } from "@cadre/ui-web";
 import { LoginSurface } from "@cadre/ui-web/directory/login-surface";
 import { SignUpForm } from "@cadre/ui-web/directory/signup-form";
+import { Eye, EyeOff } from "@cadre/ui-web/jiggicons";
+import { clearPreloaderFlag, setPreloaderFlag } from "@cadre/ui-web/preloader";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authClient } from "../lib/auth";
@@ -81,6 +82,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         return;
       }
       clearSpaceSelection();
+      // A sign-in (not a sign-up, which goes to onboarding) opens on the preloader.
+      if (mode !== "up") setPreloaderFlag();
       navigate(
         mode === "up" ? "/onboarding" : safeLoginReturn(loginParams.get("next")) + location.hash,
       );
@@ -91,7 +94,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     }
   }
 
-  if (capabilities?.provider === "convex-company-os") {
+  if (capabilities?.provider === "convex-company-os" || capabilities?.provider === "admetos") {
+    const admetos = capabilities.provider === "admetos";
     return (
       <AuthFrame
         title={title}
@@ -105,30 +109,52 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
           }
           setPending(true);
           setError(null);
+          // The sign-in finishes on Cadre's own origin, in this tab.
+          setPreloaderFlag();
           try {
-            const result = await authClient.signIn.oauth2({
-              providerId: "company-os",
+            const result = await authClient.signIn.social({
+              provider: admetos ? "admetos" : "company-os",
               callbackURL: new URL(safeLoginReturn(loginParams.get("next")), window.location.origin)
                 .href,
               errorCallbackURL: new URL("/login?error=oauth", window.location.origin).href,
             });
             if (result.error) {
-              setError(t`Could not start Company OS sign-in`);
+              clearPreloaderFlag();
+              setError(
+                admetos
+                  ? t`Could not start Admetos sign-in`
+                  : t`Could not start Company OS sign-in`,
+              );
               setPending(false);
             }
           } catch {
-            setError(t`Could not start Company OS sign-in`);
+            clearPreloaderFlag();
+            setError(
+              admetos ? t`Could not start Admetos sign-in` : t`Could not start Company OS sign-in`,
+            );
             setPending(false);
           }
         }}
       >
         <Button type="submit" disabled={pending} className={submitClass}>
-          {pending ? <Trans>Opening Company OS…</Trans> : <Trans>Continue with Company OS</Trans>}
+          {admetos ? (
+            pending ? (
+              <Trans>Opening Admetos…</Trans>
+            ) : (
+              <Trans>Continue with Admetos</Trans>
+            )
+          ) : pending ? (
+            <Trans>Opening Company OS…</Trans>
+          ) : (
+            <Trans>Continue with Company OS</Trans>
+          )}
         </Button>
         {error || loginParams.has("error") ? (
           <p role="alert" className="mt-4 text-sm text-destructive">
             {error ??
-              t`Sign-in was not completed. Check your verified Company OS account and try again.`}
+              (admetos
+                ? t`Sign-in was not completed. Check your verified Admetos account and try again.`
+                : t`Sign-in was not completed. Check your verified Company OS account and try again.`)}
           </p>
         ) : null}
       </AuthFrame>

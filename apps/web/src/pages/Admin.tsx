@@ -8,7 +8,7 @@ import {
   Textarea,
 } from "@cadre/ui-web";
 import { Table as DirectoryTable } from "@cadre/ui-web/directory/table";
-import { ArrowLeft, ArrowUpRight, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowSync, ArrowUpRight, ShieldCheckmark } from "@cadre/ui-web/jiggicons";
 import {
   Children,
   isValidElement,
@@ -72,7 +72,8 @@ export function AdminPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await authClient.signOut();
+      // Stay on Cadre: the claim code below must survive this sign-out.
+      const result = await authClient.signOut({ disableRedirect: true });
       if (result.error) throw new Error(result.error.message || "Could not sign out. Try again.");
       // Keep the one-time code in a fragment, never in server logs or persistent storage.
       const fragment = code ? `#${new URLSearchParams({ claim: code })}` : "";
@@ -106,7 +107,7 @@ export function AdminPage() {
       </header>
       {!access?.allowed ? (
         <main className="mx-auto max-w-md space-y-5 px-6 py-20">
-          <ShieldCheck className="size-8" />
+          <ShieldCheckmark animate="none" className="size-8" />
           <h1 className="text-2xl font-semibold">Admin access</h1>
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -203,7 +204,7 @@ export function AdminPage() {
             <div className="flex items-center justify-between gap-3">
               <h1 className="text-2xl font-semibold tracking-tight">{tab}</h1>
               <Button variant="outline" size="sm" onClick={refresh}>
-                <RefreshCw className="size-4" /> Refresh
+                <ArrowSync className="size-4" /> Refresh
               </Button>
             </div>
             {!access.fresh && (

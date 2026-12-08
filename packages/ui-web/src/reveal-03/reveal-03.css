@@ -1,0 +1,39 @@
+/*
+ * Reveal 03 for streaming agent text. Load globally.
+ */
+
+/* ---- spec, verbatim (specs/reveal-03-char-wave.md, section 7) ---- */
+[data-reveal-03] {
+  visibility: hidden;
+}
+
+/* ---- kit additions ---- */
+
+/*
+ * Map the wave to the product's accent token where the product defines its
+ * tokens (on :root or the theme class), for example:
+ *   :root { --reveal-03-wave: var(--accent); }
+ * The helper resolves it through its resolver span on <body>, so define it
+ * where <body> inherits it.
+ */
+
+/* Streaming container: keep the message's own line breaks while it streams. */
+.r03-stream {
+  white-space: pre-wrap;
+}
+
+/* Chunks flow inline with the text around them. SplitText wraps lines in
+   block elements; inside a streaming paragraph a chunk is part of a line,
+   not a line of its own, so its line wrappers stay inline. */
+.r03-chunk,
+.r03-chunk .line {
+  display: inline !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The adapter does not add the attribute under reduced motion; this only
+     guards markup that has it from staying hidden. */
+  [data-reveal-03] {
+    visibility: visible;
+  }
+}

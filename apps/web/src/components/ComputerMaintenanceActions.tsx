@@ -14,8 +14,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@cadre/ui-web";
+import { More } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { MoreHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { rpc } from "../lib/rpc";
 
@@ -120,7 +120,7 @@ export function ComputerMaintenanceActions({
           disabled={!children && busy && pending === null}
           render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" />}
         >
-          <MoreHorizontal />
+          <More />
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"

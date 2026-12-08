@@ -1,11 +1,55 @@
 import type { TransactionalEmail, TransactionalEmailProvider } from "@cadre/adapter-kit";
 import { emailAllowed, parseAllowlist, signupPolicyFromEnv } from "@cadre/core";
-import { bootstrapUserSpace, type PrismaClient } from "@cadre/db";
-import { betterAuth } from "better-auth";
+import {
+  admitMembershipChange,
+  bootstrapUserSpace,
+  type PrismaClient,
+  personalOrganizationSlug,
+} from "@cadre/db";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 import { bearer, genericOAuth, organization } from "better-auth/plugins";
+import {
+  ADMETOS_PROVIDER_ID,
+  ADMETOS_SCOPES,
+  type AdmetosOAuthConfig,
+  admetosDiscoveryUrl,
+  admetosIdentity,
+  admetosSubject,
+} from "./admetos.js";
+import {
+  admetosBackchannelLogout,
+  admetosOrgId,
+  admetosOrgMembershipVersion,
+  admetosOrgRole,
+  admetosPostLogoutRedirectURI,
+  admetosSid,
+} from "./admetos-logout.js";
 import { type CompanyOsOAuthConfig, companyOsIdentity, companyOsSubject } from "./company-os.js";
+
+export {
+  ADMETOS_APP_ID,
+  ADMETOS_PROVIDER_ID,
+  ADMETOS_SCOPES,
+  type AdmetosOAuthConfig,
+  admetosIdentity,
+  admetosOAuthFromEnv,
+  admetosSubject,
+} from "./admetos.js";
+export {
+  ADMETOS_BACKCHANNEL_LOGOUT_PATH,
+  admetosBackchannelLogoutURI,
+  admetosPostLogoutRedirectURI,
+} from "./admetos-logout.js";
+export {
+  ADMETOS_APP_AUDIENCE,
+  ADMETOS_READ_SCOPE,
+  ADMETOS_WRITE_SCOPE,
+  admetosAccess,
+  createAdmetosTokenVerifier,
+  looksLikeJwt,
+} from "./admetos-token.js";
 
 export {
   companyOsIdentity,
@@ -16,6 +60,8 @@ export {
 
 export interface AuthEnv {
   companyOsOAuth?: CompanyOsOAuthConfig;
+  /** Sign in with Admetos. Mutually exclusive with companyOsOAuth. */
+  admetosOAuth?: AdmetosOAuthConfig;
   secret: string;
   baseURL: string;
   webOrigin: string;
@@ -24,6 +70,7 @@ export interface AuthEnv {
   extraOrigins?: string[];
   email?: TransactionalEmailProvider;
   onEmailError?: (error: unknown) => void;
+  onLogoutError?: (error: unknown) => void;
   beforeDeleteUser?: (userId: string) => Promise<void>;
 }
 
@@ -45,6 +92,10 @@ export async function resolveSignupPolicy(
 }
 
 export function createAuth(prisma: PrismaClient, env: AuthEnv) {
+  if (env.companyOsOAuth && env.admetosOAuth) throw new Error("Choose one hosted sign-in provider");
+  // A hosted provider owns identity: local passwords are off and only verified emails register.
+  const hosted = Boolean(env.companyOsOAuth || env.admetosOAuth);
+  const hostedProviderId = env.admetosOAuth ? ADMETOS_PROVIDER_ID : "company-os";
   return betterAuth({
     appName: "Cadre",
     account: {
@@ -52,9 +103,15 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       accountLinking: {
         enabled: true,
         allowDifferentEmails: false,
-        // Hosted identity is verified by Company OS. Before linking, retire the
+        // Hosted identity is verified by the provider. Before linking, retire the
         // old local credential and every existing session to prevent pre-hijacking.
-        requireLocalEmailVerified: !env.companyOsOAuth,
+        requireLocalEmailVerified: !hosted,
+      },
+    },
+    session: {
+      // Set only at an Admetos sign-in, read only by back-channel logout.
+      additionalFields: {
+        admetosSid: { type: "string", required: false, input: false, returned: false },
       },
     },
     secret: env.secret,
@@ -62,7 +119,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     trustedOrigins: [env.webOrigin, env.baseURL, ...(env.extraOrigins ?? [])],
     database: prismaAdapter(prisma, { provider: "postgresql" }),
     emailAndPassword: {
-      enabled: !env.companyOsOAuth,
+      enabled: !hosted,
       // Signup policy is mutable deployment state, so the request hook below
       // enforces it instead of freezing an environment value at process start.
       disableSignUp: false,
@@ -124,8 +181,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                   clientSecret: env.companyOsOAuth.clientSecret,
                   authorizationUrl: `${env.companyOsOAuth.origin}/oauth/authorize`,
                   tokenUrl: `${env.companyOsOAuth.origin}/api/oauth/token`,
-                  issuer: env.companyOsOAuth.origin,
-                  requireIssuerValidation: true,
+                  redirectURI: hostedCallbackURL(env.baseURL, "company-os"),
+                  accountSubject: ({ profile }) => String(profile.id),
                   pkce: true,
                   authentication: "post",
                   scopes: ["context:read", "context:write", "branch:create"],
@@ -149,6 +206,48 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             }),
           ]
         : []),
+      ...(env.admetosOAuth
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: ADMETOS_PROVIDER_ID,
+                  clientId: env.admetosOAuth.clientId,
+                  clientSecret: env.admetosOAuth.clientSecret,
+                  discoveryUrl: admetosDiscoveryUrl(env.admetosOAuth),
+                  redirectURI: hostedCallbackURL(env.baseURL, ADMETOS_PROVIDER_ID),
+                  accountSubject: ({ profile }) => String(profile.id),
+                  pkce: true,
+                  authentication: "post",
+                  scopes: ADMETOS_SCOPES,
+                  // Signing out of Cadre continues to the issuer's end_session_endpoint, if it has one.
+                  postLogoutRedirectURI: admetosPostLogoutRedirectURI(env.webOrigin),
+                  getUserInfo: async (tokens) => {
+                    if (!tokens.accessToken) return null;
+                    const identity = await admetosIdentity(env.admetosOAuth!, tokens.accessToken);
+                    return {
+                      id: admetosSubject(env.admetosOAuth!, identity.sub),
+                      // A verified id_token must name the same subject as userinfo.
+                      sub: identity.sub,
+                      name: identity.name,
+                      email: identity.email.toLowerCase(),
+                      emailVerified: true,
+                    };
+                  },
+                },
+              ],
+            }),
+          ]
+        : []),
+      ...(env.companyOsOAuth
+        ? [hostedCallback("company-os", env.companyOsOAuth.origin, env.webOrigin)]
+        : []),
+      ...(env.admetosOAuth
+        ? [
+            hostedCallback(ADMETOS_PROVIDER_ID, env.admetosOAuth.issuer, env.webOrigin),
+            admetosBackchannelLogout(prisma, env.admetosOAuth, env.onLogoutError),
+          ]
+        : []),
       bearer(),
       organization({
         allowUserToCreateOrganization: false,
@@ -158,7 +257,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     hooks: {
       before: async (ctx) => {
         const path = String((ctx as { path?: string }).path ?? "");
-        if (env.companyOsOAuth && ctx.body && typeof ctx.body === "object") {
+        if (hosted && ctx.body && typeof ctx.body === "object") {
           for (const field of ["callbackURL", "errorCallbackURL", "newUserCallbackURL"] as const) {
             const value = (ctx.body as Record<string, unknown>)[field];
             if (value === undefined) continue;
@@ -194,13 +293,60 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     databaseHooks: {
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, ctx) => {
             const user = await prisma.user.findUnique({
               where: { id: session.userId },
               select: { suspendedAt: true },
             });
             if (!user || user.suspendedAt)
               throw new APIError("FORBIDDEN", { message: "This account is suspended." });
+            if (
+              env.admetosOAuth &&
+              ctx?.path?.startsWith("/callback/") &&
+              ctx.params?.id === ADMETOS_PROVIDER_ID
+            ) {
+              // The callback stored this sign-in's verified ID token just before opening the session.
+              const account = await prisma.account.findFirst({
+                where: { userId: session.userId, providerId: ADMETOS_PROVIDER_ID },
+                select: { idToken: true, accountId: true },
+              });
+              // Link the account's personal organization to the Admetos org this sign-in chose,
+              // so its events publish there when the event bus is configured.
+              const orgId = admetosOrgId(account?.idToken);
+              const issuer = env.admetosOAuth.issuer;
+              const admitted = await prisma.$transaction(async (tx) => {
+                // A token issued before the newest membership change Cadre applied
+                // (a removal, a demotion) links nothing and opens no session.
+                if (
+                  orgId &&
+                  account &&
+                  !(await admitMembershipChange(
+                    tx,
+                    { issuer, orgId, accountId: account.accountId },
+                    admetosOrgMembershipVersion(account.idToken),
+                  ))
+                )
+                  return false;
+                await tx.organization.updateMany({
+                  where: {
+                    slug: personalOrganizationSlug(session.userId),
+                    members: { some: { userId: session.userId, role: "owner" } },
+                  },
+                  data: {
+                    admetosIssuer: orgId ? issuer : null,
+                    admetosOrgId: orgId,
+                    // An org's outside agents land with an owner who signed in (admetos-agents.ts).
+                    admetosOrgRole: orgId ? admetosOrgRole(account?.idToken) : null,
+                  },
+                });
+                return true;
+              });
+              if (!admitted)
+                throw new APIError("FORBIDDEN", {
+                  message: "Your organization membership changed. Sign in again.",
+                });
+              return { data: { ...session, admetosSid: admetosSid(account?.idToken) } };
+            }
             return { data: session };
           },
         },
@@ -208,7 +354,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       account: {
         create: {
           before: async (account) => {
-            if (env.companyOsOAuth && account.providerId === "company-os") {
+            if (hosted && account.providerId === hostedProviderId) {
               await prisma.$transaction([
                 prisma.session.deleteMany({ where: { userId: account.userId } }),
                 prisma.account.deleteMany({
@@ -224,7 +370,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         create: {
           before: async (user) => {
             if (
-              env.companyOsOAuth &&
+              hosted &&
               (!user.emailVerified ||
                 !emailAllowed(user.email, parseAllowlist(env.signupAllowlist)))
             ) {
@@ -241,6 +387,38 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
     },
   });
+}
+
+/**
+ * Identity providers keep the redirect URI they registered before Better Auth
+ * moved generic providers onto its core `/callback/:id` route.
+ */
+export function hostedCallbackURL(baseURL: string, providerId: string) {
+  return new URL(`/api/auth/oauth2/callback/${providerId}`, baseURL).href;
+}
+
+/**
+ * Routes the registered callback to Better Auth and requires the RFC 9207 `iss`
+ * parameter to name the pinned issuer before any state is read or code is
+ * exchanged. Better Auth only compares `iss` when it is present and only knows
+ * an issuer from discovery, which Company OS does not publish.
+ */
+function hostedCallback(providerId: string, issuer: string, webOrigin: string): BetterAuthPlugin {
+  const callbackPath = new RegExp(`^/api/auth/(?:oauth2/)?callback/${providerId}/?$`);
+  return {
+    id: `hosted-callback-${providerId}`,
+    onRequest: async (request) => {
+      const url = new URL(request.url);
+      if (!callbackPath.test(url.pathname)) return;
+      if (request.method === "GET" && url.searchParams.get("iss") !== issuer) {
+        const failure = new URL("/login", webOrigin);
+        failure.searchParams.set("error", "oauth");
+        return { response: Response.redirect(failure.href, 302) };
+      }
+      url.pathname = `/api/auth/callback/${providerId}`;
+      return { request: new Request(url, request) };
+    },
+  };
 }
 
 export function passwordResetEmail(

@@ -10,6 +10,9 @@
  * three stops as a gradient.
  */
 
+import { ORB_SIZES, type OrbSize, type OrbState } from "./agent-orb-palette.js";
+import { ACTIVE_RUN_STATUSES, PAUSED_BOT_STATUS } from "./run-state.js";
+
 export type OrbStops = [Rgb, Rgb, Rgb];
 type Rgb = [number, number, number];
 
@@ -107,6 +110,16 @@ function hexStop([r, g, b]: Rgb): string {
 }
 
 /**
+ * The agent orb's three stops from a chosen colour, in the shape the shared
+ * orb takes (`a` dominant, `b` the colour it drifts toward, `c` the light
+ * inner tint), as hex so the native orb can desaturate them when paused.
+ */
+export function orbSwatch(color: string): { a: string; b: string; c: string } {
+  const [mid, light, dark] = orbStops(color);
+  return { a: hexStop(mid), b: hexStop(dark), c: hexStop(light) };
+}
+
+/**
  * The two colours the ElevenLabs Orb takes. Dark first (the shader's "darker"
  * stop, next to black), then the pastel lift (next to white), so the official
  * black→uColor1→uColor2→white ramp is a hue gradient instead of neon on ink.
@@ -123,4 +136,24 @@ export function orbSeed(color: string): number {
     hash = (hash * 31 + color.charCodeAt(index)) >>> 0;
   }
   return hash;
+}
+
+/**
+ * The agent orb's state from a bot's listed status: a run in flight (or
+ * about to start) is the agent working, a paused agent is paused, and
+ * anything else, waiting on an answer included, is at rest.
+ */
+export function agentOrbState(status: string | undefined): OrbState {
+  if (status === PAUSED_BOT_STATUS) return "paused";
+  if (status === "waiting_input") return "idle";
+  return (ACTIVE_RUN_STATUSES as readonly string[]).includes(status ?? "") ? "working" : "idle";
+}
+
+/** The shared orb's eye geometry comes in fixed sizes; pick the closest to a box. */
+export function nearestOrbSize(size: number): OrbSize {
+  let best: OrbSize = ORB_SIZES[0];
+  for (const candidate of ORB_SIZES) {
+    if (Math.abs(candidate - size) < Math.abs(best - size)) best = candidate;
+  }
+  return best;
 }

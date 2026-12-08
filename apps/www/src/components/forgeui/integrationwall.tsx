@@ -1,32 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FaSlack } from "react-icons/fa6";
-import {
-  SiAirtable,
-  SiAsana,
-  SiCalendly,
-  SiClickup,
-  SiDiscord,
-  SiDropbox,
-  SiFigma,
-  SiGithub,
-  SiGmail,
-  SiGooglecalendar,
-  SiGoogledrive,
-  SiGooglesheets,
-  SiHubspot,
-  SiIntercom,
-  SiJira,
-  SiLinear,
-  SiNotion,
-  SiShopify,
-  SiStripe,
-  SiTrello,
-  SiTypeform,
-  SiZendesk,
-  SiZoom,
-} from "react-icons/si";
+import { type Brand, BrandLogo } from "../brand-logo";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -83,34 +58,34 @@ function FitScale({
 }
 
 type App = {
-  Icon?: React.ComponentType<{ className?: string }>;
+  brand?: Brand;
 };
 
 const APPS: App[] = [
-  { Icon: SiGmail },
-  { Icon: FaSlack },
-  { Icon: SiNotion },
-  { Icon: SiLinear },
-  { Icon: SiGithub },
-  { Icon: SiGooglecalendar },
-  { Icon: SiHubspot },
-  { Icon: SiStripe },
-  { Icon: SiJira },
-  { Icon: SiAsana },
-  { Icon: SiTrello },
-  { Icon: SiZoom },
-  { Icon: SiAirtable },
-  { Icon: SiDiscord },
-  { Icon: SiDropbox },
-  { Icon: SiGoogledrive },
-  { Icon: SiGooglesheets },
-  { Icon: SiIntercom },
-  { Icon: SiZendesk },
-  { Icon: SiShopify },
-  { Icon: SiClickup },
-  { Icon: SiCalendly },
-  { Icon: SiTypeform },
-  { Icon: SiFigma },
+  { brand: "gmail" },
+  { brand: "slack" },
+  { brand: "notion" },
+  { brand: "linear" },
+  { brand: "github" },
+  { brand: "googlecalendar" },
+  { brand: "hubspot" },
+  { brand: "stripe" },
+  { brand: "jira" },
+  { brand: "asana" },
+  { brand: "trello" },
+  { brand: "zoom" },
+  { brand: "airtable" },
+  { brand: "discord" },
+  { brand: "dropbox" },
+  { brand: "googledrive" },
+  { brand: "googlesheets" },
+  { brand: "intercom" },
+  { brand: "zendesk" },
+  { brand: "shopify" },
+  { brand: "clickup" },
+  { brand: "calendly" },
+  { brand: "typeform" },
+  { brand: "figma" },
 ];
 
 const IntegrationWall = () => {
@@ -126,13 +101,12 @@ const IntegrationWall = () => {
             style={{ transform: "rotateX(36deg) rotateZ(12deg) scale(1.02)" }}
           >
             {APPS.map((a, i) => {
-              const Icon = a.Icon;
               return (
                 <div
                   key={i}
                   className="flex size-16 items-center justify-center rounded-2xl bg-linear-to-b from-surface to-surface-soft shadow-[inset_0_1px_0_rgba(255,255,255,0.7),inset_0_0_0_1px_rgba(0,0,0,0.07),0_18px_22px_-8px_rgba(0,0,0,0.07)]"
                 >
-                  {Icon && <Icon className="size-7 text-ink/75" />}
+                  {a.brand && <BrandLogo brand={a.brand} className="size-7 text-ink/75" />}
                 </div>
               );
             })}

@@ -37,13 +37,15 @@ Preflight:
 Setup:
 
 1. Create the directory if needed and enter it.
-2. Download and inspect this installer (do not clone the repository):
-   https://raw.githubusercontent.com/mosnin/cadre/main/infra/compose/install-images.sh
+2. Download and inspect this installer and its checksum list (do not clone the repository), then
+   verify it with `sha256sum --check SHA256SUMS` (`shasum -a 256 --check` on macOS):
+   https://downloads.cadre.example/install/install-images.sh
+   https://downloads.cadre.example/install/SHA256SUMS
    If that host is unreachable, use a mirror URL (e.g. set `CADRE_INSTALLER_URL` to
-   `https://example.com/mirror/cadre/infra/compose/install-images.sh` and curl that instead).
+   `https://example.com/mirror/cadre/install/install-images.sh` and curl that instead).
 3. Run `bash install-images.sh --prepare-only`. It downloads the Compose and environment example
    files, then creates `.env` with all required random secrets when one does not already exist.
-   Optional: set `CADRE_DOWNLOAD_BASE` to a generic mirror of `infra/compose`, and/or use
+   Optional: set `CADRE_DOWNLOAD_BASE` to a mirror of one `install/<commit>/` download folder, and/or use
    `--local` / `CADRE_DOWNLOAD_SKIP_EXISTING=1` when Compose files are already present locally.
    See docs/self-host.md (Restricted networks / mirror downloads).
 4. Preserve existing values. Keep `SANDBOX_PROVIDER=docker` unless I chose a remote computer
@@ -67,7 +69,7 @@ Use this for development, Docker sandboxes on the host, or Electron.
 ```text
 Set up Cadre locally and leave it running in a usable state.
 
-Repository: https://github.com/mosnin/cadre.git
+Repository (private; needs read access): https://github.com/mosnin/cadre.git
 
 Work like a careful onboarding engineer: perform the setup yourself, explain only decisions or blockers, and verify the product through the UI rather than stopping after dependency installation.
 

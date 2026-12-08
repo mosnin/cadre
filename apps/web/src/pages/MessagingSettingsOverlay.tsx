@@ -13,8 +13,8 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@cadre/ui-web";
+import { Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { providerLabel } from "../lib/messaging";
@@ -95,7 +95,7 @@ export function MessagingSettingsOverlay({ onClose }: { onClose: () => void }) {
             aria-label={t`Close messaging settings`}
             render={<Button variant="ghost" size="icon-sm" />}
           >
-            <XIcon />
+            <Dismiss />
           </DialogClose>
         </div>
 

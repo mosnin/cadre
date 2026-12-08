@@ -1,7 +1,8 @@
 "use client";
 // beui.dev/components/agents/code-block
 
-import { Check, Copy } from "lucide-react";
+import { playIconSound, usePlayWhen } from "@cadre/ui-web/icon-play";
+import { Checkmark, Copy } from "@cadre/ui-web/jiggicons";
 import { motion, useReducedMotion } from "motion/react";
 import {
   type ReactNode,
@@ -49,6 +50,7 @@ export function CodeBlock({
   const viewportRef = useRef<HTMLDivElement>(null);
   const copyTimer = useRef<number | undefined>(undefined);
   const [copied, setCopied] = useState(false);
+  const copiedRef = usePlayWhen(copied);
   const streaming = status === "streaming";
   const tokens = useAgentCodeTokens(code, language);
   const highlighted = useMemo(() => new Set(highlightLines), [highlightLines]);
@@ -93,6 +95,7 @@ export function CodeBlock({
       return;
     }
 
+    playIconSound(Copy);
     setCopied(true);
     if (copyTimer.current) window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
@@ -123,7 +126,11 @@ export function CodeBlock({
             transition={SPRING_PRESS}
             className="rk-chat-markdown-copy ml-auto grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-background/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {copied ? <Check className="size-[18px]" /> : <Copy className="size-[18px]" />}
+            {copied ? (
+              <Checkmark ref={copiedRef} className="size-[18px]" />
+            ) : (
+              <Copy className="size-[18px]" />
+            )}
           </motion.button>
         ) : null}
       </div>

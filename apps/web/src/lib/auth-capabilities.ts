@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 export interface AuthCapabilities {
-  provider: "local" | "convex-company-os";
+  provider: "local" | "convex-company-os" | "admetos";
   hosted?: boolean;
   webOrigin?: string;
   companyOsOrigin: string | null;
@@ -42,4 +42,9 @@ export function useAuthCapabilities() {
 export function safeLoginReturn(value: string | null) {
   if (!value || !/^\/app(?:\/|\?|$)/.test(value) || /[\\\r\n]/.test(value)) return "/app";
   return value;
+}
+
+/** A hosted provider owns sign-in: there is no local password or sign-up form. */
+export function isHostedSignIn(capabilities: AuthCapabilities | undefined) {
+  return Boolean(capabilities && capabilities.provider !== "local");
 }

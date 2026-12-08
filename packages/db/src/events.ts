@@ -11,6 +11,8 @@ import {
   sanitizeJsonValue,
 } from "@cadre/core";
 import { getLogger } from "@cadre/logging";
+import { cadreLink, cadreUrn } from "./admetos-objects.js";
+import { admetosEventPublishingEnabled, enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { Prisma, PrismaClient } from "./client.js";
 import { expireComputerExecutionLeases } from "./computers.js";
 import {
@@ -1307,7 +1309,7 @@ export async function appendEventInTransaction(
   await assertRunCanWriteHistory(tx, input.runId);
   // Unpaired UTF-16 surrogates (e.g. a split emoji high half) are invalid JSON for Postgres.
   const payload = sanitizeJsonValue(input.payload);
-  return tx.event.create({
+  const event = await tx.event.create({
     data: {
       spaceId: input.spaceId,
       threadId: input.threadId,
@@ -1318,6 +1320,37 @@ export async function appendEventInTransaction(
       runId: input.runId,
     },
   });
+  const runUrn = event.runId ? cadreUrn("run", event.runId) : null;
+  if ((event.type === "run.completed" || event.type === "run.failed") && event.runId && runUrn) {
+    const run = admetosEventPublishingEnabled()
+      ? await tx.run.findUnique({ where: { id: event.runId }, select: { routineId: true } })
+      : null;
+    await enqueueAdmetosEvent(tx, {
+      type: event.type,
+      sourceId: event.id,
+      occurredAt: event.createdAt,
+      spaceId: event.spaceId,
+      subject: runUrn,
+      actor: { type: "agent", id: event.botId },
+      object: {
+        is: "run",
+        title: "Run",
+        state: event.type === "run.completed" ? "succeeded" : "failed",
+      },
+      links: [
+        cadreLink("part_of", "conversation", event.threadId),
+        cadreLink("about", "bot", event.botId),
+        cadreLink("from", "routine", run?.routineId),
+      ].filter((link) => link !== null),
+      data: {
+        runId: event.runId,
+        agentId: event.botId,
+        threadId: event.threadId,
+        spaceId: event.spaceId,
+      },
+    });
+  }
+  return event;
 }
 
 async function notifyRealtime(

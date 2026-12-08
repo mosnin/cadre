@@ -222,7 +222,7 @@ describe("Android mobile platform contract", () => {
     expect(index).toContain("muted={!bot.notifyOnFinish}");
     expect(thread).toContain("muted={!currentBot.notifyOnFinish}");
     expect(avatar).toContain('accessibilityLabel={t("Notifications silenced")}');
-    expect(avatar).toContain('android="notifications-off"');
+    expect(avatar).toContain("icon={icons.alertOff}");
     expect(thread.match(/muted=\{/g)).toHaveLength(1);
   });
 });

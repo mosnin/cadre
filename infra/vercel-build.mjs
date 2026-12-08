@@ -36,6 +36,10 @@ await writeFile(
         dest: `${runtime.origin}/${prefix}/$1`,
         headers: { "cache-control": "private, no-store", "x-vercel-enable-rewrite-caching": "0" },
       })),
+      {
+        src: "/\\.well-known/admetos-app\\.json",
+        dest: `${runtime.origin}/.well-known/admetos-app.json`,
+      },
       ...(marketing
         ? [
             { src: "/", dest: `${marketing.origin}/` },

@@ -15,7 +15,12 @@ interface WorkflowJob {
 }
 
 const workflow = parse(workflowText) as {
-  jobs: { validate: WorkflowJob; build: WorkflowJob; publish: WorkflowJob };
+  jobs: {
+    validate: WorkflowJob;
+    build: WorkflowJob;
+    publish: WorkflowJob;
+    downloads: WorkflowJob & { permissions?: Record<string, string>; env?: Record<string, string> };
+  };
 };
 
 describe("server image publish workflow", () => {
@@ -52,5 +57,30 @@ describe("server image publish workflow", () => {
     for (const match of workflowText.matchAll(/uses:\s+([^\s#]+)/g)) {
       expect(match[1], match[1]).toMatch(/@[0-9a-f]{40}$/);
     }
+  });
+
+  it("publishes the installer and release list to the download host, not the repository", () => {
+    const downloads = workflow.jobs.downloads;
+    expect(downloads.needs).toBe("publish");
+    expect(downloads.if).toBe("github.event_name == 'push'");
+    expect(downloads.permissions).toEqual({ contents: "read" });
+    for (const secret of [
+      "CADRE_DOWNLOADS_URL",
+      "R2_ACCOUNT_ID",
+      "R2_BUCKET",
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY",
+    ]) {
+      expect(downloads.env?.[secret]).toBe(`\${{ secrets.${secret} }}`);
+    }
+    expect(workflowText).toContain(
+      "format('CADRE_DOWNLOADS_URL={0}', secrets.CADRE_DOWNLOADS_URL)",
+    );
+    expect(workflowText).toContain(
+      'scripts/publish-downloads.sh "$entry" install SHA256SUMS install-images.sh',
+    );
+    expect(workflowText).toContain('scripts/publish-downloads.sh "$list" server releases.txt');
+    expect(workflowText).toContain("https://downloads.cadre.example/install/current");
+    expect(workflowText).not.toMatch(/raw\.githubusercontent|r2\.cloudflarestorage\.com/);
   });
 });

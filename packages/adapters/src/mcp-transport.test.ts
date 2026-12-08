@@ -144,7 +144,14 @@ describe("MCP transport seam", () => {
       access_token: "fresh-access",
       refresh_token: "rotated-refresh",
     });
-    expect(persisted).toHaveLength(1);
+    // The SDK binds the client registration to its issuer (a write), then persists the rotation.
+    expect(persisted.at(-1)).toMatchObject({
+      oauth: {
+        clientInformation: { client_id: "client-1", issuer: "https://auth.example.test" },
+        tokens: { access_token: "fresh-access", refresh_token: "rotated-refresh" },
+      },
+    });
+    expect(persisted.length).toBeLessThanOrEqual(2);
     await session.close();
   });
 

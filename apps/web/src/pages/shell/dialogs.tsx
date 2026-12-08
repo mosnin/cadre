@@ -17,8 +17,9 @@ import {
   DialogTitle,
   Input,
 } from "@cadre/ui-web";
+import { playIconSound } from "@cadre/ui-web/icon-play";
+import { Delete, Lock } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Lock } from "lucide-react";
 import { useId, useState } from "react";
 
 /** Each dialog is mounted only while open, so `open` is always true and the
@@ -59,12 +60,7 @@ export function NewSpaceDialog({
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5">
-            <Lock
-              size={17}
-              strokeWidth={1.8}
-              className="text-muted-foreground"
-              aria-hidden="true"
-            />
+            <Lock animate="none" size={17} className="text-muted-foreground" />
             <Trans>New space</Trans>
           </DialogTitle>
         </DialogHeader>
@@ -287,6 +283,7 @@ export function DeleteBotDialog({
             variant="destructive"
             disabled={deleting}
             onClick={() => {
+              playIconSound(Delete);
               setDeleting(true);
               setError(null);
               void onConfirm(deleteMemories).catch((err: unknown) => {
@@ -338,6 +335,7 @@ export function DeleteItemDialog({
             variant="destructive"
             disabled={deleting}
             onClick={() => {
+              playIconSound(Delete);
               setDeleting(true);
               setError(null);
               void onConfirm().catch((err: unknown) => {

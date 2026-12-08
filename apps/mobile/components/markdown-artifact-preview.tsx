@@ -9,6 +9,7 @@ import {
 } from "../lib/artifact-open";
 import { useI18n } from "../lib/i18n";
 import { useResolvedAppearance } from "../lib/native";
+import * as icons from "./jiggicons";
 import { NativeSymbol } from "./native-symbol";
 
 export type MarkdownArtifactPreviewTarget = {
@@ -96,7 +97,7 @@ export function MarkdownArtifactPreview({
           >
             <NativeSymbol
               ios="square.and.arrow.up"
-              android="share-social-outline"
+              icon={icons.share}
               size={19}
               color={tokens.mutedForeground}
             />
@@ -107,7 +108,12 @@ export function MarkdownArtifactPreview({
             onPress={onClose}
             style={{ padding: 10 }}
           >
-            <NativeSymbol ios="xmark" android="close" size={19} color={tokens.mutedForeground} />
+            <NativeSymbol
+              ios="xmark"
+              icon={icons.dismiss}
+              size={19}
+              color={tokens.mutedForeground}
+            />
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 28 }}>

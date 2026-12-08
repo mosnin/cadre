@@ -123,10 +123,11 @@ npm i lucide-react clsx tailwind-merge
 ```
 
 Each one is a new dependency on a static marketing site, so it has to be paid for by something a
-visitor can feel. The four shipped illustrations need `motion`, `react-icons`, `clsx`, and
+visitor can feel. The four shipped illustrations need `motion`, `clsx`, and
 `tailwind-merge`, and those are now in `apps/www`. `gsap` and `@gsap/react` are not — nothing that
-ships uses them, so they stay out. Lucide icons come through `react-icons/lu` rather than a second
-`lucide-react` dependency.
+ships uses them, so they stay out. Icons are Jiggicons from `@cadre/ui-web/jiggicons`, and the
+integration wall's brand marks are inline paths in `brand-logo.tsx`, so `react-icons` and
+`lucide-react` are not dependencies.
 
 ## What ships where
 
@@ -192,9 +193,9 @@ An illustration that has not been adapted is worse than no illustration. Before 
    its own palette and it will not match.
 2. **Monochrome plus one.** Ink and greys carry the structure; blue is the single accent. Bot
    identity colours are the only other colour allowed, and they come from `DEMO_ROSTER`.
-3. **Correct icons, every time.** `lucide-react` only, matched to the actual concept — a schedule is
-   a calendar, a model is not a lightning bolt. No `react-icons` brand glyphs for companies we do
-   not integrate with.
+3. **Correct icons, every time.** Jiggicons only (`@cadre/ui-web/jiggicons`), matched to the actual
+   concept: a schedule is a calendar, a model is not a lightning bolt. Brand marks only for tools
+   we integrate with, added to `brand-logo.tsx`.
 4. **Real nouns.** Labels come from the product: bot names from `DEMO_ROSTER`, real routine names,
    real tool names. No "Lorem", no "Acme", no invented metrics.
 5. **Motion is subordinate.** It plays once on entry, it loops slowly or not at all, and it never
@@ -214,7 +215,8 @@ Vendored from ForgeUI (option A), with the maintainer's sign-off on the `AGENTS.
 third-party-registry exception. What that cost, recorded plainly:
 
 - New dependencies in `apps/www`, which previously had none of them: `motion`, `react-icons`,
-  `clsx`, `tailwind-merge`.
+  `clsx`, `tailwind-merge`. `react-icons` has since gone: icons are Jiggicons and the brand marks
+  are inline paths.
 - Four third-party component files now live in the tree. Each was read in full before committing.
 - `apps/www/components.json` carries the registry config; the token stays in `.env.local`.
 
@@ -228,9 +230,9 @@ Every vendored file was then adapted rather than dropped in as-is:
 - `timeline` lost its Gantt placeholder rows for named routines on a weekday ruler, with roster bot
   colours and a blue "now" playhead instead of an orange one.
 - `handoffmenu` was rebuilt from a list of rival AI coding tools into the approvals list, with
-  lucide icons via `react-icons/lu` and a `Done` / `Asks you` distinction.
+  Jiggicons and a `Done` / `Asks you` distinction.
 - `integrationwall` swapped Spotify, Twitch and Vimeo for tools a bot would actually be pointed at,
-  rendered monochrome instead of in brand colours.
+  rendered monochrome instead of in brand colours, from inline paths in `brand-logo.tsx`.
 - `timeline` and `handoffmenu` take their visible strings as props so all four locales are covered.
 - `timeline` rows were re-spaced and its bottom fade dropped so all three routines read in full at
   card width.

@@ -69,6 +69,25 @@ describe("resolveUpdaterConfig", () => {
     );
   });
 
+  it("reads releases from the download host only when one is configured", () => {
+    expect(resolveUpdaterConfig(base).releasesUrl).toBeNull();
+    expect(resolveUpdaterConfig({ ...base, CADRE_DOWNLOADS_URL: "" }).releasesUrl).toBeNull();
+    expect(
+      resolveUpdaterConfig({ ...base, CADRE_DOWNLOADS_URL: "https://downloads.cadre.example/" })
+        .releasesUrl,
+    ).toBe("https://downloads.cadre.example/server/releases.txt");
+    for (const value of [
+      "http://downloads.cadre.example",
+      "https://user:pass@downloads.cadre.example",
+      "https://downloads.cadre.example/?v=1",
+      "downloads.cadre.example",
+    ]) {
+      expect(() => resolveUpdaterConfig({ ...base, CADRE_DOWNLOADS_URL: value }), value).toThrow(
+        /CADRE_DOWNLOADS_URL/,
+      );
+    }
+  });
+
   it("refuses a port that is not a port", () => {
     expect(() => resolveUpdaterConfig({ ...base, CADRE_UPDATER_PORT: "0" })).toThrow(/port/);
     expect(() => resolveUpdaterConfig({ ...base, CADRE_UPDATER_PORT: "seven" })).toThrow(/port/);

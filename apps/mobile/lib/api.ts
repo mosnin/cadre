@@ -24,6 +24,7 @@ import * as SecureStore from "expo-secure-store";
 import { defaultApiBase, type EndpointResult, normalizeApiBase } from "./endpoint";
 import { t } from "./i18n";
 import { resumeLiveNotifications } from "./live-notifications";
+import { loadRegisteredPushToken, saveRegisteredPushToken } from "./push-device";
 import {
   clearSessionToken,
   loadSessionToken,
@@ -329,7 +330,7 @@ export function signUp(email: string, password: string, name: string) {
 export type PasswordResetCapabilities = {
   passwordReset: boolean;
   resetUrl: string | null;
-  provider?: "local" | "convex-company-os";
+  provider?: "local" | "convex-company-os" | "admetos";
   webOrigin?: string;
 };
 
@@ -362,7 +363,12 @@ export async function changePassword(currentPassword: string, newPassword: strin
 }
 
 export async function signOut() {
-  await rpc("notifications/unregisterPush").catch(() => undefined);
+  // Only this device stops receiving pushes; the account's other phones stay signed in.
+  const pushToken = await loadRegisteredPushToken();
+  await rpc("notifications/unregisterPush", pushToken ? { token: pushToken } : {}).catch(
+    () => undefined,
+  );
+  await saveRegisteredPushToken(null);
   const headers = await authHeaders();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), RPC_TIMEOUT_MS);
@@ -468,7 +474,7 @@ export type MobileBot = Pick<
   | "updatedAt"
   | "computerMode"
 > &
-  Partial<Pick<Bot, "parentBotId" | "spaceId">>;
+  Partial<Pick<Bot, "parentBotId" | "spaceId" | "admetosAgentId">>;
 
 export type MobileBotSection = BotSection;
 

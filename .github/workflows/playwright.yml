@@ -94,6 +94,7 @@ jobs:
         id: playwright_tests
         env:
           PLAYWRIGHT_PRODUCTION: "1"
+          JIGGICONS_LICENSE_KEY: ${{ secrets.JIGGICONS_LICENSE_KEY }}
           COMPONENT_BUILD_RECEIPT: "1"
           SANDBOX_TEST_PROVIDER: ${{ inputs.sandbox_provider }}
           E2B_API_KEY: ${{ inputs.sandbox_provider == 'e2b' && secrets.E2B_API_KEY || '' }}

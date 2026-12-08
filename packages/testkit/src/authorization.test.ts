@@ -63,6 +63,39 @@ describeWithDatabase("API authorization and resource isolation", () => {
     expect(allowed.name).toBe("Trusted origin");
   });
 
+  it("serves an outside person only in-process, within their access and their spaces", async () => {
+    const cookie = await signup(app, `outside-${stamp}@cadre.test`, "Outside test");
+    const other = await signup(app, `outside-other-${stamp}@cadre.test`, "Outside other");
+    const actor = await rpc<Actor>(app, cookie, "me");
+    const otherActor = await rpc<Actor>(app, other, "me");
+    const asOutside = (procedure: string, spaceId: string, scope: string, body: unknown = {}) =>
+      handles.app.request(
+        `/rpc/${procedure}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ json: body }),
+        },
+        { cadreExternal: { userId: actor.userId, spaceId, scope } },
+      );
+    const me = await asOutside("me", actor.spaceId, "cadre:read");
+    expect(me.status).toBe(200);
+    expect(((await me.json()) as { json: Actor }).json).toMatchObject({
+      userId: actor.userId,
+      spaceId: actor.spaceId,
+    });
+    expect(me.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(me.headers.get("x-frame-options")).toBe("DENY");
+    expect(me.headers.get("strict-transport-security")).toContain("max-age=31536000");
+    // Read access cannot write; another member's space is refused.
+    expect(
+      (await asOutside("bots/create", actor.spaceId, "cadre:read", botInput("No"))).status,
+    ).toBe(403);
+    expect((await asOutside("me", otherActor.spaceId, "cadre:read")).status).toBe(401);
+    // Over the network the same request has no credential at all.
+    expect((await app.request("/rpc/me", { method: "POST", body: "{}" })).status).toBe(401);
+  });
+
   it("rejects unauthenticated calls to every protected RPC family", async () => {
     const calls = exhaustiveProtectedCalls([
       ["me"],
@@ -155,6 +188,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["bots/update", { botId: "missing-bot", name: "Nope" }],
       ["bots/archive", { botId: "missing-bot" }],
       ["bots/restore", { botId: "missing-bot" }],
+      ["bots/resume", { botId: "missing-bot" }],
       ["bots/remove", { botId: "missing-bot" }],
       ["groups/create", { name: "Nope", botIds: ["missing-a", "missing-b"] }],
       ["groups/list"],
@@ -373,6 +407,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["bots/update", { botId: ownerBot.id, name: "Stolen Bot" }],
       ["bots/archive", { botId: ownerBot.id }],
       ["bots/restore", { botId: ownerBot.id }],
+      ["bots/resume", { botId: ownerBot.id }],
       ["threads/get", { botId: ownerBot.id }],
       ["threads/messages", { botId: ownerBot.id, before: 1 }],
       ["threads/subscribe", { botId: ownerBot.id, cursor: -1 }],

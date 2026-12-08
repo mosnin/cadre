@@ -5,8 +5,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@cadre/ui-web";
+import { Add, Camera, Document, Image } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Camera, File, Image, Plus } from "lucide-react";
 import type { RefObject } from "react";
 
 export function AttachmentMenu({
@@ -59,7 +59,7 @@ export function AttachmentMenu({
             />
           }
         >
-          <Plus size={17} strokeWidth={1.8} />
+          <Add size={17} />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="min-w-56 rounded-3xl p-2">
           <DropdownMenuItem className="min-h-12 gap-3 rounded-2xl" onClick={() => pick("image")}>
@@ -71,7 +71,7 @@ export function AttachmentMenu({
             <Trans>Take photo</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem className="min-h-12 gap-3 rounded-2xl" onClick={() => pick("file")}>
-            <File size={19} />
+            <Document size={19} />
             <Trans>Choose file</Trans>
           </DropdownMenuItem>
         </DropdownMenuContent>

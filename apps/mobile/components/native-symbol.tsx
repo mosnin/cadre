@@ -1,17 +1,20 @@
-import Ionicons from "@react-native-vector-icons/ionicons";
 import { SymbolView } from "expo-symbols";
-import type { ComponentProps } from "react";
+import type { JiggiconData } from "jiggicons";
 import type { ColorValue } from "react-native";
 import { useMobileTokens } from "../lib/native";
+import { Icon } from "./icon";
 
+/** System chrome: an SF Symbol on iOS, the same concept as a Jiggicon elsewhere. */
 export function NativeSymbol({
   ios,
-  android,
+  icon,
+  solid,
   size = 18,
   color,
 }: {
   ios: string;
-  android: ComponentProps<typeof Ionicons>["name"];
+  icon: JiggiconData;
+  solid?: boolean;
   size?: number;
   color?: ColorValue;
 }) {
@@ -24,7 +27,8 @@ export function NativeSymbol({
       tintColor={tint}
       weight="medium"
       resizeMode="scaleAspectFit"
-      fallback={<Ionicons name={android} size={size} color={tint} />}
+      // PlatformColor only exists on iOS, so off iOS the tint is a token string.
+      fallback={<Icon icon={icon} size={size} color={String(tint)} solid={solid} />}
     />
   );
 }

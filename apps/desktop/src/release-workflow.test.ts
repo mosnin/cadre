@@ -8,6 +8,7 @@ const workflow = readFileSync(
 );
 
 const expression = (inner: string) => `\${{ ${inner} }}`;
+const shellVariable = (inner: string) => `\${${inner}}`;
 
 describe("desktop release workflow", () => {
   it("cannot execute contributor pull-request code with release credentials", () => {
@@ -74,14 +75,43 @@ describe("desktop release workflow", () => {
     expect(workflow).toContain("feeds+=(release-artifacts/latest.yml)");
   });
 
-  it("pins every platform update feed to the official GitHub owner and repo", () => {
-    expect(workflow).toContain('grep -Fqx "provider: github"');
-    expect(workflow).toContain('grep -Fqx "owner: mosnin"');
-    expect(workflow).toContain('grep -Fqx "repo: cadre"');
-    expect(workflow).toContain("Verify Linux update feed is pinned to the official GitHub channel");
+  it("pins every platform update feed to the Cadre download host, never GitHub", () => {
+    expect(workflow).not.toContain("provider: github");
+    expect(workflow).not.toMatch(/owner: mosnin|repo: cadre/);
+    expect(workflow.match(/"-c\.publish\.url=\$\{CADRE_DOWNLOADS_URL\}\/desktop"/g)).toHaveLength(
+      3,
+    );
+    expect(workflow).toContain('grep -Fqx "provider: generic"');
+    expect(workflow).toContain(`grep -Fqx "url: ${shellVariable("CADRE_DOWNLOADS_URL")}/desktop"`);
+    expect(workflow).toContain('"url: $($env:CADRE_DOWNLOADS_URL)/desktop"');
+    expect(workflow).toContain("Verify Linux update feed is pinned to the Cadre download host");
     expect(workflow).toContain("Windows update config missing");
     expect(workflow).toContain("RELEASE_VERSION:");
     expect(workflow).toContain('grep -Fqx "version: $RELEASE_VERSION"');
+  });
+
+  it("reads the download host and bucket only from named secrets", () => {
+    for (const secret of [
+      "CADRE_DOWNLOADS_URL",
+      "R2_ACCOUNT_ID",
+      "R2_BUCKET",
+      "R2_ACCESS_KEY_ID",
+      "R2_SECRET_ACCESS_KEY",
+    ]) {
+      expect(workflow).toContain(`${secret}: ${expression(`secrets.${secret}`)}`);
+    }
+    expect(workflow).not.toMatch(/r2\.cloudflarestorage\.com|r2\.dev/);
+  });
+
+  it("uploads installers before the checksums and feeds that point at them", () => {
+    expect(workflow).toContain("pointers=(SHA256SUMS latest-mac.yml latest-linux.yml)");
+    expect(workflow).toContain("pointers+=(latest.yml)");
+    expect(workflow).toContain(
+      `scripts/publish-downloads.sh release-artifacts desktop "${shellVariable("pointers[@]")}"`,
+    );
+    expect(workflow.indexOf("scripts/publish-downloads.sh")).toBeLessThan(
+      workflow.indexOf("gh release create"),
+    );
   });
 
   it("publishes only a complete stable, upgrade-only feed", () => {

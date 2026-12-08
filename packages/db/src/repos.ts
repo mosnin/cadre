@@ -6,7 +6,9 @@ import {
   type MessageBlock,
   type SpaceBot,
 } from "@cadre/contracts";
-import { isUserFacingPeerCallback, userVisibleMessages } from "@cadre/core";
+import { isUserFacingPeerCallback, PAUSED_BOT_STATUS, userVisibleMessages } from "@cadre/core";
+import { cadreLink, cadreUrn, governAgentLink } from "./admetos-objects.js";
+import { enqueueAdmetosEvent } from "./admetos-outbox.js";
 import type { PrismaClient } from "./client.js";
 import { type ComputerMode, ensureComputerRecord, parseComputerMode } from "./computers.js";
 import { createThreadMessageInTransaction } from "./messages.js";
@@ -41,6 +43,8 @@ function mapBot(
     modelId?: string | null;
     thinkingLevel?: string | null;
     webhookSecretId?: string | null;
+    admetosPausedAt?: Date | null;
+    admetosAgentId?: string | null;
   },
   preview = "",
   status = "idle",
@@ -65,7 +69,7 @@ function mapBot(
     memoryScope: bot.memoryScope as "isolated" | "shared" | null,
     threadId: bot.thread.id,
     preview,
-    status,
+    status: bot.admetosPausedAt ? PAUSED_BOT_STATUS : status,
     computerMode: bot.computer ? parseComputerMode(bot.computer.scope) : "team",
     createdAt: bot.createdAt.toISOString(),
     updatedAt: bot.updatedAt.toISOString(),
@@ -75,6 +79,7 @@ function mapBot(
     modelId: bot.modelId ?? null,
     thinkingLevel: (bot.thinkingLevel as Bot["thinkingLevel"]) ?? null,
     webhookConfigured: Boolean(bot.webhookSecretId),
+    ...(bot.admetosAgentId ? { admetosAgentId: bot.admetosAgentId } : {}),
   };
 }
 
@@ -116,6 +121,7 @@ export function createRepos(prisma: PrismaClient) {
         pinned: true,
         sectionId: true,
         updatedAt: true,
+        admetosAgentId: true,
         thread: {
           select: {
             unread: true,
@@ -145,6 +151,7 @@ export function createRepos(prisma: PrismaClient) {
         preview: previewFromBlocks(bot.thread.messages[0]?.blocks),
         status: bot.runs[0]?.status ?? "idle",
         updatedAt: bot.updatedAt.toISOString(),
+        ...(bot.admetosAgentId ? { admetosAgentId: bot.admetosAgentId } : {}),
       };
     });
   }
@@ -335,6 +342,8 @@ export function createRepos(prisma: PrismaClient) {
         modelProvider?: string | null;
         modelId?: string | null;
         thinkingLevel?: string | null;
+        /** An outside agent's profile: the issuer and agent id that vouch for it. */
+        admetos?: { issuer: string; agentId: string };
         initialMessage?: {
           role: "user" | "bot" | "system";
           blocks: MessageBlock[];
@@ -399,6 +408,8 @@ export function createRepos(prisma: PrismaClient) {
             modelProvider,
             modelId,
             thinkingLevel,
+            admetosIssuer: input.admetos?.issuer ?? null,
+            admetosAgentId: input.admetos?.agentId ?? null,
           },
         });
         const thread = await tx.thread.create({
@@ -440,6 +451,28 @@ export function createRepos(prisma: PrismaClient) {
             path: "MEMORY.md",
             content: `# ${input.name}\n\n`,
           },
+        });
+        await enqueueAdmetosEvent(tx, {
+          type: "agent.created",
+          sourceId: created.id,
+          occurredAt: created.createdAt,
+          spaceId: actor.spaceId,
+          subject: cadreUrn("bot", created.id) ?? created.id,
+          actor: input.parentBotId
+            ? { type: "agent", id: input.parentBotId }
+            : input.admetos
+              ? { type: "agent", id: created.id }
+              : { type: "user", id: actor.userId },
+          data: {
+            agentId: created.id,
+            spaceId: actor.spaceId,
+            ...(input.parentBotId ? { parentAgentId: input.parentBotId } : {}),
+          },
+          object: { is: "agent", title: "Agent", status: "active" },
+          links: [
+            cadreLink("from", "bot", input.parentBotId),
+            governAgentLink(input.admetos?.agentId),
+          ].filter((link) => link !== null),
         });
         return tx.bot.findFirstOrThrow({
           where: { id: created.id },

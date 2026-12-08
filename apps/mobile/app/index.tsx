@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BotAvatar } from "../components/bot-avatar";
 import { BotOrganizeModal } from "../components/bot-organize-modal";
 import { GroupAvatar } from "../components/group-avatar";
+import * as icons from "../components/jiggicons";
 import { NativeSymbol } from "../components/native-symbol";
 import {
   activityStatusLabel,
@@ -361,7 +362,7 @@ export default function Home() {
           onPress={() => router.push("/account")}
           style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 8 }}
         >
-          <NativeSymbol ios="gearshape" android="settings-outline" size={22} color={native.label} />
+          <NativeSymbol ios="gearshape" icon={icons.settings} size={22} color={native.label} />
           <Text style={{ color: native.label }}>{t("Settings")}</Text>
         </Pressable>
         <View style={styles.headerActions}>
@@ -373,7 +374,8 @@ export default function Home() {
           >
             <NativeSymbol
               ios={activityMode ? "bell.fill" : "bell"}
-              android={activityMode ? "notifications" : "notifications-outline"}
+              icon={icons.bell}
+              solid={activityMode}
               size={17}
               color={activityMode ? tokens.primaryForeground : tokens.foreground}
             />
@@ -388,7 +390,7 @@ export default function Home() {
               })
             }
           >
-            <NativeSymbol ios="magnifyingglass" android="search" size={17} />
+            <NativeSymbol ios="magnifyingglass" icon={icons.search} size={17} />
           </CircleButton>
           <CircleButton
             accessibilityLabel={t("Create")}
@@ -401,7 +403,7 @@ export default function Home() {
               ])
             }
           >
-            <NativeSymbol ios="plus" android="add" size={18} />
+            <NativeSymbol ios="plus" icon={icons.add} size={18} />
           </CircleButton>
         </View>
       </View>
@@ -688,7 +690,6 @@ function ConversationRow({
           </View>
           <View style={styles.rowMeta}>
             {time ? <Text style={styles.time}>{time}</Text> : null}
-            {unread ? <View accessibilityElementsHidden style={styles.unreadDot} /> : null}
           </View>
         </View>
         <Text style={[styles.preview, unread && styles.unreadPreview]} numberOfLines={1}>
@@ -968,12 +969,6 @@ function createHomeStyles() {
     unreadPreview: {
       color: native.label,
       fontWeight: "600",
-    },
-    unreadDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: tokens.foreground,
     },
     sectionHeading: {
       color: native.secondaryLabel,

@@ -1,9 +1,9 @@
 import { ChatMarkdown } from "@cadre/chat-ui/web";
 import { Button, Dialog, DialogClose, DialogContent, DialogTitle } from "@cadre/ui-web";
+import { Dismiss, DocumentText, Download } from "@cadre/ui-web/jiggicons";
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Download, FileText, X } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   type ArtifactTarget,
@@ -67,7 +67,7 @@ export function ArtifactFileCard(props: ArtifactFileCardProps) {
             className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-accent"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-muted text-foreground">
-              <FileText size={21} strokeWidth={1.8} />
+              <DocumentText animate="none" size={21} />
             </span>
             <span className="min-w-0">
               <span className="block truncate text-[14px] font-medium">{props.name}</span>
@@ -83,7 +83,7 @@ export function ArtifactFileCard(props: ArtifactFileCardProps) {
             onClick={() => void startDownload()}
             className="grid w-14 shrink-0 place-items-center border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground"
           >
-            <Download size={19} strokeWidth={1.8} />
+            <Download size={19} />
           </button>
         </div>
         {downloadError ? <DownloadError message={downloadError} /> : null}
@@ -178,7 +178,7 @@ function MarkdownPreview({
             <Button variant="ghost" size="icon-lg" className="rounded-full text-muted-foreground" />
           }
         >
-          <X />
+          <Dismiss />
         </DialogClose>
       </header>
       {downloadError ? (

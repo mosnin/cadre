@@ -15,18 +15,21 @@ export function WindowChrome() {
     <div className="app-drag flex gap-[7px]">
       <button
         type="button"
+        // dot-policy: allow(window control, not a status mark)
         className="app-no-drag h-3 w-3 rounded-full bg-[#FF5F57]"
         aria-label={t`Close`}
         onClick={() => void desktop?.window.close()}
       />
       <button
         type="button"
+        // dot-policy: allow(window control, not a status mark)
         className="app-no-drag h-3 w-3 rounded-full bg-[#FEBC2E]"
         aria-label={t`Minimize`}
         onClick={() => void desktop?.window.minimize()}
       />
       <button
         type="button"
+        // dot-policy: allow(window control, not a status mark)
         className="app-no-drag h-3 w-3 rounded-full bg-[#28C840]"
         aria-label={t`Fullscreen`}
         onClick={() => void desktop?.window.toggleMaximize()}

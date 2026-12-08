@@ -23,4 +23,8 @@ RUN corepack enable && pnpm install --frozen-lockfile --prod --filter "@cadre/up
 WORKDIR /app/infra/updater
 ARG GIT_SHA
 ENV GIT_SHA=$GIT_SHA
+# The download host that publishes the release list (`server/releases.txt`). CI sets it from the
+# CADRE_DOWNLOADS_URL secret; left empty, the updater reads release tags from the source repository.
+ARG CADRE_DOWNLOADS_URL=
+ENV CADRE_DOWNLOADS_URL=$CADRE_DOWNLOADS_URL
 CMD ["pnpm", "exec", "tsx", "src/index.ts"]

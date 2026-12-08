@@ -15,8 +15,8 @@ import {
 } from "@cadre/ui-web";
 import { Disclosure } from "@cadre/ui-web/components/ui/disclosure";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@cadre/ui-web/directory/select";
+import { ChevronLeft, ChevronRight, Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronLeft, ChevronRight, XIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApprovalRulesSettings, AutoReviewSwitch } from "../components/ApprovalRulesSettings";
@@ -29,7 +29,7 @@ import {
 import { SiteLoginsSettings } from "../components/SiteLoginsSettings";
 import { SoftwareUpdateSection } from "../components/SoftwareUpdateSection";
 import { authClient } from "../lib/auth";
-import { useAuthCapabilities } from "../lib/auth-capabilities";
+import { isHostedSignIn, useAuthCapabilities } from "../lib/auth-capabilities";
 import { getActiveUiLocale, setUiLocale } from "../lib/i18n";
 import { localTimezone } from "../lib/local-timezone";
 import { rpc } from "../lib/rpc";
@@ -39,6 +39,7 @@ import {
   setUiAppearance,
 } from "../lib/ui-appearance";
 import { UI_LOCALE_LABELS, UI_LOCALES, type UiLocale } from "../lib/ui-locale";
+import { readUiSounds, setUiSounds } from "../lib/ui-sounds";
 import { type CompanyNotice, CompanyWorkspaceSettings } from "./CompanyWorkspaces";
 import {
   type WorkspaceIntegrationNotice,
@@ -198,7 +199,7 @@ export function AccountSettingsOverlay({
           className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-[14.5px] text-foreground/90 hover:bg-accent aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
         >
           <span className="truncate">{entry.label}</span>
-          <ChevronRight size={16} aria-hidden="true" className="text-muted-foreground md:hidden" />
+          <ChevronRight animate="none" size={16} className="text-muted-foreground md:hidden" />
         </button>
       ))}
     </nav>
@@ -239,7 +240,7 @@ export function AccountSettingsOverlay({
             aria-label={t`Close user settings`}
             render={<Button variant="ghost" size="icon-sm" />}
           >
-            <XIcon />
+            <Dismiss />
           </DialogClose>
         </div>
         <div className="flex min-h-0 flex-1">
@@ -406,13 +407,16 @@ export function AccountSettingsOverlay({
                 </div>
               ) : null}
               {active === "appearance" ? (
-                <AppearancePicker
-                  value={appearance}
-                  onChange={(next) => {
-                    setAppearance(next);
-                    setUiAppearance(next);
-                  }}
-                />
+                <>
+                  <AppearancePicker
+                    value={appearance}
+                    onChange={(next) => {
+                      setAppearance(next);
+                      setUiAppearance(next);
+                    }}
+                  />
+                  <SoundsSwitch />
+                </>
               ) : null}
               {active === "language" ? (
                 <UiLocalePicker value={locale} onChange={chooseLocale} />
@@ -460,7 +464,7 @@ function SettingsRow({
           <span className="mt-0.5 block text-[12.5px] text-muted-foreground/80">{detail}</span>
         ) : null}
       </span>
-      <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+      <ChevronRight animate="none" size={16} className="shrink-0 text-muted-foreground" />
     </button>
   );
 }
@@ -705,7 +709,7 @@ function ChangePasswordSection() {
     }
   }
 
-  if (!capabilities || capabilities.provider === "convex-company-os") return null;
+  if (!capabilities || isHostedSignIn(capabilities)) return null;
   return (
     <section>
       <h3 className="text-[15px] font-medium text-foreground">
@@ -809,6 +813,27 @@ function AppearancePicker({
         </Toggle>
       ))}
     </fieldset>
+  );
+}
+
+function SoundsSwitch() {
+  const id = useId();
+  const [enabled, setEnabled] = useState(readUiSounds);
+  return (
+    <div className="mt-6 flex items-center gap-3">
+      <Switch
+        id={id}
+        data-testid="ui-sounds"
+        checked={enabled}
+        onCheckedChange={(checked) => {
+          setEnabled(checked);
+          setUiSounds(checked);
+        }}
+      />
+      <Label htmlFor={id} className="text-[14px] font-normal text-foreground/75">
+        <Trans>Sounds</Trans>
+      </Label>
+    </div>
   );
 }
 

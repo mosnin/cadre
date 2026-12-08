@@ -3527,6 +3527,10 @@ msgstr ""
 msgid "Software update"
 msgstr ""
 
+#: src/pages/AccountSettingsOverlay.tsx
+msgid "Sounds"
+msgstr "Sesler"
+
 #: src/pages/PluginsOverlay.tsx:590
 msgid "Source URL"
 msgstr ""

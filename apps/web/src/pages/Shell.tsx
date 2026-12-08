@@ -43,6 +43,7 @@ import {
   isToolActivityBlock,
   latestAnswerableAskMessageId,
   mentionChipKey,
+  PAUSED_BOT_STATUS,
   paintGroupMembers,
   reorderBotTo,
   resolveComposerSendPlan,
@@ -58,6 +59,7 @@ import {
   waitForComputerStartup,
 } from "@cadre/core";
 import {
+  Badge,
   BotAvatar,
   Button,
   DropdownMenuItem,
@@ -80,36 +82,43 @@ import { Message, MessageBubble, MessageBubbleContent } from "@cadre/ui-web/dire
 import { MessageScroller } from "@cadre/ui-web/directory/message-scroller";
 import { PromptInput } from "@cadre/ui-web/directory/prompt-input";
 import { SidebarProvider } from "@cadre/ui-web/directory/sidebar";
-import { t } from "@lingui/core/macro";
-import { Trans, useLingui } from "@lingui/react/macro";
-import NumberFlow from "@number-flow/react";
+import { playIcon, playIconSound, usePlayWhen } from "@cadre/ui-web/icon-play";
+import { IconSwap } from "@cadre/ui-web/icon-swap";
 import {
+  Add,
   ArrowDown,
+  ArrowMaximize,
+  ArrowReply,
   ArrowUp,
   Box,
+  Checkmark,
   ChevronDown,
   Clock,
+  CommentAdd,
   Copy,
   Cpu,
+  Desktop,
+  Dismiss,
   Gauge,
+  type JiggiconHandle,
   Lock,
-  LogOut,
-  Maximize2,
-  MessageSquarePlus,
   Mic,
-  Monitor,
-  MoreHorizontal,
-  PanelLeftOpen,
-  Plus,
-  Puzzle,
-  Reply,
+  More,
+  PanelLeftExpand,
+  Play,
+  PuzzlePiece,
   Search,
   Settings,
+  SignOut,
+  Speaker,
   Square,
-  ThumbsUp,
-  Volume2,
-  X,
-} from "lucide-react";
+  ThumbLike,
+} from "@cadre/ui-web/jiggicons";
+import { LiveNumber } from "@cadre/ui-web/live-number";
+import { consumePreloaderFlag, PostSignInPreloader } from "@cadre/ui-web/preloader";
+import { StreamingText } from "@cadre/ui-web/streaming-text";
+import { t } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import {
   type DragEvent,
   Fragment,
@@ -166,6 +175,7 @@ import { markAfterPaint, markOnce } from "../lib/performance";
 import { readRailCollapsed, writeRailCollapsed } from "../lib/rail-collapsed";
 import { clearSpaceSelection, rpc, selectedSpaceId, selectSpace } from "../lib/rpc";
 import { readSeenRunErrorIds, rememberSeenRunErrorId } from "../lib/run-error-storage";
+import { spaceLink } from "../lib/space-link";
 import { navigateSpaceBoundary, spaceBoundaryChanged } from "../lib/space-navigation";
 import { clearTaskDraft, readTaskDraft, writeTaskDraft } from "../lib/task-draft";
 import {
@@ -218,7 +228,6 @@ import {
   DeleteItemDialog,
   NewBotSectionDialog,
 } from "./shell/dialogs";
-import { RAIL } from "./shell/home-tokens";
 import {
   AppConnectCard,
   ArtifactImage,
@@ -335,8 +344,10 @@ export function ShellPage() {
   searchParamsRef.current = searchParams;
   const session = authClient.useSession();
   const userId = session.data?.user.id;
+  const [playPreloader] = useState(consumePreloaderFlag);
   const [groups, setGroups] = useState<Group[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
+  const [resumingBotId, setResumingBotId] = useState<string | null>(null);
   const botsRef = useRef(bots);
   botsRef.current = bots;
   const botOrderEpochRef = useRef(0);
@@ -496,6 +507,18 @@ export function ShellPage() {
     setAccountSettingsSection(notice.section);
     setAccountSettingsOpen(true);
   }, []);
+  // Links from other Admetos apps name the record's space; open it there.
+  useEffect(() => {
+    const link = spaceLink(window.location, selectedSpaceId());
+    if (!link) return;
+    if (link.switches && selectSpace(link.spaceId)) {
+      window.location.replace(link.path);
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("space");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [messagingSettingsOpen, setMessagingSettingsOpen] = useState(false);
   const [messagingSurfaceEnabled, setMessagingSurfaceEnabled] = useState(false);
   const [accountSettingsFocusUsage, setAccountSettingsFocusUsage] = useState(false);
@@ -563,7 +586,7 @@ export function ShellPage() {
     return () => desktop.removeEventListener("change", closeMobileSidebar);
   }, []);
   /**
-   * The rail takes 268px and the side panel 384. Below 1024 there is not enough
+   * The rail takes 236px and the side panel 384. Below 1024 there is not enough
    * left for a conversation between them — at 768 it measured 68px — so the
    * panel floats over the conversation until there is room for both.
    */
@@ -2809,11 +2832,14 @@ export function ShellPage() {
     .slice(0, 2)
     .toUpperCase();
 
+  // The window, the rail on its ground and the work as one inset card; the
+  // geometry is in styles.css. Adapted from yoji (Apache-2.0); see
+  // THIRD_PARTY_NOTICES.md.
   const shell = (
     <div
       data-testid="shell-root"
       data-ready={shellReady}
-      className="relative flex h-full min-w-0 overflow-hidden bg-sidebar text-foreground/90 md:p-3 md:gap-3"
+      className="shell-window relative flex h-full min-w-0 overflow-hidden bg-sidebar text-foreground/90"
     >
       {bootstrapMe !== undefined ? (
         <HostComputerPrompt initialMe={bootstrapMe ?? undefined} />
@@ -2837,13 +2863,13 @@ export function ShellPage() {
         data-testid="bots-sidebar"
         data-collapsed={botsSidebarCollapsed ? "true" : "false"}
         inert={desktopLayout ? botsSidebarCollapsed : !mobileSidebarOpen}
-        // The rail is in the layout on desktop, not over it: 268px beside the
-        // conversation, which is what makes this read as the reference rather
-        // than as a panel that covers the screen. Below md it is still a
-        // drawer, because 268px of rail leaves nothing for the conversation.
-        className={`absolute inset-0 z-40 flex w-full min-w-0 flex-col bg-background md:relative md:inset-auto md:z-auto md:my-0 md:ms-0 md:rounded-2xl md:bg-sidebar ${
+        // The rail is in the layout on desktop, not over it: it sits on the
+        // window's own ground beside the conversation card, with no card of
+        // its own. Below md it is still a drawer, because a full rail leaves
+        // nothing for the conversation.
+        className={`shell-rail absolute inset-0 z-40 flex w-full min-w-0 flex-col bg-background md:relative md:inset-auto md:z-auto md:my-0 md:ms-0 md:bg-transparent ${
           mobileSidebarOpen ? "" : "invisible pointer-events-none md:visible md:pointer-events-auto"
-        } ${desktopLayout && botsSidebarCollapsed ? "md:hidden" : "md:w-[268px] md:shrink-0"}`}
+        } ${desktopLayout && botsSidebarCollapsed ? "md:hidden" : "md:shrink-0"}`}
       >
         <SidebarProvider
           className="min-h-0 h-full w-full mx-auto max-w-3xl md:mx-0 md:max-w-none"
@@ -2864,7 +2890,7 @@ export function ShellPage() {
                     aria-label={t`Create`}
                     data-testid="create-menu-trigger"
                   >
-                    <Plus size={18} strokeWidth={1.8} />
+                    <Add size={18} />
                     <span className="md:hidden">
                       <Trans>Create</Trans>
                     </span>
@@ -2909,7 +2935,7 @@ export function ShellPage() {
                 <nav aria-label={t`Workspace`} className="flex w-full flex-col gap-2">
                   <RailNavRow
                     testId="rail-new-chat"
-                    icon={<MessageSquarePlus size={RAIL.navIconSize} />}
+                    icon={CommentAdd}
                     label={t`New chat`}
                     active={!botId && !groupId}
                     onSelect={() => {
@@ -2919,7 +2945,7 @@ export function ShellPage() {
                   />
                   <RailNavRow
                     testId="rail-schedules"
-                    icon={<Clock size={RAIL.navIconSize} />}
+                    icon={Clock}
                     label={t`Schedules`}
                     active={panel === "schedules"}
                     onSelect={() => {
@@ -2934,7 +2960,7 @@ export function ShellPage() {
                   />
                   <RailNavRow
                     testId="rail-computers"
-                    icon={<Monitor size={RAIL.navIconSize} />}
+                    icon={Desktop}
                     label={t`Computers`}
                     active={panel === "computer"}
                     onSelect={() => {
@@ -2950,7 +2976,7 @@ export function ShellPage() {
                   />
                   <RailNavRow
                     testId="rail-more"
-                    icon={<MoreHorizontal size={RAIL.navIconSize} />}
+                    icon={More}
                     label={t`More`}
                     onSelect={() => {
                       setMobileSidebarOpen(false);
@@ -2963,7 +2989,7 @@ export function ShellPage() {
                   className="mt-3 h-11 w-full rounded-xl bg-background md:h-8 md:rounded-lg"
                 >
                   <InputGroupAddon>
-                    <Search size={15} aria-hidden="true" />
+                    <Search animate="none" size={15} />
                   </InputGroupAddon>
                   <InputGroupInput
                     ref={sidebarSearchRef}
@@ -3080,7 +3106,7 @@ export function ShellPage() {
                             setModelsOpen(true);
                           }}
                         >
-                          <Cpu size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                          <Cpu size={16} className="text-muted-foreground" />
                           <Trans>Models</Trans>
                         </Button>
                       ) : null}
@@ -3102,7 +3128,7 @@ export function ShellPage() {
                           setVoiceOpen(true);
                         }}
                       >
-                        <Volume2 size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                        <Speaker size={16} className="text-muted-foreground" />
                         <Trans>Voice</Trans>
                       </Button>
                       <Button
@@ -3112,17 +3138,13 @@ export function ShellPage() {
                           setUsage(await rpc.usage.summary());
                         }}
                       >
-                        <Gauge size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                        <Gauge size={16} className="text-muted-foreground" />
                         <Trans>Usage</Trans>
                       </Button>
                       {usage ? (
                         <p className="px-2.5 pb-2 text-[12.5px] text-muted-foreground">
-                          <NumberFlow value={usage.runs} className="tabular-nums" />{" "}
-                          <Trans>runs</Trans> ·{" "}
-                          <NumberFlow
-                            value={usage.inputTokens + usage.outputTokens}
-                            className="tabular-nums"
-                          />{" "}
+                          <LiveNumber value={usage.runs} /> <Trans>runs</Trans> ·{" "}
+                          <LiveNumber value={usage.inputTokens + usage.outputTokens} />{" "}
                           <Trans>tokens</Trans>
                         </p>
                       ) : null}
@@ -3130,13 +3152,14 @@ export function ShellPage() {
                         variant="ghost"
                         className="w-full justify-start font-normal"
                         onClick={() =>
-                          void authClient.signOut().then(() => {
+                          void authClient.signOut().then(({ data }) => {
                             clearSpaceSelection();
-                            navigate("/");
+                            // An Admetos sign-out continues at the issuer, which returns to /login.
+                            if (!data?.redirect) navigate("/");
                           })
                         }
                       >
-                        <LogOut size={16} strokeWidth={1.7} className="text-muted-foreground" />
+                        <SignOut size={16} className="text-muted-foreground" />
                         <Trans>Log out</Trans>
                       </Button>
                     </PopoverContent>
@@ -3192,7 +3215,7 @@ export function ShellPage() {
                           <div className="pt-2">
                             <button
                               type="button"
-                              className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-muted-foreground/80 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                              className="flex min-h-9 w-full items-center gap-1.5 rounded-lg px-1.5 text-[12.5px] font-medium text-muted-foreground/80 hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                               onClick={() => {
                                 if (group.emptySpaceId) {
                                   openSpaceChat(group.emptySpaceId, "/onboarding");
@@ -3209,23 +3232,23 @@ export function ShellPage() {
                                     : t`Collapse ${group.title}`
                               }
                             >
-                              <span className="flex min-w-0 items-center gap-1.5 truncate">
-                                {group.showLock ? (
-                                  <Lock size={11} strokeWidth={2} aria-hidden="true" />
-                                ) : null}
-                                <span className="truncate">{group.title}</span>
-                              </span>
                               {group.emptySpaceId ? null : (
                                 <ChevronDown
+                                  animate="none"
                                   size={14}
-                                  strokeWidth={1.8}
-                                  className={
-                                    collapsed
-                                      ? "-rotate-90 transition-transform"
-                                      : "transition-transform"
-                                  }
-                                  aria-hidden="true"
+                                  className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${
+                                    collapsed ? "-rotate-90" : ""
+                                  }`}
                                 />
+                              )}
+                              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                {group.showLock ? <Lock animate="none" size={11} /> : null}
+                                <span className="truncate">{group.title}</span>
+                              </span>
+                              {group.emptySpaceId || group.bots.length === 0 ? null : (
+                                <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground/70">
+                                  {group.bots.length}
+                                </span>
                               )}
                             </button>
                           </div>
@@ -3363,6 +3386,7 @@ export function ShellPage() {
                                 <BotAvatar
                                   color={item.chat.color}
                                   identity={item.chat.id}
+                                  admetosAgentId={item.chat.admetosAgentId}
                                   size={pinnedShelf ? 82 : desktopLayout ? 28 : 46}
                                   status={item.chat.status}
                                 />
@@ -3406,10 +3430,14 @@ export function ShellPage() {
                                     ) : null}
                                   </span>
                                   <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-muted-foreground/80 md:text-[11px]">
-                                    {desktopLayout &&
-                                    item.kind === "bot" &&
+                                    {item.kind === "bot" &&
+                                    (desktopLayout || item.chat.status === PAUSED_BOT_STATUS) &&
                                     item.chat.status !== "idle" ? (
-                                      item.chat.status
+                                      item.chat.status === PAUSED_BOT_STATUS ? (
+                                        <Trans>Paused</Trans>
+                                      ) : (
+                                        item.chat.status
+                                      )
                                     ) : !pinnedShelf ? (
                                       <time dateTime={item.chat.updatedAt}>
                                         {new Intl.DateTimeFormat(
@@ -3420,12 +3448,6 @@ export function ShellPage() {
                                             : { month: "short", day: "numeric" },
                                         ).format(new Date(item.chat.updatedAt))}
                                       </time>
-                                    ) : null}
-                                    {item.chat.unread ? (
-                                      <span
-                                        aria-hidden="true"
-                                        className="inline-block h-2 w-2 rounded-full bg-foreground"
-                                      />
                                     ) : null}
                                   </span>
                                 </div>
@@ -3498,6 +3520,7 @@ export function ShellPage() {
                           <BotAvatar
                             color={bot.color}
                             identity={bot.id}
+                            admetosAgentId={bot.admetosAgentId}
                             size={28}
                             status={bot.status}
                           />
@@ -3573,11 +3596,11 @@ export function ShellPage() {
       <main
         aria-hidden={mainCovered || undefined}
         inert={mainCovered}
-        className="flex min-w-0 flex-1 flex-col bg-background md:rounded-2xl overflow-hidden"
+        className="shell-card flex min-w-0 flex-1 flex-col bg-background overflow-hidden"
       >
         <div
           data-testid="conversation-header"
-          className="app-drag flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:min-h-20 sm:gap-3 sm:py-3 md:px-6"
+          className="shell-view-head app-drag flex min-h-14 items-center justify-between gap-2 px-3 py-2 sm:min-h-20 sm:gap-3 sm:py-3 md:px-6"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             {desktopBridge() ? <WindowChrome /> : null}
@@ -3593,7 +3616,7 @@ export function ShellPage() {
                 onClick={() => setBotsSidebarCollapsedPref(false)}
                 className="app-no-drag hidden min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-foreground/75 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 md:inline-flex"
               >
-                <PanelLeftOpen size={20} strokeWidth={1.8} aria-hidden="true" />
+                <PanelLeftExpand size={20} />
               </button>
             ) : null}
             <button
@@ -3604,7 +3627,7 @@ export function ShellPage() {
               onClick={() => setMobileSidebarOpen(true)}
               className="app-no-drag grid h-11 w-11 shrink-0 place-items-center rounded-full text-foreground/75 hover:bg-accent md:hidden"
             >
-              <PanelLeftOpen size={20} aria-hidden="true" />
+              <PanelLeftExpand size={20} />
             </button>
             <span
               data-testid="workspace-name"
@@ -3639,6 +3662,7 @@ export function ShellPage() {
                 <BotAvatar
                   color={active.color}
                   identity={active.id}
+                  admetosAgentId={active.admetosAgentId}
                   size={26}
                   status={active.status}
                 />
@@ -3662,6 +3686,15 @@ export function ShellPage() {
                   ) : (
                     t`Select a bot`
                   )}
+                  {!inGroup && active?.status === PAUSED_BOT_STATUS ? (
+                    <Badge
+                      variant="secondary"
+                      className="ms-1 max-sm:sr-only"
+                      data-testid="bot-paused"
+                    >
+                      <Trans>Paused</Trans>
+                    </Badge>
+                  ) : null}
                   {atWorkspaceHome ? (
                     <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
                   ) : null}
@@ -3670,6 +3703,29 @@ export function ShellPage() {
             </button>
           </div>
           <div className="flex items-center gap-1">
+            {!inGroup && active?.status === PAUSED_BOT_STATUS ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="app-no-drag w-11 sm:w-auto sm:px-3"
+                aria-label={t`Resume`}
+                disabled={resumingBotId === active.id}
+                onClick={() => {
+                  const botId = active.id;
+                  setResumingBotId(botId);
+                  void rpc.bots
+                    .resume({ botId })
+                    .then(() => refreshBots())
+                    .catch(() => undefined)
+                    .finally(() => setResumingBotId(null));
+                }}
+              >
+                <Play size={15} className="sm:hidden" />
+                <span className="hidden sm:inline">
+                  <Trans>Resume</Trans>
+                </span>
+              </Button>
+            ) : null}
             {!inGroup && active ? (
               <Button
                 variant="ghost"
@@ -3679,7 +3735,7 @@ export function ShellPage() {
                 aria-pressed={panel === "schedules"}
                 onClick={() => setPanel(panel === "schedules" ? null : "schedules")}
               >
-                <Clock size={17} />
+                <Clock variant={panel === "schedules" ? "solid" : "outline"} size={17} />
                 <span className="hidden sm:inline">
                   <Trans>Schedules</Trans>
                 </span>
@@ -3705,7 +3761,11 @@ export function ShellPage() {
                 data-active={panel ? "" : undefined}
                 className="app-no-drag grid h-11 w-11 place-items-center rounded-xl hover:bg-accent data-active:bg-accent"
               >
-                <Monitor size={18} strokeWidth={1.6} className="text-foreground/75" />
+                <Desktop
+                  variant={panel ? "solid" : "outline"}
+                  size={18}
+                  className="text-foreground/75"
+                />
               </button>
             ) : null}
           </div>
@@ -3839,9 +3899,9 @@ export function ShellPage() {
       <aside
         data-testid="side-panel"
         data-panel={panel ?? "closed"}
-        className={`absolute inset-y-0 end-0 z-40 flex min-h-0 shrink-0 flex-col overflow-hidden bg-card md:rounded-2xl lg:relative lg:z-20 ${
+        className={`shell-side-card absolute inset-y-0 end-0 z-40 flex min-h-0 shrink-0 flex-col overflow-hidden bg-card lg:relative lg:z-20 ${
           panel && (active || activeGroup || panel === "create" || panel === "create-group")
-            ? "w-full max-w-[384px] border-s border-sidebar-border md:inset-y-3 md:end-3 md:border-0 lg:inset-auto lg:w-[384px] lg:max-w-none"
+            ? "w-full max-w-[384px] border-s border-sidebar-border md:inset-y-2 md:end-2 md:border-0 lg:inset-auto lg:w-[384px] lg:max-w-none"
             : "pointer-events-none w-0"
         }`}
       >
@@ -3884,7 +3944,7 @@ export function ShellPage() {
                       onClick={() => setPanel(panel === "settings" ? "computer" : "settings")}
                       className={panel === "settings" ? "text-foreground" : "text-muted-foreground"}
                     >
-                      <Settings size={16} strokeWidth={1.7} />
+                      <Settings variant={panel === "settings" ? "solid" : "outline"} size={16} />
                     </Button>
                   ) : null}
                   <Button
@@ -3893,7 +3953,7 @@ export function ShellPage() {
                     aria-label={t`Close panel`}
                     onClick={() => setPanel(null)}
                   >
-                    <X size={16} strokeWidth={1.8} />
+                    <Dismiss size={16} />
                   </Button>
                 </div>
               </div>
@@ -3948,7 +4008,7 @@ export function ShellPage() {
                       onClick={() => void openComputer()}
                     >
                       <span className="inline-flex items-center gap-2 rounded-full bg-overlay px-3.5 py-2 text-[14px] text-foreground shadow-md">
-                        <Maximize2 size={15} strokeWidth={1.9} aria-hidden />
+                        <ArrowMaximize animate="none" size={15} />
                         <Trans>Open</Trans>
                       </span>
                     </button>
@@ -4539,12 +4599,13 @@ export function ShellPage() {
               aria-label={t`Close computer`}
               onClick={() => setComputerOpen(false)}
             >
-              <PanelLeftOpen size={20} aria-hidden="true" />
+              <PanelLeftExpand size={20} />
             </Button>
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <BotAvatar
                 color={active.color}
                 identity={active.id}
+                admetosAgentId={active.admetosAgentId}
                 size={28}
                 status={active.status}
               />
@@ -4702,8 +4763,24 @@ export function ShellPage() {
     </div>
   );
 
-  return shell;
+  return (
+    <>
+      {shell}
+      {/* Once per sign-in: Cadre's mark, then "by Admetos", over the shell
+          as it loads. Monochrome: the sweep runs through ink only. */}
+      <PostSignInPreloader
+        play={playPreloader}
+        ready={bootstrapRouted}
+        logoSrc="/brand/cadre-icon.svg"
+        admetosMarkSrc="/admetos-mark-96.png"
+        productName="Cadre"
+        colors={PRELOADER_INK}
+      />
+    </>
+  );
 }
+
+const PRELOADER_INK = ["var(--foreground)", "var(--muted-foreground)", "var(--foreground)"];
 
 const Transcript = memo(function Transcript({
   scrollRef,
@@ -4988,7 +5065,7 @@ const Transcript = memo(function Transcript({
           atEnd ? "pointer-events-none translate-y-2 opacity-0" : "translate-y-0 opacity-100"
         }`}
       >
-        <ArrowDown size={17} strokeWidth={1.8} />
+        <ArrowDown size={17} />
       </button>
     </div>
   );
@@ -5120,6 +5197,26 @@ const Composer = memo(function Composer({
     setSlashQuery(nextSlash);
   }
 
+  // Hold to talk: the mic swaps to its held state at the press and back at
+  // the release, sounding both times, because the person did both.
+  const holding = useRef(false);
+  const micIdle = useRef<JiggiconHandle>(null);
+  const micHeld = useRef<JiggiconHandle>(null);
+  function startHold() {
+    holding.current = true;
+    playIconSound(Mic);
+    playIcon(micHeld.current);
+    onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+  }
+  function stopHold() {
+    if (holding.current) {
+      holding.current = false;
+      playIconSound(Mic);
+      playIcon(micIdle.current);
+    }
+    onDictateStop();
+  }
+
   function focusComposer() {
     textareaRef.current?.focus();
   }
@@ -5213,6 +5310,7 @@ const Composer = memo(function Composer({
     setSelectedSkill(null);
     const mentions = selectedMentions;
     setSelectedMentions([]);
+    playIconSound(ArrowUp);
     void onSend(text, mentions);
   }
 
@@ -5296,7 +5394,7 @@ const Composer = memo(function Composer({
             }}
             className="shrink-0 text-destructive hover:text-foreground"
           >
-            <X size={13} strokeWidth={2} />
+            <Dismiss size={13} />
           </button>
         </div>
       ) : null}
@@ -5312,7 +5410,7 @@ const Composer = memo(function Composer({
             onClick={onClearReply}
             className="shrink-0 text-muted-foreground hover:text-foreground"
           >
-            <X size={13} strokeWidth={2} />
+            <Dismiss size={13} />
           </button>
         </div>
       ) : null}
@@ -5395,7 +5493,7 @@ const Composer = memo(function Composer({
               onClick={() => insertSkill(skill)}
               className="flex w-full items-start gap-3 px-4 py-2.5 text-start hover:bg-accent"
             >
-              <Box size={16} strokeWidth={1.7} className="mt-0.5 shrink-0 text-muted-foreground" />
+              <Box size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0">
                 <span dir="auto" className="block text-[14px] text-foreground">
                   {skill.name}
@@ -5416,7 +5514,7 @@ const Composer = memo(function Composer({
                 onClick={() => runSlashAction(action.id)}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-start hover:bg-accent"
               >
-                <Settings size={16} strokeWidth={1.7} className="shrink-0 text-muted-foreground" />
+                <Settings size={16} className="shrink-0 text-muted-foreground" />
                 <span className="text-[14px] text-foreground">{label}</span>
               </button>
             );
@@ -5501,7 +5599,7 @@ const Composer = memo(function Composer({
                 data-testid="skill-chip"
                 className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[13px] text-foreground"
               >
-                <Box size={13} strokeWidth={1.7} className="shrink-0 text-muted-foreground/70" />
+                <Box animate="none" size={13} className="shrink-0 text-muted-foreground/70" />
                 <span dir="auto" className="truncate">
                   {selectedSkill.name}
                 </span>
@@ -5511,7 +5609,7 @@ const Composer = memo(function Composer({
                   onClick={() => setSelectedSkill(null)}
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X size={12} strokeWidth={2} />
+                  <Dismiss size={12} />
                 </button>
               </span>
             ) : null}
@@ -5538,7 +5636,7 @@ const Composer = memo(function Composer({
                   }
                   className="text-muted-foreground hover:text-foreground"
                 >
-                  <X size={12} strokeWidth={2} />
+                  <Dismiss size={12} />
                 </button>
               </span>
             ))}
@@ -5559,17 +5657,17 @@ const Composer = memo(function Composer({
               aria-label={dictating ? t`Stop dictation` : t`Dictate`}
               onMouseDown={(event) => {
                 event.preventDefault();
-                onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+                startHold();
               }}
-              onMouseUp={onDictateStop}
+              onMouseUp={stopHold}
               onMouseLeave={() => {
-                if (dictating) onDictateStop();
+                if (dictating || holding.current) stopHold();
               }}
               onTouchStart={(event) => {
                 event.preventDefault();
-                onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+                startHold();
               }}
-              onTouchEnd={onDictateStop}
+              onTouchEnd={stopHold}
               className={`size-8 min-h-8 min-w-8 rounded-full ${
                 dictating
                   ? "border-success bg-success/15 text-success hover:bg-success/15 hover:text-success"
@@ -5577,7 +5675,11 @@ const Composer = memo(function Composer({
               }`}
               title={transcribe ? t`Hold to talk` : t`Hold to talk (on-device dictation)`}
             >
-              <Mic size={16} strokeWidth={1.8} />
+              <IconSwap
+                state={dictating || holding.current ? "b" : "a"}
+                a={<Mic ref={micIdle} size={16} />}
+                b={<Mic ref={micHeld} size={16} variant="solid" />}
+              />
             </Button>
           </>
         }
@@ -5593,7 +5695,7 @@ const Composer = memo(function Composer({
                   onClick={send}
                   className="ms-auto size-8 min-h-8 min-w-8 rounded-full"
                 >
-                  <ArrowUp size={18} strokeWidth={2} />
+                  <ArrowUp size={18} />
                 </Button>
                 <Button
                   variant="outline"
@@ -5603,7 +5705,7 @@ const Composer = memo(function Composer({
                   onClick={() => void onStop()}
                   className="size-8 min-h-8 min-w-8 rounded-full text-foreground/75"
                 >
-                  <Square size={12} strokeWidth={0} fill="currentColor" />
+                  <Square variant="solid" size={12} />
                 </Button>
               </>
             ) : (
@@ -5614,7 +5716,7 @@ const Composer = memo(function Composer({
                 onClick={send}
                 className="ms-auto size-8 min-h-8 min-w-8 rounded-full"
               >
-                <ArrowUp size={18} strokeWidth={2} />
+                <ArrowUp size={18} />
               </Button>
             )}
           </>
@@ -5637,10 +5739,12 @@ function slashActionLabel(id: SlashActionId) {
 
 function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
   if (mention.kind === "routine") {
-    return <Clock size={16} strokeWidth={1.7} className="mt-0.5 shrink-0 text-muted-foreground" />;
+    return <Clock animate="none" size={16} className="mt-0.5 shrink-0 text-muted-foreground" />;
   }
   if (mention.kind === "connector") {
-    return <Puzzle size={16} strokeWidth={1.7} className="mt-0.5 shrink-0 text-muted-foreground" />;
+    return (
+      <PuzzlePiece animate="none" size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
+    );
   }
   if (mention.kind === "group") {
     return (
@@ -5661,10 +5765,10 @@ function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
 
 function MentionChipIcon({ mention }: { mention: ComposerMention }) {
   if (mention.kind === "routine") {
-    return <Clock size={13} strokeWidth={1.7} className="shrink-0 text-muted-foreground/70" />;
+    return <Clock animate="none" size={13} className="shrink-0 text-muted-foreground/70" />;
   }
   if (mention.kind === "connector") {
-    return <Puzzle size={13} strokeWidth={1.7} className="shrink-0 text-muted-foreground/70" />;
+    return <PuzzlePiece animate="none" size={13} className="shrink-0 text-muted-foreground/70" />;
   }
   if (mention.kind === "group" || mention.kind === "everyone") {
     return (
@@ -5699,13 +5803,25 @@ function MessageHoverActions({
   onReact: (message: ThreadMessage) => Promise<void>;
 }) {
   const { t } = useLingui();
+  const [copied, setCopied] = useState(false);
+  const copiedIcon = usePlayWhen(copied);
+  // "Copied" reverts on its own, silently.
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   // Streaming progress bubbles keep hover free for selection / stop clicks.
   if (message.id.startsWith("progress:")) return null;
 
   function copyMessage() {
     const text = copyableMessageText(message);
     if (!text || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(text).catch(() => undefined);
+    playIconSound(Copy);
+    void navigator.clipboard.writeText(text).then(
+      () => setCopied(true),
+      () => undefined,
+    );
   }
 
   return (
@@ -5720,7 +5836,7 @@ function MessageHoverActions({
           onClick={() => onReply(message)}
           className="grid h-7 w-7 place-items-center rounded-full text-foreground/75 hover:bg-accent hover:text-foreground"
         >
-          <Reply size={14} strokeWidth={1.8} />
+          <ArrowReply size={14} />
         </button>
         {canReactToThreadMessage(message) ? (
           <button
@@ -5732,7 +5848,7 @@ function MessageHoverActions({
               message.thumbsUp ? "text-warning" : "text-foreground/75"
             }`}
           >
-            <ThumbsUp size={14} strokeWidth={1.8} />
+            <ThumbLike variant={message.thumbsUp ? "solid" : "outline"} size={14} />
           </button>
         ) : null}
         <button
@@ -5741,7 +5857,11 @@ function MessageHoverActions({
           onClick={copyMessage}
           className="grid h-7 w-7 place-items-center rounded-full text-foreground/75 hover:bg-accent hover:text-foreground"
         >
-          <Copy size={14} strokeWidth={1.8} />
+          <IconSwap
+            state={copied ? "b" : "a"}
+            a={<Copy size={14} />}
+            b={<Checkmark ref={copiedIcon} size={14} variant="solid" />}
+          />
         </button>
       </div>
     </MessageHoverMetadata>
@@ -5884,7 +6004,11 @@ const MessageView = memo(function MessageView({
               if (block.kind === "text" || block.kind === "progress") {
                 return (
                   <div key={i}>
-                    <ChatMarkdown streaming={block.kind === "progress"}>{block.text}</ChatMarkdown>
+                    {block.kind === "progress" ? (
+                      <StreamingText text={block.text} done={false} />
+                    ) : (
+                      <ChatMarkdown>{block.text}</ChatMarkdown>
+                    )}
                   </div>
                 );
               }
@@ -5970,7 +6094,9 @@ const MessageView = memo(function MessageView({
             <Message key={i} from="assistant" aria-label={t`Agent reply`}>
               <MessageBubble>
                 <MessageBubbleContent dir="auto">
-                  <ChatMarkdown streaming>{block.text}</ChatMarkdown>
+                  {/* The reply waves in as it is written; the finished message
+                      replaces this block and renders as markdown. */}
+                  <StreamingText text={block.text} done={false} />
                 </MessageBubbleContent>
               </MessageBubble>
             </Message>

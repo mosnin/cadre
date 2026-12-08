@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import type { MobileBot, MobileBotSection } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { native, useThemedStyles } from "../lib/native";
+import * as icons from "./jiggicons";
 import { NativeSymbol } from "./native-symbol";
 
 export type BotOrganizationUpdate = {
@@ -65,7 +66,7 @@ export function BotOrganizeModal({
           >
             <NativeSymbol
               ios={bot.pinned ? "pin.slash" : "pin"}
-              android={bot.pinned ? "pin-outline" : "pin"}
+              icon={bot.pinned ? icons.pinOff : icons.pin}
               size={18}
             />
             <Text style={styles.actionLabel}>{bot.pinned ? t("Unpin") : t("Pin")}</Text>
@@ -79,7 +80,7 @@ export function BotOrganizeModal({
             >
               <NativeSymbol
                 ios={bot.notifyOnFinish ? "bell.slash" : "bell"}
-                android={bot.notifyOnFinish ? "notifications-off-outline" : "notifications-outline"}
+                icon={bot.notifyOnFinish ? icons.alertOff : icons.bell}
                 size={18}
               />
               <Text style={styles.actionLabel}>
@@ -132,7 +133,7 @@ export function BotOrganizeModal({
               onPress={() => setCreating(true)}
               style={({ pressed }) => [styles.action, pressed && styles.pressed]}
             >
-              <NativeSymbol ios="folder.badge.plus" android="folder-outline" size={18} />
+              <NativeSymbol ios="folder.badge.plus" icon={icons.folderAdd} size={18} />
               <Text style={styles.actionLabel}>{t("New section")}</Text>
             </Pressable>
           )}
@@ -166,11 +167,11 @@ function SectionOption({
       onPress={onPress}
       style={({ pressed }) => [styles.sectionOption, pressed && styles.pressed]}
     >
-      <NativeSymbol ios="folder" android="folder-outline" size={18} />
+      <NativeSymbol ios="folder" icon={icons.folder} size={18} />
       <Text style={styles.actionLabel} numberOfLines={1}>
         {label}
       </Text>
-      {selected ? <NativeSymbol ios="checkmark" android="checkmark" size={17} /> : null}
+      {selected ? <NativeSymbol ios="checkmark" icon={icons.checkmark} size={17} /> : null}
     </Pressable>
   );
 }

@@ -7,6 +7,7 @@ import {
   localeHomePath,
   type Locale,
 } from "../i18n/locales";
+import { Dismiss, Navigation } from "@cadre/ui-web/jiggicons";
 import Logo from "./Logo.astro";
 
 type Props = {
@@ -45,12 +46,8 @@ const NAV_LINKS = [
     </div>
     <details class="site-menu" data-site-menu>
       <summary class="site-menu__toggle" aria-label={copy.menu}>
-        <svg class="site-menu__icon site-menu__icon--open" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M3 6h14M3 10h14M3 14h14" />
-        </svg>
-        <svg class="site-menu__icon site-menu__icon--close" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M5 5l10 10M15 5L5 15" />
-        </svg>
+        <Navigation className="site-menu__icon site-menu__icon--open" />
+        <Dismiss className="site-menu__icon site-menu__icon--close" />
       </summary>
       <nav class="site-menu__panel" aria-label={copy.primary}>
         {

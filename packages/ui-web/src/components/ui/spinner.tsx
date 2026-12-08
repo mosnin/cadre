@@ -1,12 +1,14 @@
+import { SpinnerArc } from "@cadre/ui-web/jiggicons";
 import { cn } from "@cadre/ui-web/lib/utils";
-import { Loader2Icon } from "lucide-react";
+import type { JiggiconProps } from "jiggicons-react";
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+function Spinner({ className, ...props }: JiggiconProps) {
   return (
-    <Loader2Icon
+    <SpinnerArc
       data-slot="spinner"
       role="status"
-      aria-label="Loading"
+      title="Loading"
+      animate="none"
       className={cn("size-4 animate-spin", className)}
       {...props}
     />

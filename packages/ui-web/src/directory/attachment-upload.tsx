@@ -2,18 +2,18 @@
 // beui.dev/components/blocks/file-upload
 
 import {
-  AlertCircle,
-  Check,
-  ExternalLink,
-  FileImage,
-  Link as LinkIcon,
-  LoaderCircle,
+  ArrowCounterclockwise,
+  Attach,
+  Checkmark,
+  Dismiss,
+  DocumentImage,
+  ErrorCircle,
+  Link,
   Mic,
-  Paperclip,
-  RotateCcw,
+  Open,
+  SpinnerArc,
   Upload,
-  X,
-} from "lucide-react";
+} from "@cadre/ui-web/jiggicons";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -134,10 +134,10 @@ function inferKind(file: File): AttachmentUploadKind {
 }
 
 function AttachmentIcon({ kind }: { kind: AttachmentUploadKind }) {
-  if (kind === "link") return <LinkIcon className="size-4" />;
-  if (kind === "image") return <FileImage className="size-4" />;
-  if (kind === "audio") return <Mic className="size-4" />;
-  return <Paperclip className="size-4" />;
+  if (kind === "link") return <Link animate="none" className="size-4" />;
+  if (kind === "image") return <DocumentImage animate="none" className="size-4" />;
+  if (kind === "audio") return <Mic animate="none" className="size-4" />;
+  return <Attach animate="none" className="size-4" />;
 }
 
 function imageSource(item: AttachmentUploadItem) {
@@ -175,7 +175,7 @@ function RowAction({
           transition={ITEM_TRANSITION}
           className="grid size-11 shrink-0 place-items-center rounded-xl text-success"
         >
-          <Check className="size-4" />
+          <Checkmark className="size-4" />
         </motion.span>
       </Tooltip>
     );
@@ -198,7 +198,7 @@ function RowAction({
             }}
             className="grid place-items-center"
           >
-            <LoaderCircle className="size-4" />
+            <SpinnerArc animate="none" className="size-4" />
           </motion.span>
         </span>
       </Tooltip>
@@ -214,7 +214,7 @@ function RowAction({
             aria-label={`Upload failed for ${label}`}
             className="grid size-11 shrink-0 place-items-center rounded-xl text-destructive"
           >
-            <AlertCircle className="size-4" />
+            <ErrorCircle animate="none" className="size-4" />
           </span>
         </Tooltip>
       );
@@ -230,7 +230,7 @@ function RowAction({
           transition={SPRING_PRESS}
           className="grid size-11 shrink-0 place-items-center rounded-xl text-destructive outline-none transition-colors hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <RotateCcw className="size-4" />
+          <ArrowCounterclockwise className="size-4" />
         </motion.button>
       </Tooltip>
     );
@@ -246,7 +246,7 @@ function RowAction({
         transition={SPRING_PRESS}
         className="grid size-11 shrink-0 place-items-center rounded-xl text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <X className="size-4" />
+        <Dismiss className="size-4" />
       </motion.button>
     </Tooltip>
   );
@@ -271,7 +271,7 @@ function ImageThumbnail({
         aria-hidden="true"
         className="grid size-11 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
       >
-        <FileImage className="size-4" />
+        <DocumentImage animate="none" className="size-4" />
       </span>
     );
   }
@@ -415,7 +415,7 @@ function ImagePreviewDialog({
                   transition={SPRING_PRESS}
                   className="absolute -right-3 -top-3 grid size-11 place-items-center rounded-full bg-background text-foreground shadow-xl outline-none ring-1 ring-border/70 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <X className="size-4" />
+                  <Dismiss className="size-4" />
                 </motion.button>
               </motion.div>
             </div>
@@ -553,7 +553,7 @@ function AttachmentRow({
             aria-label={`Open ${item.name}`}
             className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ExternalLink className="size-4" />
+            <Open className="size-4" />
           </a>
         ) : null}
 

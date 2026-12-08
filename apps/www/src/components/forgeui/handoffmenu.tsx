@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LuCheck, LuLockKeyhole } from "react-icons/lu";
+import { Checkmark, Lock } from "@cadre/ui-web/jiggicons";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -80,9 +80,9 @@ const HandoffMenu = ({ approvals, doneLabel, asksLabel }: ApprovalListProps) => 
               className="flex h-12 w-110 items-center gap-3 rounded-xl bg-black/3 px-4 shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)]"
             >
               {a.asks ? (
-                <LuLockKeyhole className="size-4 shrink-0 text-brand" />
+                <Lock animate="none" className="size-4 shrink-0 text-brand" />
               ) : (
-                <LuCheck className="size-4 shrink-0 text-muted" />
+                <Checkmark animate="none" className="size-4 shrink-0 text-muted" />
               )}
               <span className="min-w-0 flex-1 truncate text-[14px] text-body">
                 {a.label}

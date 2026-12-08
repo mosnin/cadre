@@ -60,10 +60,22 @@ model Session {
   userId               String
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeOrganizationId String?
+  /// The Admetos session this one came from, so Admetos can end it by back-channel logout.
+  admetosSid           String?
 
   @@unique([token])
   @@index([userId])
+  @@index([admetosSid])
   @@map("session")
+}
+
+/// Admetos logout tokens already applied, kept until they could no longer be accepted, so none applies twice.
+model AdmetosLogoutToken {
+  jti       String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("admetos_logout_tokens")
 }
 
 model Account {
@@ -108,8 +120,14 @@ model Organization {
   members     Member[]
   invitations Invitation[]
   spaces      Space[]
+  /// The Admetos org this organization last signed in under, and its issuer. Set only by Sign in with Admetos.
+  admetosIssuer String?
+  admetosOrgId  String?
+  /// The signing-in owner's role in that Admetos org. An org's outside agents land in an owner's organization.
+  admetosOrgRole String?
 
   @@unique([slug])
+  @@index([admetosIssuer, admetosOrgId])
   @@map("organization")
 }
 
@@ -245,6 +263,7 @@ model Invitation {
   expiresAt      DateTime
   inviterId      String
   user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
 
   @@index([organizationId])
   @@index([email])
@@ -388,6 +407,12 @@ model Bot {
   modelId           String?
   thinkingLevel     String?
   webhookSecretId   String?
+  /// A bot that is an outside agent's profile: the issuer and agent id that vouch for it (Govern's agt_ id).
+  admetosIssuer     String?
+  admetosAgentId    String?
+  /// Set when the agent's authority stops it ("stopped") or deletes it ("deleted"). Only a person clears it.
+  admetosPausedAt   DateTime?
+  admetosPauseReason String?
   routines          Routine[]
   scratchpadItems   ScratchpadItem[]
   taughtSkills      TaughtSkill[]
@@ -403,6 +428,7 @@ model Bot {
   groupMembers      ChatGroupMember[]
 
   @@unique([spaceId, spawnKey])
+  @@unique([admetosIssuer, admetosAgentId])
   @@index([spaceId, userId, archivedAt, pinned, updatedAt])
   @@index([sectionId])
   @@index([computerId])
@@ -1347,4 +1373,66 @@ model StoredMemoryOutbox {
   attempts Int @default(0)
   @@index([nextAttemptAt], map: "stored_memory_outbox_due")
   @@map("stored_memory_outbox")
+}
+
+/// Domain events waiting to be published to the Admetos event bus. A row is
+/// written in the transaction that made the change and deleted once it is
+/// published or given up on. Written only while publishing is configured.
+model AdmetosEventOutbox {
+  id            String   @id
+  orgId         String
+  spaceId       String
+  type          String
+  subject       String
+  data          Json
+  occurredAt    DateTime @db.Timestamptz
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz
+  /// The W3C trace and span that wrote the row, when one was active. The publish
+  /// continues that trace with a child span, so it joins the request that caused it.
+  traceId       String?
+  spanId        String?
+
+  @@index([nextAttemptAt])
+  @@map("admetos_event_outbox")
+}
+
+/// Webhook subscriptions Cadre created on the Admetos event bus, one per org and
+/// consumed type. The bus returns each signing secret once; it is kept sealed.
+model AdmetosSubscription {
+  id           String   @id
+  orgId        String
+  filter       String
+  endpoint     String
+  sealedSecret String
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  @@index([orgId])
+  @@map("admetos_subscriptions")
+}
+
+/// The newest membership version Cadre admitted per (issuer, org, account): from a
+/// membership event, a sign-in or nothing else. No relation, so it outlives the
+/// membership and the account; it only moves forward.
+model AdmetosMembershipMark {
+  issuer    String
+  orgId     String
+  accountId String
+  version   BigInt
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@id([issuer, orgId, accountId])
+  @@map("admetos_membership_marks")
+}
+
+/// Bus deliveries already applied, so a redelivery changes nothing.
+model AdmetosInboundEvent {
+  orgId      String
+  eventId    String
+  type       String
+  receivedAt DateTime @default(now()) @db.Timestamptz
+
+  @@id([orgId, eventId])
+  @@index([receivedAt])
+  @@map("admetos_inbound_events")
 }

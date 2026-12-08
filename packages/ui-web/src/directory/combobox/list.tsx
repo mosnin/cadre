@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Checkmark } from "@cadre/ui-web/jiggicons";
 import { motion } from "motion/react";
 import { type ReactNode, useContext, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { EASE_OUT } from "../support/ease";
@@ -166,7 +166,7 @@ export function ComboboxItem({
         transition={context.reduce ? { duration: 0 } : { duration: 0.14, ease: EASE_OUT }}
         className="grid size-5 shrink-0 place-items-center text-foreground"
       >
-        <Check className="size-4" />
+        <Checkmark animate="none" className="size-4" />
       </motion.span>
     </button>
   );

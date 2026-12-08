@@ -1,9 +1,17 @@
 "use client"
 
 import React, { useMemo, useRef } from "react"
-import { motion, useInView, type UseInViewOptions } from "motion/react"
+import { motion, useInView, useReducedMotion, type UseInViewOptions } from "motion/react"
 
 import { cn } from "@cadre/ui-web/lib/utils"
+import { readMs } from "../../transitions/transitions"
+import "../../transitions/transitions.css"
+
+// Transitions.dev shimmer timing: one linear sweep every --shimmer-dur, no
+// pause between sweeps, read from the CSS so the stylesheet is the one source.
+function shimmerSeconds(): number {
+  return typeof document === "undefined" ? 2 : readMs("--shimmer-dur", 2000) / 1000
+}
 
 interface ShimmeringTextProps {
   /** Text to display with shimmer effect */
@@ -34,10 +42,10 @@ interface ShimmeringTextProps {
 
 export function ShimmeringText({
   text,
-  duration = 2,
+  duration,
   delay = 0,
   repeat = true,
-  repeatDelay = 0.5,
+  repeatDelay = 0,
   className,
   startOnView = true,
   once = false,
@@ -48,6 +56,7 @@ export function ShimmeringText({
 }: ShimmeringTextProps) {
   const ref = useRef<HTMLSpanElement>(null)
   const isInView = useInView(ref, { once, margin: inViewMargin })
+  const reduce = useReducedMotion()
 
   // Calculate dynamic spread based on text length
   const dynamicSpread = useMemo(() => {
@@ -56,6 +65,15 @@ export function ShimmeringText({
 
   // Determine if we should start animation
   const shouldAnimate = !startOnView || isInView
+
+  // Reduced motion: the label stays, static and muted.
+  if (reduce) {
+    return (
+      <span ref={ref} className={cn("inline-block text-muted-foreground", className)}>
+        {text}
+      </span>
+    )
+  }
 
   return (
     <motion.span
@@ -91,7 +109,7 @@ export function ShimmeringText({
       transition={{
         backgroundPosition: {
           repeat: repeat ? Infinity : 0,
-          duration,
+          duration: duration ?? shimmerSeconds(),
           delay,
           repeatDelay,
           ease: "linear",

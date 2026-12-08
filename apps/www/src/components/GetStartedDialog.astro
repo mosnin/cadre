@@ -1,5 +1,6 @@
 ---
 import type { HomeCopy } from "../i18n/home";
+import { Checkmark, Dismiss } from "@cadre/ui-web/jiggicons";
 import WaitlistForm from "./WaitlistForm.astro";
 
 type Props = {
@@ -18,9 +19,7 @@ const { copy, waitlist } = Astro.props;
       data-get-started-close
       aria-label={copy.closeLabel}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m6 6 12 12M18 6 6 18"></path>
-      </svg>
+      <Dismiss />
     </button>
 
     <div data-get-started-choice>
@@ -60,9 +59,7 @@ const { copy, waitlist } = Astro.props;
 
     <div class="get-started-dialog__success" data-get-started-success hidden>
       <div class="get-started-dialog__success-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <path d="m5 12 4 4L19 6"></path>
-        </svg>
+        <Checkmark />
       </div>
       <h2 id="get-started-success-title" tabindex="-1" data-get-started-success-title>{copy.successTitle}</h2>
       <p class="get-started-dialog__copy">

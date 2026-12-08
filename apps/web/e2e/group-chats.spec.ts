@@ -98,10 +98,8 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   await expect(groupAvatar).toBeVisible();
   // An agent is an orb now, so a group is two of them. The run in flight
   // is marked on the official orb.
-  await expect(groupAvatar.locator(".cadre-orb")).toHaveCount(2);
-  const workingAvatar = groupAvatar.locator('[data-working="true"]');
-  await expect(workingAvatar).toHaveCount(1);
-  await expect(workingAvatar).toHaveAttribute("data-orb-state", "speaking");
+  await expect(groupAvatar.locator(".ao")).toHaveCount(2);
+  await expect(groupAvatar.locator('.ao[data-state="working"]')).toHaveCount(1);
   await captureScreenshot(page, testInfo, "group-avatar-active");
   await page.unroute("**/rpc/groups/list");
   await page.unroute("**/rpc/threads/get");

@@ -11,6 +11,15 @@ describe("paintGroupMembers", () => {
     ).toEqual([{ botId: "alfred", color: "#26BF8C", status: "running" }]);
   });
 
+  it("keeps a run the group reports when the roster says idle", () => {
+    expect(
+      paintGroupMembers(
+        [{ botId: "alfred", color: "#E9973F", status: "running" }],
+        [{ id: "alfred", color: "#26BF8C", status: "idle" }],
+      ),
+    ).toEqual([{ botId: "alfred", color: "#26BF8C", status: "running" }]);
+  });
+
   it("leaves a member alone when the roster has no match", () => {
     const members = [{ botId: "missing", color: "#3380FF" }];
     expect(paintGroupMembers(members, [])).toEqual(members);

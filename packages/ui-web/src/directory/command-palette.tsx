@@ -2,7 +2,8 @@
 
 // beui.dev/components/blocks/command-palette
 
-import { type LucideIcon, Search } from "lucide-react";
+import { Search } from "@cadre/ui-web/jiggicons";
+import type { JiggiconComponent } from "jiggicons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -22,7 +23,7 @@ export type CommandItem = {
   group?: string;
   hint?: string;
   keywords?: string[];
-  icon?: LucideIcon;
+  icon?: JiggiconComponent;
   badge?: ReactNode;
   onSelect: () => void;
 };
@@ -256,7 +257,7 @@ export function CommandPalette({
                 className="pointer-events-auto w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl will-change-transform"
               >
                 <div className="flex items-center gap-3 border-b border-border px-4">
-                  <Search className="h-4 w-4 text-muted-foreground" />
+                  <Search animate="none" className="h-4 w-4 text-muted-foreground" />
                   <input
                     ref={inputRef}
                     value={query}

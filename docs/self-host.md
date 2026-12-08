@@ -13,11 +13,14 @@ Requires Docker Engine, the Compose plugin, curl, and OpenSSL.
 
 ```bash
 mkdir -p cadre && cd cadre &&
-curl -fsSLO https://raw.githubusercontent.com/mosnin/cadre/main/infra/compose/install-images.sh &&
+curl -fsSLO https://downloads.cadre.example/install/install-images.sh &&
+curl -fsSLO https://downloads.cadre.example/install/SHA256SUMS &&
+sha256sum --check SHA256SUMS &&
 bash install-images.sh
 ```
 
-The installer downloads `docker-compose.images.yml` and `.env.images.example`, creates `.env` with
+On macOS use `shasum -a 256 --check SHA256SUMS`. The installer downloads `docker-compose.images.yml`
+and `.env.images.example`, checks both against the published `SHA256SUMS`, creates `.env` with
 random secrets, then pulls and starts the images. It preserves an existing `.env` when rerun. To
 customize the public URL, image tag, or optional providers before startup, run
 `bash install-images.sh --prepare-only`, edit `.env`, then run `bash install-images.sh`.
@@ -26,11 +29,12 @@ Flags may be combined in either order: `--prepare-only`, `--local`.
 ### Restricted networks / mirror downloads
 
 Stage B of the installer (Compose YAML and `.env.images.example`) downloads from
-`DOWNLOAD_BASE`. Override it with a generic HTTPS mirror of `infra/compose` — do not rely on
-vendor-specific CDN defaults:
+`DOWNLOAD_BASE`, a folder on the download host pinned to one commit
+([docs/distribution.md](./distribution.md)). Override it with an HTTPS mirror of that folder,
+including its `SHA256SUMS`, which the installer checks every download against:
 
 ```bash
-export CADRE_DOWNLOAD_BASE=https://example.com/mirror/cadre/infra/compose
+export CADRE_DOWNLOAD_BASE=https://example.com/mirror/cadre/install/<commit>
 bash install-images.sh
 ```
 
@@ -50,11 +54,11 @@ CADRE_DOWNLOAD_SKIP_EXISTING=1 bash install-images.sh --prepare-only
 If skip mode is on and a required file is missing, the installer still downloads it (or fails with
 the URL in the error).
 
-Stage A (fetching `install-images.sh` itself) is separate. When raw GitHub is unreachable, point the
+Stage A (fetching `install-images.sh` itself) is separate. When the download host is unreachable, point the
 bootstrap curl at your mirror of the installer script, for example:
 
 ```bash
-export CADRE_INSTALLER_URL=https://example.com/mirror/cadre/infra/compose/install-images.sh
+export CADRE_INSTALLER_URL=https://example.com/mirror/cadre/install/install-images.sh
 mkdir -p cadre && cd cadre &&
 curl -fsSLO "${CADRE_INSTALLER_URL}" &&
 bash install-images.sh
@@ -560,6 +564,9 @@ plus Postgres. The supervisor runs from the app image on the internal network on
 published supervisor image, and no host port). Production Compose (`docker-compose.prod.yml`) can
 also pull the same app tags once `CADRE_IMAGE_TAG` is set to a published value.
 
+These packages are public even though the source repository is private: a package's visibility is
+set on the package, not inherited from its repository ([docs/distribution.md](./distribution.md)).
+
 If you deploy from your own fork, set `CADRE_IMAGE` and `CADRE_UPDATER_IMAGE` to your namespace —
 your CI cannot publish into someone else's.
 
@@ -619,8 +626,9 @@ apply/rollback over that private HTTP API.
 The API cannot update itself — its image has no `.git`, and nothing inside the container would
 restart it — so the work happens in a separate `updater` container that outlives the recreate:
 
-- *Official repository:* resolves the newest stable release and its source commit with
-  `git ls-remote --tags`, pins the corresponding full `sha-<commit>` image tag in `.env`, keeps the
+- *Official repository:* resolves the newest stable release and its source commit from the
+  download host's `server/releases.txt` (the published updater image carries
+  `CADRE_DOWNLOADS_URL`; without it, `git ls-remote --tags` on the repository), pins the corresponding full `sha-<commit>` image tag in `.env`, keeps the
   outgoing tag in `CADRE_IMAGE_TAG_PREVIOUS`, explicitly pulls the new image, then runs
   `up -d --wait --pull never`. No build runs on the server.
 - *Fork (Advanced):* a fork has no published images, so the sidecar fast-forwards the checkout in

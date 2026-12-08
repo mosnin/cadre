@@ -10,7 +10,7 @@ describe("GroupAvatar", () => {
 
   it("renders single BotAvatar when 1 member", () => {
     const html = render(<GroupAvatar members={[{ name: "Harry", color: "#8B5CF6" }]} />);
-    expect(html).toContain("cadre-orb");
+    expect(html).toMatch(/class="ao[ "]/);
   });
 
   it("renders 2 overlapping bot avatars for 2 members", () => {
@@ -22,15 +22,15 @@ describe("GroupAvatar", () => {
         ]}
       />,
     );
-    const count = (html.match(/data-working=/g) || []).length;
+    const count = (html.match(/data-state=/g) || []).length;
     expect(count).toBe(2);
-    expect(html).toContain('data-working="false"');
+    expect(html).toContain('data-state="idle"');
     expect(html).toContain("bg-background");
     expect(html).not.toContain("box-shadow");
     expect(html).not.toContain("var(--accent)");
   });
 
-  it("keeps rail-sized pair orbs large enough for the official shader", () => {
+  it("keeps rail-sized pair orbs large enough to read", () => {
     const html = render(
       <GroupAvatar
         size={28}
@@ -40,8 +40,7 @@ describe("GroupAvatar", () => {
         ]}
       />,
     );
-    expect(html).toContain("width:20px");
-    expect(html).toContain("height:20px");
+    expect(html).toContain("--ao-size:20px");
   });
 
   it("renders a working member inside a group avatar", () => {
@@ -53,8 +52,8 @@ describe("GroupAvatar", () => {
         ]}
       />,
     );
-    expect(html).toContain('data-working="true"');
-    expect(html).toContain("cadre-orb");
+    expect(html).toContain('data-state="working"');
+    expect(html).toMatch(/class="ao[ "]/);
   });
 
   it("renders 3 mini bot avatars for 3 members", () => {
@@ -67,7 +66,7 @@ describe("GroupAvatar", () => {
         ]}
       />,
     );
-    const count = (html.match(/data-working=/g) || []).length;
+    const count = (html.match(/data-state=/g) || []).length;
     expect(count).toBe(3);
   });
 

@@ -1,4 +1,5 @@
 import type { DesktopUpdateState } from "@cadre/contracts";
+import type { GenericUpdateFeed } from "./update-feed.js";
 
 /** Long enough that a cold launch is never competing with the update feed for bandwidth. */
 export const LAUNCH_CHECK_DELAY_MS = 8_000;
@@ -9,6 +10,8 @@ export interface UpdaterEnvironment {
   packaged: boolean;
   version: string;
   disabled?: boolean;
+  /** Replaces the feed baked into `app-update.yml`; null keeps the baked feed. */
+  feed?: GenericUpdateFeed | null;
 }
 
 export function updaterSupport(env: UpdaterEnvironment): { supported: boolean; reason: string } {
@@ -212,6 +215,7 @@ export interface ElectronAutoUpdater {
   checkForUpdates: () => Promise<unknown>;
   downloadUpdate: () => Promise<unknown>;
   quitAndInstall: () => void;
+  setFeedURL?: (options: GenericUpdateFeed) => void;
 }
 
 interface UpdateClock {
@@ -278,6 +282,8 @@ export class DesktopUpdateController {
         updater.allowPrerelease = false;
         updater.allowDowngrade = false;
         updater.disableWebInstaller = true;
+        const feed = this.environment.feed ?? null;
+        if (feed !== null) updater.setFeedURL?.(feed);
         updater.on("checking-for-update", () => this.push({ type: "check-start" }));
         updater.on("update-available", (payload) => {
           const version = versionFrom(payload);

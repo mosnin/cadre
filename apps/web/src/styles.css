@@ -57,20 +57,62 @@ body,
   filter: invert(1);
 }
 
-/* One optical weight across application controls, regardless of local SVG props. */
-svg.lucide {
-  stroke-width: 1.75;
-}
-:where(button, a, [role="button"]) svg.lucide {
+/* One icon size across application controls. Jiggicons and their keyless
+   placeholders both draw on the 24 grid, which is what this matches. */
+:where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] {
   width: 1.125rem;
   height: 1.125rem;
   flex-shrink: 0;
 }
 /* The rail is built to the reference's icon, 19px at 1920 and so 15 here, on a
-   38px row. Below md it is a drawer and keeps the 18px touch size. */
+   30px row. Below md it is a drawer and keeps the 18px touch size. */
 @media (min-width: 768px) {
-  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg.lucide {
+  [data-testid="bots-sidebar"] :where(button, a, [role="button"]) svg[viewBox="0 0 24 24"] {
     width: 0.9375rem;
     height: 0.9375rem;
+  }
+}
+
+/* The workspace window. From md the rail sits on the window's own ground
+   with no card behind it, 236px wide (200px below 1240px), and the work is
+   one inset card: 8px in from the window's top, right and bottom edges, a
+   hairline edge, an 8px corner and one lit hairline along its top inside
+   edge. Its first row is the 52px view header with a hairline under it. An
+   open side panel is a second card of the same make beside it. Below md the
+   rail is the drawer it was and the card is full bleed.
+   Adapted from yoji (Apache-2.0); see THIRD_PARTY_NOTICES.md. */
+@media (min-width: 768px) {
+  .shell-window {
+    padding: 8px 8px 8px 0;
+  }
+  .shell-window:has(> .shell-rail[data-collapsed="true"]) {
+    padding-left: 8px;
+  }
+  .shell-rail {
+    width: 200px;
+    padding-inline: 2px;
+  }
+  .shell-card,
+  .shell-side-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  .shell-side-card:not(.pointer-events-none) {
+    margin-inline-start: 8px;
+  }
+  .shell-side-card.pointer-events-none {
+    border-width: 0;
+    box-shadow: none;
+  }
+  .shell-view-head {
+    min-height: 52px;
+    padding-block: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
+@media (min-width: 1240px) {
+  .shell-rail {
+    width: 236px;
   }
 }

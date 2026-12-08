@@ -1,7 +1,7 @@
 import { type Bot, GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, type Group } from "@cadre/contracts";
 import { BotAvatar, Button, Input } from "@cadre/ui-web";
+import { Checkmark, Dismiss } from "@cadre/ui-web/jiggicons";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Check, X } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 function validSelection(name: string, selected: readonly string[]) {
@@ -53,11 +53,19 @@ function MemberPicker({
               checked ? "bg-muted" : "hover:bg-accent"
             }`}
           >
-            <BotAvatar color={bot.color} identity={bot.id} size={32} status={bot.status} />
+            <BotAvatar
+              color={bot.color}
+              identity={bot.id}
+              admetosAgentId={bot.admetosAgentId}
+              size={32}
+              status={bot.status}
+            />
             <span className="flex-1 text-[15px] text-foreground" dir="auto">
               {bot.name}
             </span>
-            {checked ? <Check size={14} className="text-muted-foreground" aria-hidden /> : null}
+            {checked ? (
+              <Checkmark animate="none" size={14} className="text-muted-foreground" />
+            ) : null}
           </button>
         );
       })}
@@ -107,7 +115,7 @@ export function CreateGroupForm({
           onClick={onCancel}
           className="text-muted-foreground"
         >
-          <X />
+          <Dismiss />
         </Button>
       </div>
       {error ? (

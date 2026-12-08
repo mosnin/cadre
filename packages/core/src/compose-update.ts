@@ -158,6 +158,34 @@ export function compareReleaseTags(a: ReleaseTag, b: ReleaseTag): number {
   return a.prerelease < b.prerelease ? -1 : 1;
 }
 
+/**
+ * The download host (an R2 bucket behind a Cadre domain) publishes the release list next to the
+ * installer, so a deployment can find the newest release without reading the source repository,
+ * which may be private. CI writes it on every release tag in `git ls-remote --tags` format.
+ */
+export const DOWNLOADS_URL_ENV = "CADRE_DOWNLOADS_URL";
+export const SERVER_RELEASES_PATH = "server/releases.txt";
+
+/**
+ * `<base>/server/releases.txt`, or null when the base is not a plain https URL. Credentials, a
+ * query, or a fragment are refused: the list decides which image a deployment runs.
+ */
+export function serverReleasesUrl(base: string | null | undefined): string | null {
+  const trimmed = base?.trim() ?? "";
+  if (trimmed === "") return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.hostname === "") return null;
+  if (url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "") {
+    return null;
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}/${SERVER_RELEASES_PATH}`;
+}
+
 /** Reads `git ls-remote --tags <url>`, which is the tag list without cloning anything. */
 export function parseLsRemoteTags(stdout: string): string[] {
   const tags = new Set<string>();

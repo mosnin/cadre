@@ -282,6 +282,35 @@ describeIntegration("run executor lifecycle", () => {
     }
   });
 
+  it("never runs a bot its agent's authority paused until a person resumes it", async () => {
+    const seeded = await seedRun("paused-agent", "Prepare a report");
+    await handles.prisma.bot.update({
+      where: { id: seeded.bot.id },
+      data: { admetosPausedAt: new Date(), admetosPauseReason: "stopped" },
+    });
+    await handles.executor.continueRun(seeded.run.id, "paused-worker");
+    const [run, attempts] = await Promise.all([
+      handles.prisma.run.findUniqueOrThrow({ where: { id: seeded.run.id } }),
+      handles.prisma.attempt.count({ where: { runId: seeded.run.id } }),
+    ]);
+    expect(run.status).toBe("cancelled");
+    expect(attempts).toBe(0);
+    const resumed = await handles.app.request("/rpc/bots/resume", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "http://127.0.0.1:5173",
+        cookie: seeded.cookie,
+      },
+      body: JSON.stringify({ json: { botId: seeded.bot.id } }),
+    });
+    expect(await resumed.json()).toEqual({ json: { resumed: true } });
+    expect(
+      (await handles.prisma.bot.findUniqueOrThrow({ where: { id: seeded.bot.id } }))
+        .admetosPausedAt,
+    ).toBeNull();
+  });
+
   it("allows only one worker to claim a queued run", async () => {
     const seeded = await seedRun("concurrent", "write a file that says one-claim");
 
