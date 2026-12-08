@@ -1,0 +1,93 @@
+/*
+ * Reveal 06: gradient sweep text reveal.
+ * The first block is the spec's CSS, verbatim (specs/reveal-06-gradient-sweep.md, section 7).
+ * The kit's additions follow it: the product token mapping hook and reduced motion.
+ *
+ * Use it the way Apple would: at most one sweep per page, on a marketing
+ * hero's key phrase or one closing line, and in apps only on a milestone
+ * headline (onboarding finished, first run). See MOTION-POLICY.md.
+ */
+
+/* ---- spec, verbatim ---- */
+[data-reveal-06] {
+  --reveal-resting-color: #111111;
+  --reveal-duration: 1.2s;
+  --reveal-delay: 0.1s;
+  --reveal-blur: 2px;
+  --reveal-color-1: rgb(121, 184, 255);
+  --reveal-color-2: rgb(31, 128, 255);
+  --reveal-color-3: rgb(255, 91, 244);
+  --reveal-color-4: rgb(255, 48, 41);
+  --reveal-color-5: rgb(254, 123, 2);
+  display: inline;
+  color: transparent;
+  background-image: linear-gradient(
+    90deg,
+    var(--reveal-resting-color) 0%,
+    var(--reveal-resting-color) 33.33%,
+    var(--reveal-color-1) 40%,
+    var(--reveal-color-2) 45%,
+    var(--reveal-color-3) 50%,
+    var(--reveal-color-4) 55%,
+    var(--reveal-color-5) 60%,
+    transparent 66.67%,
+    transparent 100%
+  );
+  background-position: 100% 0;
+  background-size: 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-reveal-06].is-revealed {
+  animation:
+    text-reveal-06-sweep
+    var(--reveal-duration)
+    cubic-bezier(0.455, 0.03, 0.515, 0.955)
+    var(--reveal-delay)
+    forwards;
+}
+
+@keyframes text-reveal-06-sweep {
+  from {
+    filter: blur(var(--reveal-blur));
+    background-position: 100% 0;
+  }
+
+  to {
+    filter: blur(0px);
+    background-position: 0 0;
+  }
+}
+
+/* ---- kit additions ---- */
+
+/*
+ * Map the five sweep colours and the resting colour to the product's tokens
+ * in the product's own stylesheet, for example:
+ *
+ *   [data-reveal-06] {
+ *     --reveal-resting-color: var(--foreground);   (REQUIRED: the text colour it settles on, per theme)
+ *     --reveal-color-1: var(--brand-1);
+ *     --reveal-color-2: var(--brand-2);
+ *     --reveal-color-3: var(--brand-3);
+ *     --reveal-color-4: var(--brand-4);
+ *     --reveal-color-5: var(--brand-5, var(--brand-1));
+ *   }
+ *
+ * The spec's rgb() defaults above are the source palette, kept so the
+ * reference behaves identically; a product must override them.
+ */
+
+/* Reduced motion: the final colour, immediately. No sweep, no blur. */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal-06],
+  [data-reveal-06].is-revealed {
+    animation: none;
+    filter: none;
+    background: none;
+    color: var(--reveal-resting-color);
+    -webkit-text-fill-color: var(--reveal-resting-color);
+  }
+}

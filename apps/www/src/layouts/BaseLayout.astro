@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import "../motion/progressive-blur/progressive-blur.css";
 import { getMarkdownAlternate } from "../agent-content";
 import {
   DEFAULT_LOCALE,
@@ -110,6 +111,18 @@ const homeUrls = Object.fromEntries(
     <a class="skip-link" href="#main">{skipLabel}</a>
     <div class="page-shell">
       <slot />
+    </div>
+    {/* Progressive blur (Admetos motion kit), once, bottom edge only: the
+        header sits in the page flow, so a top band would blur it. */}
+    <div class="progressive-blur bottom-blur" aria-hidden="true">
+      <div class="layer blur-1"></div>
+      <div class="layer blur-2"></div>
+      <div class="layer blur-3"></div>
+      <div class="layer blur-4"></div>
+      <div class="layer blur-5"></div>
+      <div class="layer blur-6"></div>
+      <div class="layer blur-7"></div>
+      <div class="layer blur-8"></div>
     </div>
   </body>
 </html>

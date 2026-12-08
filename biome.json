@@ -25,6 +25,7 @@
       "!**/packages/ui-web/src/reveal-03",
       "!**/packages/ui-web/src/number-flow",
       "!**/packages/ui-web/src/transitions",
+      "!**/apps/www/src/motion",
       "!**/apps/mobile/.expo",
       "!**/playwright-report",
       "!**/test-results",
