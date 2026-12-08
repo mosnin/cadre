@@ -55,6 +55,9 @@ export function admetosManifest(env: { authUrl: string; webOrigin: string; apiUr
         "events:subscribe",
         ADMETOS_READ_SCOPE,
         ADMETOS_WRITE_SCOPE,
+        // Held by the installation's machine token too: the org's apps, connected once in Admetos.
+        "connections:read",
+        "connections:use",
       ],
       // An agent reads its own profile, conversation and runs; nothing more.
       agents: { scopes: [ADMETOS_READ_SCOPE] },

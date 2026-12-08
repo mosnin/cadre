@@ -3049,7 +3049,12 @@ export function createRouter(deps: RouterDeps) {
       }),
       choose: authed.onboarding.choose.handler(async ({ context, input }) => {
         await chooseFocus(
-          { prisma: deps.prisma, events: deps.events, composio: deps.composio },
+          {
+            prisma: deps.prisma,
+            events: deps.events,
+            composio: deps.composio,
+            admetos: deps.connectors.managed("admetos"),
+          },
           context.actor,
           input.botId,
           input.optionId,

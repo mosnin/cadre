@@ -1,3 +1,4 @@
+import type { ManagedConnectorProvider } from "@cadre/adapter-kit";
 import type { ComposioProvider } from "@cadre/adapters";
 import type { Actor, MessageBlock } from "@cadre/contracts";
 import { featuredConnectorProvidersMatch } from "@cadre/core";
@@ -20,6 +21,8 @@ type OnboardingDeps = {
   prisma: PrismaClient;
   events: ThreadEvents;
   composio?: Pick<ComposioProvider, "catalog">;
+  /** Apps connected in the Admetos account. Lists nothing for a space whose organization is not linked. */
+  admetos?: Pick<ManagedConnectorProvider, "catalog">;
 };
 
 type FocusOption = {
@@ -289,23 +292,29 @@ export async function chooseFocus(
     },
   ]);
 
-  const catalog = deps.composio
-    ? await deps.composio
-        .catalog({
-          operationId: "onboarding.choose",
-          traceId: "onboarding.choose",
-          spaceId: actor.spaceId,
-          userId: actor.userId,
-          botId: bot.id,
-          signal: new AbortController().signal,
-        })
-        .catch(() => [])
+  const catalogContext = {
+    operationId: "onboarding.choose",
+    traceId: "onboarding.choose",
+    spaceId: actor.spaceId,
+    userId: actor.userId,
+    botId: bot.id,
+    signal: new AbortController().signal,
+  };
+  // A linked organization's apps come from its Admetos account; Composio serves everyone else.
+  const admetosCatalog = deps.admetos
+    ? await deps.admetos.catalog(catalogContext).catch(() => [])
     : [];
+  const catalog = admetosCatalog.length
+    ? admetosCatalog
+    : deps.composio
+      ? await deps.composio.catalog(catalogContext).catch(() => [])
+      : [];
   const bySlug = new Map(catalog.map((entry) => [entry.slug.toLowerCase(), entry]));
   const cards: MessageBlock[] = option.apps.map((slug) => {
     const entry = bySlug.get(slug.toLowerCase());
     return {
       kind: "app_connect",
+      ...(admetosCatalog.length ? { connectorId: "admetos" } : {}),
       provider: entry?.slug ?? slug,
       name: entry?.name ?? APP_NAMES[slug] ?? capitalize(slug),
       description: APP_DESCRIPTIONS[slug] ?? `Connect ${entry?.name ?? slug} to your account.`,
