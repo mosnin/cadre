@@ -332,9 +332,6 @@ importers:
       motion:
         specifier: ^13.3.0
         version: 13.3.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
-      number-flow:
-        specifier: 0.6.2
-        version: 0.6.2
       react:
         specifier: 19.2.3
         version: 19.2.3

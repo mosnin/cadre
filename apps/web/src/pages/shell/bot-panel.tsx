@@ -25,10 +25,10 @@ import {
 } from "@cadre/ui-web";
 import { Disclosure } from "@cadre/ui-web/components/ui/disclosure";
 import { Add, Dismiss } from "@cadre/ui-web/jiggicons";
+import { MagneticSlider } from "@cadre/ui-web/magnetic-slider";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
-import { ElasticRangeSlider } from "../../components/ElasticRangeSlider";
 import { rpc } from "../../lib/rpc";
 import { thinkingSliderIndex } from "../../lib/thinking-slider";
 
@@ -458,15 +458,13 @@ export function BotSettings({
         </label>
         {thinkingOptions.length ? (
           <div className="mt-4" data-testid="bot-thinking-slider">
-            <ElasticRangeSlider
+            <MagneticSlider
               key={thinkingOptions.join(":")}
-              min={1}
-              max={thinkingOptions.length}
-              step={1}
-              value={thinkingSliderIndex(thinkingOptions, thinkingLevel) + 1}
+              stops={thinkingOptions}
+              index={thinkingSliderIndex(thinkingOptions, thinkingLevel)}
               label={t`Thinking`}
-              onValueInput={(next) => {
-                const level = thinkingOptions[next - 1];
+              onChange={(next) => {
+                const level = thinkingOptions[next];
                 if (level) setThinkingLevel(level);
               }}
             />

@@ -82,7 +82,8 @@ import { Message, MessageBubble, MessageBubbleContent } from "@cadre/ui-web/dire
 import { MessageScroller } from "@cadre/ui-web/directory/message-scroller";
 import { PromptInput } from "@cadre/ui-web/directory/prompt-input";
 import { SidebarProvider } from "@cadre/ui-web/directory/sidebar";
-import { playIconSound } from "@cadre/ui-web/icon-play";
+import { playIcon, playIconSound, usePlayWhen } from "@cadre/ui-web/icon-play";
+import { IconSwap } from "@cadre/ui-web/icon-swap";
 import {
   Add,
   ArrowDown,
@@ -90,6 +91,7 @@ import {
   ArrowReply,
   ArrowUp,
   Box,
+  Checkmark,
   ChevronDown,
   Clock,
   CommentAdd,
@@ -98,6 +100,7 @@ import {
   Desktop,
   Dismiss,
   Gauge,
+  type JiggiconHandle,
   Lock,
   Mic,
   More,
@@ -5176,6 +5179,26 @@ const Composer = memo(function Composer({
     setSlashQuery(nextSlash);
   }
 
+  // Hold to talk: the mic swaps to its held state at the press and back at
+  // the release, sounding both times, because the person did both.
+  const holding = useRef(false);
+  const micIdle = useRef<JiggiconHandle>(null);
+  const micHeld = useRef<JiggiconHandle>(null);
+  function startHold() {
+    holding.current = true;
+    playIconSound(Mic);
+    playIcon(micHeld.current);
+    onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+  }
+  function stopHold() {
+    if (holding.current) {
+      holding.current = false;
+      playIconSound(Mic);
+      playIcon(micIdle.current);
+    }
+    onDictateStop();
+  }
+
   function focusComposer() {
     textareaRef.current?.focus();
   }
@@ -5616,17 +5639,17 @@ const Composer = memo(function Composer({
               aria-label={dictating ? t`Stop dictation` : t`Dictate`}
               onMouseDown={(event) => {
                 event.preventDefault();
-                onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+                startHold();
               }}
-              onMouseUp={onDictateStop}
+              onMouseUp={stopHold}
               onMouseLeave={() => {
-                if (dictating) onDictateStop();
+                if (dictating || holding.current) stopHold();
               }}
               onTouchStart={(event) => {
                 event.preventDefault();
-                onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+                startHold();
               }}
-              onTouchEnd={onDictateStop}
+              onTouchEnd={stopHold}
               className={`size-8 min-h-8 min-w-8 rounded-full ${
                 dictating
                   ? "border-success bg-success/15 text-success hover:bg-success/15 hover:text-success"
@@ -5634,7 +5657,11 @@ const Composer = memo(function Composer({
               }`}
               title={transcribe ? t`Hold to talk` : t`Hold to talk (on-device dictation)`}
             >
-              <Mic size={16} />
+              <IconSwap
+                state={dictating || holding.current ? "b" : "a"}
+                a={<Mic ref={micIdle} size={16} />}
+                b={<Mic ref={micHeld} size={16} variant="solid" />}
+              />
             </Button>
           </>
         }
@@ -5758,6 +5785,14 @@ function MessageHoverActions({
   onReact: (message: ThreadMessage) => Promise<void>;
 }) {
   const { t } = useLingui();
+  const [copied, setCopied] = useState(false);
+  const copiedIcon = usePlayWhen(copied);
+  // "Copied" reverts on its own, silently.
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   // Streaming progress bubbles keep hover free for selection / stop clicks.
   if (message.id.startsWith("progress:")) return null;
 
@@ -5765,7 +5800,10 @@ function MessageHoverActions({
     const text = copyableMessageText(message);
     if (!text || !navigator.clipboard) return;
     playIconSound(Copy);
-    void navigator.clipboard.writeText(text).catch(() => undefined);
+    void navigator.clipboard.writeText(text).then(
+      () => setCopied(true),
+      () => undefined,
+    );
   }
 
   return (
@@ -5801,7 +5839,11 @@ function MessageHoverActions({
           onClick={copyMessage}
           className="grid h-7 w-7 place-items-center rounded-full text-foreground/75 hover:bg-accent hover:text-foreground"
         >
-          <Copy size={14} />
+          <IconSwap
+            state={copied ? "b" : "a"}
+            a={<Copy size={14} />}
+            b={<Checkmark ref={copiedIcon} size={14} variant="solid" />}
+          />
         </button>
       </div>
     </MessageHoverMetadata>

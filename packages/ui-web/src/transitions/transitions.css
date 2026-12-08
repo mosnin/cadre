@@ -1,0 +1,248 @@
+/*
+ * Admetos motion kit: transitions, the sections Cadre places.
+ *
+ * From Transitions.dev (https://transitions.dev), free tier, by Jakub
+ * Antalik, through the Admetos motion kit. Used inside Cadre only; never
+ * publish this file as a library or package of its own. Keep each
+ * "Transitions.dev" comment.
+ *
+ * Placed here: icon swap (dictation mic, copy message), streaming text (a
+ * person's words in a call), magnetic slider (an agent's Thinking level).
+ * Tabs, shimmer and thinking only lend their timing tokens to Cadre's own
+ * components (directory/tabs.tsx, ShimmeringText), so only their token
+ * blocks are copied. Controllers: ./transitions.ts.
+ */
+
+/* ------------------------------------------------------------------ */
+/* kit: tokens. A product overrides these, not the per-transition vars. */
+/* ------------------------------------------------------------------ */
+:root {
+  /* durations (transitions.dev motion scale) */
+  --t-dur-stagger: 40ms;
+  --t-dur-micro: 80ms;
+  --t-dur-quick: 150ms;
+  --t-dur-fast: 250ms;
+  --t-dur-medium: 350ms;
+  --t-dur-slow: 400ms;
+  --t-dur-emphasis: 500ms;
+
+  /* easings */
+  --t-ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* open, close, move */
+  --t-ease-in-out: ease-in-out; /* swaps in place */
+  --t-ease-linear: linear; /* shimmer */
+  --t-ease-bob: cubic-bezier(0.34, 1.35, 0.64, 1); /* success check rise */
+  --t-ease-snap: cubic-bezier(0.34, 1.45, 0.64, 1); /* slider lands on a stop */
+  --t-ease-pop: cubic-bezier(0.34, 1.96, 0.64, 1); /* like press */
+  --t-ease-spring: cubic-bezier(0.34, 3.85, 0.64, 1); /* avatar return */
+
+  /* blur */
+  --t-blur-hair: 1px;
+  --t-blur-small: 2px;
+
+  /* colour: tokens only */
+  --t-ink: var(--foreground, CanvasText);
+  --t-ink-muted: var(--muted-foreground, color-mix(in srgb, CanvasText 55%, Canvas));
+  --t-track: var(--muted, color-mix(in srgb, CanvasText 8%, Canvas));
+  --t-raised: var(--card, Canvas);
+  --t-accent: var(--primary, CanvasText);
+  --t-knob: var(--t-raised); /* a part you hold: the raised surface, ringed */
+  /* Map to the product's shadow colour. This default is ink-based, so in a
+     dark theme it reads as a glow: dark themes should map it (ROLLOUT.md). */
+  --t-shadow: color-mix(in srgb, var(--t-ink) 12%, transparent);
+}
+
+/* Cadre: the only line where Cadre's colours meet the kit. Its timing is the
+   kit's own scale (ui-tokens has no motion tokens) and its colour tokens are
+   whole colours already, so only the shadow is mapped. Cadre's :root is the
+   dark theme, so dark is the default and light is the override. */
+:root,
+[data-theme="dark"] {
+  --t-shadow: color-mix(in srgb, var(--background) 70%, transparent);
+}
+[data-theme="light"] {
+  --t-shadow: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+/* ================================================================== */
+/* Transitions.dev: Icon swap (icon-swap)                              */
+/* ================================================================== */
+:root {
+  --icon-swap-dur: var(--t-dur-fast); /* 250ms */
+  --icon-swap-blur: var(--t-blur-small); /* 2px */
+  --icon-swap-start-scale: 0.25;
+  --icon-swap-ease: var(--t-ease-in-out);
+}
+
+.t-icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  /* kit: a Jiggicon is an <svg>; the wrapper scales, the svg never does. */
+  display: inline-grid;
+  place-items: center;
+  transition:
+    opacity   var(--icon-swap-dur) var(--icon-swap-ease),
+    filter    var(--icon-swap-dur) var(--icon-swap-ease),
+    transform var(--icon-swap-dur) var(--icon-swap-ease);
+  /* No will-change: it would freeze each icon's raster at its 0.25 start
+     scale, so a large icon scales up blurry and pixelated. */
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+  opacity: 0;
+  filter: blur(var(--icon-swap-blur));
+  transform: scale(var(--icon-swap-start-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-icon-swap .t-icon { transition: none !important; }
+}
+
+
+/* ================================================================== */
+/* Transitions.dev: Tabs sliding (tabs-sliding), timing tokens only    */
+/* ================================================================== */
+:root {
+  --tabs-dur: var(--t-dur-fast); /* 250ms */
+  --tabs-ease: var(--t-ease-out);
+}
+
+/* ================================================================== */
+/* Transitions.dev: Shimmer text (shimmer-text), timing tokens only    */
+/* ================================================================== */
+:root {
+  --shimmer-dur: 2000ms;
+  --shimmer-ease: var(--t-ease-linear);
+}
+
+/* ================================================================== */
+/* Transitions.dev: Thinking states (thinking-states), timing only     */
+/* ================================================================== */
+:root {
+  --think-shimmer: 2000ms;
+}
+
+/* ================================================================== */
+/* Transitions.dev: Streaming text (streaming-text)                    */
+/* ================================================================== */
+:root {
+  --stream-gap: 60ms;
+  --stream-fade: var(--t-dur-medium); /* 350ms */
+  --stream-blur: var(--t-blur-hair); /* 1px */
+  --stream-ease: var(--t-ease-out);
+}
+
+.t-stream-w {
+  opacity: 0;
+  filter: blur(var(--stream-blur));
+  transition:
+    opacity var(--stream-fade) var(--stream-ease),
+    filter var(--stream-fade) var(--stream-ease);
+}
+.t-stream-w.is-in {
+  opacity: 1;
+  filter: blur(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-stream-w { transition: none !important; filter: none !important; opacity: 1 !important; }
+}
+
+
+/* ================================================================== */
+/* Transitions.dev: Magnetic slider (magnetic-slider)                  */
+/* ================================================================== */
+:root {
+  --mslider-snap: 380ms;
+  --mslider-grab: 180ms;
+  --mslider-grab-scale: 1.06;
+  --mslider-h: 32px;
+  --mslider-thumb: 32px;
+  --mslider-inset: 0px;
+  --mslider-track: var(--t-track);
+  --mslider-fill: var(--t-accent);
+  --mslider-ease: var(--t-ease-out);
+  --mslider-snap-ease: var(--t-ease-snap);
+}
+
+.t-mslider {
+  position: relative;
+  height: var(--mslider-h);
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+.t-mslider:active { cursor: grabbing; }
+/* kit: keyboard focus, from the site demo. */
+.t-mslider:focus-visible { outline: 2px solid var(--mslider-fill); outline-offset: 3px; border-radius: 999px; }
+.t-mslider-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--mslider-track);
+  overflow: hidden;
+}
+.t-mslider-fill,
+.t-mslider-dots--on {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 var(--cut, 50%) 0 0 round 999px 0 0 999px);
+}
+.t-mslider-fill { background: var(--mslider-fill); }
+/* kit: stop dots, from the site demo, in tokens. */
+.t-mslider-dots { position: absolute; inset: 0; }
+.t-mslider-dot {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--t-ink) 18%, transparent);
+}
+.t-mslider-dots--on .t-mslider-dot { background: color-mix(in srgb, var(--t-knob) 60%, transparent); }
+.t-mslider-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--mslider-inset);
+  width: var(--mslider-thumb);
+  height: var(--mslider-thumb);
+  border-radius: 50%;
+  background: var(--t-knob);
+  /* kit: a hairline ring keeps the knob readable on the track in dark. */
+  box-shadow: 0 0 0 0.5px var(--t-shadow), 0 1px 2px var(--t-shadow), 0 3px 8px var(--t-shadow);
+  transform: translate(var(--x, 0px), -50%) scale(1);
+  transition: transform var(--mslider-grab) var(--mslider-ease);
+  pointer-events: none;
+}
+.t-mslider.is-grabbed .t-mslider-thumb {
+  transform: translate(var(--x, 0px), -50%) scale(var(--mslider-grab-scale));
+  transition: none;
+}
+.t-mslider.is-grabbed .t-mslider-fill,
+.t-mslider.is-grabbed .t-mslider-dots--on { transition: none; }
+.t-mslider.is-snapping .t-mslider-thumb {
+  transition: transform var(--mslider-snap) var(--mslider-snap-ease);
+}
+.t-mslider.is-snapping .t-mslider-fill,
+.t-mslider.is-snapping .t-mslider-dots--on {
+  transition: clip-path var(--mslider-snap) var(--mslider-snap-ease);
+}
+.t-mslider.is-min .t-mslider-fill,
+.t-mslider.is-min .t-mslider-dots--on {
+  clip-path: inset(0 100% 0 0 round 999px 0 0 999px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-mslider-thumb,
+  .t-mslider-fill,
+  .t-mslider-dots--on { transition: none !important; }
+}
