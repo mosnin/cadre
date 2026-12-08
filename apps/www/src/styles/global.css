@@ -2359,3 +2359,14 @@ button {
     transition: none !important;
   }
 }
+
+/* The hero sweep (Admetos motion kit, reveal 06) in the site's own blues,
+   settling on the heading ink. */
+.hero h1 [data-reveal-06] {
+  --reveal-resting-color: var(--ink);
+  --reveal-color-1: var(--blue-soft-2);
+  --reveal-color-2: var(--blue-bottom);
+  --reveal-color-3: var(--blue);
+  --reveal-color-4: var(--blue-top);
+  --reveal-color-5: var(--blue-bottom);
+}

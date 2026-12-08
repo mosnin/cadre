@@ -9,6 +9,11 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./agent-orb": {
+      "types": "./src/agent-orb-palette.ts",
+      "development": "./src/agent-orb-palette.ts",
+      "default": "./src/agent-orb-palette.ts"
+    },
     "./node/load-root-env": {
       "types": "./src/node/load-root-env.ts",
       "development": "./src/node/load-root-env.ts",

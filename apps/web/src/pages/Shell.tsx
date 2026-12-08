@@ -82,7 +82,8 @@ import { Message, MessageBubble, MessageBubbleContent } from "@cadre/ui-web/dire
 import { MessageScroller } from "@cadre/ui-web/directory/message-scroller";
 import { PromptInput } from "@cadre/ui-web/directory/prompt-input";
 import { SidebarProvider } from "@cadre/ui-web/directory/sidebar";
-import { playIconSound } from "@cadre/ui-web/icon-play";
+import { playIcon, playIconSound, usePlayWhen } from "@cadre/ui-web/icon-play";
+import { IconSwap } from "@cadre/ui-web/icon-swap";
 import {
   Add,
   ArrowDown,
@@ -90,6 +91,7 @@ import {
   ArrowReply,
   ArrowUp,
   Box,
+  Checkmark,
   ChevronDown,
   Clock,
   CommentAdd,
@@ -98,6 +100,7 @@ import {
   Desktop,
   Dismiss,
   Gauge,
+  type JiggiconHandle,
   Lock,
   Mic,
   More,
@@ -111,9 +114,11 @@ import {
   Square,
   ThumbLike,
 } from "@cadre/ui-web/jiggicons";
+import { LiveNumber } from "@cadre/ui-web/live-number";
+import { consumePreloaderFlag, PostSignInPreloader } from "@cadre/ui-web/preloader";
+import { StreamingText } from "@cadre/ui-web/streaming-text";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import NumberFlow from "@number-flow/react";
 import {
   type DragEvent,
   Fragment,
@@ -339,6 +344,7 @@ export function ShellPage() {
   searchParamsRef.current = searchParams;
   const session = authClient.useSession();
   const userId = session.data?.user.id;
+  const [playPreloader] = useState(consumePreloaderFlag);
   const [groups, setGroups] = useState<Group[]>([]);
   const [bots, setBots] = useState<Bot[]>([]);
   const [resumingBotId, setResumingBotId] = useState<string | null>(null);
@@ -3137,12 +3143,8 @@ export function ShellPage() {
                       </Button>
                       {usage ? (
                         <p className="px-2.5 pb-2 text-[12.5px] text-muted-foreground">
-                          <NumberFlow value={usage.runs} className="tabular-nums" />{" "}
-                          <Trans>runs</Trans> ·{" "}
-                          <NumberFlow
-                            value={usage.inputTokens + usage.outputTokens}
-                            className="tabular-nums"
-                          />{" "}
+                          <LiveNumber value={usage.runs} /> <Trans>runs</Trans> ·{" "}
+                          <LiveNumber value={usage.inputTokens + usage.outputTokens} />{" "}
                           <Trans>tokens</Trans>
                         </p>
                       ) : null}
@@ -3384,6 +3386,7 @@ export function ShellPage() {
                                 <BotAvatar
                                   color={item.chat.color}
                                   identity={item.chat.id}
+                                  admetosAgentId={item.chat.admetosAgentId}
                                   size={pinnedShelf ? 82 : desktopLayout ? 28 : 46}
                                   status={item.chat.status}
                                 />
@@ -3517,6 +3520,7 @@ export function ShellPage() {
                           <BotAvatar
                             color={bot.color}
                             identity={bot.id}
+                            admetosAgentId={bot.admetosAgentId}
                             size={28}
                             status={bot.status}
                           />
@@ -3658,6 +3662,7 @@ export function ShellPage() {
                 <BotAvatar
                   color={active.color}
                   identity={active.id}
+                  admetosAgentId={active.admetosAgentId}
                   size={26}
                   status={active.status}
                 />
@@ -4600,6 +4605,7 @@ export function ShellPage() {
               <BotAvatar
                 color={active.color}
                 identity={active.id}
+                admetosAgentId={active.admetosAgentId}
                 size={28}
                 status={active.status}
               />
@@ -4757,8 +4763,24 @@ export function ShellPage() {
     </div>
   );
 
-  return shell;
+  return (
+    <>
+      {shell}
+      {/* Once per sign-in: Cadre's mark, then "by Admetos", over the shell
+          as it loads. Monochrome: the sweep runs through ink only. */}
+      <PostSignInPreloader
+        play={playPreloader}
+        ready={bootstrapRouted}
+        logoSrc="/brand/cadre-icon.svg"
+        admetosMarkSrc="/admetos-mark-96.png"
+        productName="Cadre"
+        colors={PRELOADER_INK}
+      />
+    </>
+  );
 }
+
+const PRELOADER_INK = ["var(--foreground)", "var(--muted-foreground)", "var(--foreground)"];
 
 const Transcript = memo(function Transcript({
   scrollRef,
@@ -5173,6 +5195,26 @@ const Composer = memo(function Composer({
     const nextSlash = slashMatch ? (slashMatch[1] ?? "") : null;
     if (nextSlash !== null && slashQuery === null) onSlashOpen?.();
     setSlashQuery(nextSlash);
+  }
+
+  // Hold to talk: the mic swaps to its held state at the press and back at
+  // the release, sounding both times, because the person did both.
+  const holding = useRef(false);
+  const micIdle = useRef<JiggiconHandle>(null);
+  const micHeld = useRef<JiggiconHandle>(null);
+  function startHold() {
+    holding.current = true;
+    playIconSound(Mic);
+    playIcon(micHeld.current);
+    onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+  }
+  function stopHold() {
+    if (holding.current) {
+      holding.current = false;
+      playIconSound(Mic);
+      playIcon(micIdle.current);
+    }
+    onDictateStop();
   }
 
   function focusComposer() {
@@ -5615,17 +5657,17 @@ const Composer = memo(function Composer({
               aria-label={dictating ? t`Stop dictation` : t`Dictate`}
               onMouseDown={(event) => {
                 event.preventDefault();
-                onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+                startHold();
               }}
-              onMouseUp={onDictateStop}
+              onMouseUp={stopHold}
               onMouseLeave={() => {
-                if (dictating) onDictateStop();
+                if (dictating || holding.current) stopHold();
               }}
               onTouchStart={(event) => {
                 event.preventDefault();
-                onDictateStart((text) => setDraft((current) => `${current} ${text}`.trim()));
+                startHold();
               }}
-              onTouchEnd={onDictateStop}
+              onTouchEnd={stopHold}
               className={`size-8 min-h-8 min-w-8 rounded-full ${
                 dictating
                   ? "border-success bg-success/15 text-success hover:bg-success/15 hover:text-success"
@@ -5633,7 +5675,11 @@ const Composer = memo(function Composer({
               }`}
               title={transcribe ? t`Hold to talk` : t`Hold to talk (on-device dictation)`}
             >
-              <Mic size={16} />
+              <IconSwap
+                state={dictating || holding.current ? "b" : "a"}
+                a={<Mic ref={micIdle} size={16} />}
+                b={<Mic ref={micHeld} size={16} variant="solid" />}
+              />
             </Button>
           </>
         }
@@ -5757,6 +5803,14 @@ function MessageHoverActions({
   onReact: (message: ThreadMessage) => Promise<void>;
 }) {
   const { t } = useLingui();
+  const [copied, setCopied] = useState(false);
+  const copiedIcon = usePlayWhen(copied);
+  // "Copied" reverts on its own, silently.
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   // Streaming progress bubbles keep hover free for selection / stop clicks.
   if (message.id.startsWith("progress:")) return null;
 
@@ -5764,7 +5818,10 @@ function MessageHoverActions({
     const text = copyableMessageText(message);
     if (!text || !navigator.clipboard) return;
     playIconSound(Copy);
-    void navigator.clipboard.writeText(text).catch(() => undefined);
+    void navigator.clipboard.writeText(text).then(
+      () => setCopied(true),
+      () => undefined,
+    );
   }
 
   return (
@@ -5800,7 +5857,11 @@ function MessageHoverActions({
           onClick={copyMessage}
           className="grid h-7 w-7 place-items-center rounded-full text-foreground/75 hover:bg-accent hover:text-foreground"
         >
-          <Copy size={14} />
+          <IconSwap
+            state={copied ? "b" : "a"}
+            a={<Copy size={14} />}
+            b={<Checkmark ref={copiedIcon} size={14} variant="solid" />}
+          />
         </button>
       </div>
     </MessageHoverMetadata>
@@ -5943,7 +6004,11 @@ const MessageView = memo(function MessageView({
               if (block.kind === "text" || block.kind === "progress") {
                 return (
                   <div key={i}>
-                    <ChatMarkdown streaming={block.kind === "progress"}>{block.text}</ChatMarkdown>
+                    {block.kind === "progress" ? (
+                      <StreamingText text={block.text} done={false} />
+                    ) : (
+                      <ChatMarkdown>{block.text}</ChatMarkdown>
+                    )}
                   </div>
                 );
               }
@@ -6029,7 +6094,9 @@ const MessageView = memo(function MessageView({
             <Message key={i} from="assistant" aria-label={t`Agent reply`}>
               <MessageBubble>
                 <MessageBubbleContent dir="auto">
-                  <ChatMarkdown streaming>{block.text}</ChatMarkdown>
+                  {/* The reply waves in as it is written; the finished message
+                      replaces this block and renders as markdown. */}
+                  <StreamingText text={block.text} done={false} />
                 </MessageBubbleContent>
               </MessageBubble>
             </Message>

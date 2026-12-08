@@ -518,6 +518,7 @@ function Thread() {
             <BotAvatar
               color={currentBot.color}
               identity={currentBot.id}
+              admetosAgentId={currentBot.admetosAgentId}
               size={34}
               status={currentBotStatus}
               muted={!currentBot.notifyOnFinish}
@@ -1484,6 +1485,7 @@ function Thread() {
         <BotAvatar
           color={currentBot.color}
           identity={currentBot.id}
+          admetosAgentId={currentBot.admetosAgentId}
           size={28}
           status={currentBotStatus}
         />

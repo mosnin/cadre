@@ -25,7 +25,13 @@ export function CommandPalette({
         testId: `command-palette-bot-${bot.id}`,
         content: (
           <span className="flex min-w-0 items-center gap-3">
-            <BotAvatar color={bot.color} identity={bot.id} size={32} status={bot.status} />
+            <BotAvatar
+              color={bot.color}
+              identity={bot.id}
+              admetosAgentId={bot.admetosAgentId}
+              size={32}
+              status={bot.status}
+            />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium" dir="auto">
                 {bot.name}

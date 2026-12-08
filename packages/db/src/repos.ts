@@ -44,6 +44,7 @@ function mapBot(
     thinkingLevel?: string | null;
     webhookSecretId?: string | null;
     admetosPausedAt?: Date | null;
+    admetosAgentId?: string | null;
   },
   preview = "",
   status = "idle",
@@ -78,6 +79,7 @@ function mapBot(
     modelId: bot.modelId ?? null,
     thinkingLevel: (bot.thinkingLevel as Bot["thinkingLevel"]) ?? null,
     webhookConfigured: Boolean(bot.webhookSecretId),
+    ...(bot.admetosAgentId ? { admetosAgentId: bot.admetosAgentId } : {}),
   };
 }
 
@@ -119,6 +121,7 @@ export function createRepos(prisma: PrismaClient) {
         pinned: true,
         sectionId: true,
         updatedAt: true,
+        admetosAgentId: true,
         thread: {
           select: {
             unread: true,
@@ -148,6 +151,7 @@ export function createRepos(prisma: PrismaClient) {
         preview: previewFromBlocks(bot.thread.messages[0]?.blocks),
         status: bot.runs[0]?.status ?? "idle",
         updatedAt: bot.updatedAt.toISOString(),
+        ...(bot.admetosAgentId ? { admetosAgentId: bot.admetosAgentId } : {}),
       };
     });
   }

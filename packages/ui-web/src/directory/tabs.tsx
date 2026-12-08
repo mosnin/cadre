@@ -1,5 +1,7 @@
 "use client";
 // beui.dev/components/motion/tabs
+import { readBezier, readMs } from "../transitions/transitions";
+import "../transitions/transitions.css";
 
 import { MotionConfig, motion, type Transition, useReducedMotion } from "motion/react";
 import {
@@ -32,9 +34,18 @@ function useTabs() {
   return ctx;
 }
 
+// The indicator runs on the Transitions.dev tabs timing (--tabs-dur,
+// --tabs-ease), read from the CSS so the stylesheet stays the one source.
 // Settle without overshoot: a scrollable tab list would turn even a small
-// overshoot into a transient scrollbar and layout shift.
-const transition: Transition = { duration: 0.16, ease: EASE_OUT };
+// overshoot into a transient scrollbar and layout shift; the kit's ease-out
+// does not overshoot.
+function indicatorTransition(): Transition {
+  if (typeof document === "undefined") return { duration: 0.25, ease: EASE_OUT };
+  return {
+    duration: readMs("--tabs-dur", 250) / 1000,
+    ease: readBezier("--tabs-ease", [0.22, 1, 0.36, 1]),
+  };
+}
 
 export function Tabs({
   id,
@@ -71,7 +82,7 @@ export function Tabs({
     [current, layoutId, setValue, variant],
   );
   return (
-    <MotionConfig transition={reduce ? { duration: 0 } : transition}>
+    <MotionConfig transition={reduce ? { duration: 0 } : indicatorTransition()}>
       <TabsCtx.Provider value={contextValue}>
         {/* layoutRoot: the indicator's layoutId measures in page coordinates, so
             inside fixed/scrolled containers it would replay scroll offsets as

@@ -1,60 +1,44 @@
-import { ACTIVE_RUN_STATUSES, orbGradientStops } from "@cadre/core";
-import { memo } from "react";
+import { agentOrbState, orbSwatch } from "@cadre/core";
+import { memo, useMemo } from "react";
 import { View } from "react-native";
-import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
 import { useI18n } from "../lib/i18n";
+import { AgentOrb, type OrbSize, orbSeed } from "./agent-orb/AgentOrb";
 import { Icon } from "./icon";
 import * as icons from "./jiggicons";
 
 /**
- * An agent, drawn. There is one way to draw one — the orb, in the agent's own
- * colour. No shader here, so it is the same three stops the web orb derives,
- * still: a colour chosen on the web reads the same on a phone.
+ * An agent, drawn: the shared Admetos orb, in the colour the person chose
+ * (an agent from Admetos wears its ecosystem colours instead), so it reads
+ * the same here as on the web.
  */
 export const BotAvatar = memo(function BotAvatar({
   color,
   size = 54,
   status,
+  identity,
+  admetosAgentId,
   muted = false,
 }: {
   color: string;
   size?: number;
   status?: string;
-  /** Accepted and unused; the orb's whole appearance comes from the colour. */
+  /** The agent's own id: it sets the orb's drift, angle and blink. */
   identity?: string;
+  admetosAgentId?: string | null;
   muted?: boolean;
 }) {
   const { t } = useI18n();
-  const isWorking = ACTIVE_RUN_STATUSES.some((activeStatus) => activeStatus === status);
-  const [light, mid, dark] = orbGradientStops(color);
-  const gradientId = `orb-${color.replace(/[^0-9a-zA-Z]/g, "")}`;
+  const ecosystem = Boolean(admetosAgentId?.trim());
+  const swatch = useMemo(() => (ecosystem ? undefined : orbSwatch(color)), [ecosystem, color]);
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden" }}>
-      <Svg width={size} height={size} viewBox="0 0 100 100">
-        <Defs>
-          <RadialGradient id={gradientId} cx="38%" cy="32%" r="78%">
-            <Stop offset="0%" stopColor={light} />
-            <Stop offset="52%" stopColor={mid} />
-            <Stop offset="100%" stopColor={dark} />
-          </RadialGradient>
-        </Defs>
-        <Path d="M50 2a48 48 0 1 0 0 96 48 48 0 0 0 0-96Z" fill={`url(#${gradientId})`} />
-      </Svg>
-      {isWorking ? (
-        <View
-          accessibilityLabel={t("Working")}
-          style={{
-            position: "absolute",
-            right: muted ? undefined : 0,
-            left: muted ? 0 : undefined,
-            bottom: 0,
-            width: Math.max(6, Math.round(size * 0.18)),
-            height: Math.max(6, Math.round(size * 0.18)),
-            borderRadius: size,
-            backgroundColor: "#F5A03C",
-          }}
-        />
-      ) : null}
+    <View style={{ width: size, height: size }}>
+      <AgentOrb
+        seed={orbSeed({ admetosAgentId, id: identity ?? color })}
+        // The native orb scales to any box; its fixed sizes only matter on the web.
+        size={size as OrbSize}
+        state={agentOrbState(status)}
+        swatch={swatch}
+      />
       {muted ? (
         <View
           accessible

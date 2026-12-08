@@ -1,46 +1,61 @@
-import { PAUSED_BOT_STATUS } from "@cadre/core";
-import { memo } from "react";
-import { OrbAvatar, type OrbState } from "./orb-avatar.js";
+import { agentOrbState, nearestOrbSize, orbSwatch } from "@cadre/core";
+import { type CSSProperties, memo, useMemo } from "react";
+import { AgentOrb, orbSeed } from "./agent-orb/AgentOrb.js";
+import "./agent-orb/agent-orb.css";
 import "./styles.css";
 
 export interface BotAvatarProps {
-  /** The agent's colour. Every stop the orb draws comes from it. */
+  /** The colour the person chose for the agent. */
   color: string;
   size?: number;
   status?: string;
+  /** The agent's own id: it sets the orb's drift, angle and blink. */
   identity?: string;
+  /**
+   * The agent's Admetos id, when it has one. Such an agent wears its
+   * ecosystem colours, so it looks the same in every Admetos product.
+   */
+  admetosAgentId?: string | null;
+  /** Only when the orb stands alone, with no name beside it. */
+  label?: string;
   className?: string;
 }
 
 /**
- * An agent, drawn. There is one way to draw one — the orb, in the agent's own
- * colour — so this is the orb plus the translation from a run status into the
- * orb's own language.
- *
- * `identity` is accepted and unused: the orb takes its whole appearance from
- * the colour, and callers pass the id because the shapes that came before it
- * were generated from one.
+ * An agent, drawn. There is one way to draw one: the shared Admetos orb, in
+ * the agent's own colour, its state taken from the run.
  */
 export const BotAvatar = memo(function BotAvatar({
   color,
   size = 38,
   status,
+  identity,
+  admetosAgentId,
+  label,
   className,
 }: BotAvatarProps) {
+  const seed = orbSeed({ admetosAgentId, id: identity ?? color });
+  const style = useMemo(
+    () => orbStyle(color, size, Boolean(admetosAgentId?.trim())),
+    [color, size, admetosAgentId],
+  );
   return (
-    <OrbAvatar color={color} size={size} state={orbStateForStatus(status)} className={className} />
+    <AgentOrb
+      seed={seed}
+      size={nearestOrbSize(size)}
+      state={agentOrbState(status)}
+      label={label}
+      className={className}
+      style={style}
+    />
   );
 });
 
-/**
- * A run in flight is the orb speaking, one waiting on an answer is it
- * listening, one starting up is it connecting, a paused agent is muted, and
- * anything else is at rest.
- */
-function orbStateForStatus(status: string | undefined): OrbState {
-  if (status === PAUSED_BOT_STATUS) return "muted";
-  if (status === "waiting_input") return "listening";
-  if (status === "queued" || status === "leased") return "connecting";
-  if (status === "running" || status === "waiting_takeover") return "speaking";
-  return "idle";
+type OrbStyle = CSSProperties & Record<`--ao-${string}`, string>;
+
+/** The orb's own sizes carry its eye geometry; the box takes the exact size asked for. */
+function orbStyle(color: string, size: number, ecosystem: boolean): OrbStyle {
+  if (ecosystem) return { "--ao-size": `${size}px` };
+  const { a, b, c } = orbSwatch(color);
+  return { "--ao-size": `${size}px`, "--ao-a": a, "--ao-b": b, "--ao-c": c };
 }

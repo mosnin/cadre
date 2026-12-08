@@ -18,6 +18,7 @@ import {
   type Locale,
 } from "../i18n/locales";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import "../motion/reveal-06/reveal-06.css";
 import { SITE_NAME, SITE_URL } from "../site";
 
 const locale: Locale = isLocale(Astro.currentLocale)
@@ -111,7 +112,7 @@ const structuredData = {
           <span class="hero__badge">{copy.hero.badge}</span>
           <span>{copy.hero.pill}</span>
         </a>
-        <h1>{copy.hero.heading}</h1>
+        <h1><span data-reveal-06>{copy.hero.heading}</span></h1>
         <p class="lead">
           {copy.hero.lead}
         </p>
@@ -282,3 +283,8 @@ const structuredData = {
   </div>
 </BaseLayout>
 
+<script>
+  // The hero phrase's gradient sweep (Admetos motion kit, reveal 06): the one
+  // sweep on the page.
+  import "../motion/reveal-06/reveal-06.auto";
+</script>

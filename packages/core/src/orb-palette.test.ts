@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentOrbState,
   DEFAULT_ORB_COLOR,
+  nearestOrbSize,
   ORB_PRESETS,
   orbColors,
   orbGradientStops,
   orbPresetForSeed,
   orbSeed,
   orbStops,
+  orbSwatch,
   parseHex,
 } from "./orb-palette.js";
 
@@ -71,5 +74,34 @@ describe("orb palette", () => {
     expect(luma(light)).toBeLessThan(0.9);
     expect(dark[1]).toBeGreaterThan(dark[0]);
     expect(light[1]).toBeGreaterThan(light[0]);
+  });
+});
+
+describe("agent orb", () => {
+  it("draws a chosen colour as hex stops, dominant, deep and light", () => {
+    const swatch = orbSwatch("#3380FF");
+    for (const stop of [swatch.a, swatch.b, swatch.c]) expect(stop).toMatch(/^#[0-9a-f]{6}$/);
+    const luminance = (hex: string) =>
+      [1, 3, 5].reduce((sum, at) => sum + Number.parseInt(hex.slice(at, at + 2), 16), 0);
+    expect(luminance(swatch.b)).toBeLessThan(luminance(swatch.a));
+    expect(luminance(swatch.c)).toBeGreaterThan(luminance(swatch.a));
+  });
+
+  it("takes its state from the bot's listed status", () => {
+    expect(agentOrbState("running")).toBe("working");
+    expect(agentOrbState("queued")).toBe("working");
+    expect(agentOrbState("waiting_takeover")).toBe("working");
+    expect(agentOrbState("waiting_input")).toBe("idle");
+    expect(agentOrbState("paused")).toBe("paused");
+    expect(agentOrbState("completed")).toBe("idle");
+    expect(agentOrbState(undefined)).toBe("idle");
+  });
+
+  it("snaps a box to the nearest orb size", () => {
+    expect(nearestOrbSize(16)).toBe(16);
+    expect(nearestOrbSize(22)).toBe(20);
+    expect(nearestOrbSize(28)).toBe(24);
+    expect(nearestOrbSize(38)).toBe(40);
+    expect(nearestOrbSize(120)).toBe(96);
   });
 });

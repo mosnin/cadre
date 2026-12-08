@@ -1,4 +1,4 @@
-import NumberFlow from "@number-flow/react";
+import { LiveNumber } from "@cadre/ui-web/live-number";
 import { useEffect, useRef, useState } from "react";
 import { routineNumberFlowDelayMs, routineRunClock } from "../lib/routine-run-clock";
 
@@ -44,19 +44,16 @@ export function RoutineRunClock({ iso, index }: { iso: string | null; index: num
       className="nf-number shrink-0 font-medium tabular-nums text-muted-foreground/80"
       data-testid="routine-run-clock"
     >
-      <NumberFlow
+      <LiveNumber
         value={shown ? clock.hour : 0}
         trend={1}
         format={{ minimumIntegerDigits: 1, maximumFractionDigits: 0 }}
-        className="tabular-nums"
       />
       <span aria-hidden>:</span>
-      <NumberFlow
+      <LiveNumber
         value={shown ? clock.minute : 0}
         trend={1}
         format={{ minimumIntegerDigits: 2, maximumFractionDigits: 0 }}
-        className="tabular-nums"
-        data-will-change
       />
     </span>
   );

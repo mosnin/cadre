@@ -4,22 +4,17 @@ test("the agent orb holds still when reduced motion is enabled", async ({ page }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/e2e/fixtures/avatar-motion.html");
 
-  const orb = page.locator(".cadre-orb");
+  // A run in flight is the orb working: it keeps saying so, but nothing in
+  // it moves. Every part, and the halo behind it, has no animation.
+  const orb = page.locator('.ao[data-state="working"]');
   await expect(orb).toBeVisible();
-
-  // Two things have to be true, and only the second one used to be checked.
-  //
-  // A live orb is a WebGL context plus a render loop running every frame.
-  // Reduced motion takes neither: the canvas is not mounted at all, so the
-  // orb costs nothing and moves not at all, rather than being a moving
-  // thing we then try to hold still.
-  await expect(orb.locator("canvas")).toHaveCount(0);
-
-  // And the still orb's fallback for "a run is in flight" is a breathing
-  // halo, which under reduced motion becomes a fixed ring.
-  await expect(orb).toHaveAttribute("data-halo", "true");
-  const animationName = await orb.evaluate(
-    (element: HTMLElement) => getComputedStyle(element).animationName,
+  const running = await orb.evaluate((element: HTMLElement) =>
+    [element, ...element.querySelectorAll("*")]
+      .flatMap((node) => [
+        getComputedStyle(node).animationName,
+        getComputedStyle(node, "::before").animationName,
+      ])
+      .filter((name) => name !== "none"),
   );
-  expect(animationName).toBe("none");
+  expect(running).toEqual([]);
 });

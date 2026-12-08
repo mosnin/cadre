@@ -1,7 +1,7 @@
 import type { JiggiconComponent } from "@cadre/ui-web/jiggicons";
 import { Dismiss } from "@cadre/ui-web/jiggicons";
+import { LiveNumber } from "@cadre/ui-web/live-number";
 import { Trans, useLingui } from "@lingui/react/macro";
-import NumberFlow from "@number-flow/react";
 import type { ReactNode } from "react";
 import { RAIL } from "./home-tokens";
 
@@ -87,11 +87,11 @@ export function RailUsage({
         }}
       />
       <p className="text-[11.8px] leading-[1.35] text-foreground">
-        <NumberFlow value={runs} className="font-medium tabular-nums" /> <Trans>runs and</Trans>{" "}
-        <NumberFlow
+        <LiveNumber value={runs} className="font-medium" /> <Trans>runs and</Trans>{" "}
+        <LiveNumber
           value={tokens}
           format={{ notation: "compact", maximumFractionDigits: 1 }}
-          className="font-medium tabular-nums"
+          className="font-medium"
         />{" "}
         <Trans>tokens this month</Trans>
       </p>

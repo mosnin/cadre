@@ -164,28 +164,25 @@ shapes, which no icon set ships.
 
 ## 5. Avatars
 
-Three styles, an account preference, `orb` the default for new accounts.
-Anyone who chose robot or organic keeps it; the migration moves the column
-default only.
+An agent is drawn one way everywhere: the shared Admetos agent orb
+(`packages/ui-web/src/agent-orb`, `apps/mobile/components/agent-orb`, its
+palette and seed rule in `@cadre/core/agent-orb`, all copied verbatim from
+the Admetos kit; never edit `ORB_PALETTE`). People are never drawn as orbs.
 
-**The orb** is assistant-ui's voice orb (MIT, notice beside the file),
-carried across unchanged. What is ours:
-
-- **Colour.** Upstream ships four fixed variants. `orbStops` derives the
-  shader's three stops from the agent's own colour — the mid, a lift toward
-  white and a drop toward black, by the distance the upstream variants keep
-  between theirs. A colour anyone picks reads like a designed palette.
-- **Budget.** A browser allows a handful of live WebGL contexts and starts
-  dropping the oldest; a rail can show twenty agents. A context goes only to
-  an orb ≥40px, on screen, with motion allowed. Everything else draws the
-  same stops as a still gradient and breathes a halo while a run is in
-  flight.
-- Colour rides a **ref** into the render loop. In the effect's deps it tore
-  the context down on every change, and a canvas whose context was lost
-  hands the same dead context back — a blank white orb.
-
-Mobile has no shader and draws the same stops as a radial gradient from the
-same shared helper, so a colour chosen on the web reads the same there.
+- **Colour.** The agent's own: the person picks it in the agent panel and
+  `orbSwatch` turns it into the orb's three stops. An agent that came from
+  Admetos (it has an `admetosAgentId`) wears its ecosystem colours instead,
+  so it looks the same in every Admetos product, and its panel offers no
+  colour to pick.
+- **Seed.** The Admetos agent id when there is one, else the agent's id:
+  it sets where the colour drifts from, the angle and the blink.
+- **State** comes from the run (`agentOrbState`): working while a run is in
+  flight, paused when its authority paused it, at rest otherwise. Never
+  from a page loading.
+- **Motion.** CSS only on the web (compositor properties), Reanimated on
+  mobile. Off-screen orbs pause, and reduced motion holds them still.
+- The call screen's voice visualiser is a different thing (it listens to
+  the voice) and keeps its own shader.
 
 Never an empty grey circle. A slot with nothing in it reads as broken, not
 as a convention.
