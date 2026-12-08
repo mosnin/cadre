@@ -42,6 +42,7 @@
     "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.3",
+    "expo-task-manager": "~57.0.24",
     "expo-updates": "~57.0.29",
     "react": "19.2.3",
     "react-dom": "19.2.3",

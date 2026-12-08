@@ -94,6 +94,15 @@ export default function Notifications() {
           />
         </SettingsGroup>
         <SettingsGroup>
+          <SettingsSwitchRow
+            title={t("Hide message text")}
+            detail={t("Show only New activity")}
+            value={settings.hideContent}
+            disabled={disabled}
+            onChange={(hideContent) => void update({ ...settings, hideContent })}
+          />
+        </SettingsGroup>
+        <SettingsGroup>
           <SettingsRow
             title={t("Live update settings")}
             onPress={() => void openPromotedNotificationSettings()}

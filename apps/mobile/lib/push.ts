@@ -1,6 +1,7 @@
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { rpc } from "./api";
+import { loadPushHideContent, saveRegisteredPushToken } from "./push-device";
 
 export async function registerPushToken() {
   const existing = await Notifications.getPermissionsAsync();
@@ -11,12 +12,9 @@ export async function registerPushToken() {
     if (!projectId) return;
     const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
     if (!token) return;
-    await rpc("notifications/registerPush", { token });
+    await rpc("notifications/registerPush", { token, hideContent: await loadPushHideContent() });
+    await saveRegisteredPushToken(token);
   } catch {
     // Expo Go cannot mint an ExponentPushToken without an EAS project id.
   }
-}
-
-export async function unregisterPushToken() {
-  await rpc("notifications/unregisterPush").catch(() => undefined);
 }

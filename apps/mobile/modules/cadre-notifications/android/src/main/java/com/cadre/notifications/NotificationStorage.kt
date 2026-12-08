@@ -15,12 +15,14 @@ internal data class NotificationSettings(
   val messages: Boolean = true,
   val scheduledTasks: Boolean = true,
   val needsAttention: Boolean = true,
+  val hideContent: Boolean = false,
 ) {
   fun toMap() = mapOf(
     "liveConnection" to liveConnection,
     "messages" to messages,
     "scheduledTasks" to scheduledTasks,
     "needsAttention" to needsAttention,
+    "hideContent" to hideContent,
   )
 
   companion object {
@@ -29,6 +31,7 @@ internal data class NotificationSettings(
       messages = value["messages"] ?: true,
       scheduledTasks = value["scheduledTasks"] ?: true,
       needsAttention = value["needsAttention"] ?: true,
+      hideContent = value["hideContent"] ?: false,
     )
   }
 }
@@ -42,12 +45,14 @@ internal class NotificationStorage(context: Context) {
       messages = preferences.getBoolean(MESSAGES, true),
       scheduledTasks = preferences.getBoolean(SCHEDULED, true),
       needsAttention = preferences.getBoolean(ATTENTION, true),
+      hideContent = preferences.getBoolean(HIDE_CONTENT, false),
     )
     set(value) = commit {
       putBoolean(LIVE, value.liveConnection)
       putBoolean(MESSAGES, value.messages)
       putBoolean(SCHEDULED, value.scheduledTasks)
       putBoolean(ATTENTION, value.needsAttention)
+      putBoolean(HIDE_CONTENT, value.hideContent)
     }
 
   var endpoint: String
@@ -109,6 +114,7 @@ internal class NotificationStorage(context: Context) {
     const val MESSAGES = "messages"
     const val SCHEDULED = "scheduled_tasks"
     const val ATTENTION = "needs_attention"
+    const val HIDE_CONTENT = "hide_content"
     const val ENDPOINT = "endpoint"
     const val SPACE_ID = "space_id"
     const val TOKEN = "token"

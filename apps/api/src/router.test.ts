@@ -852,3 +852,59 @@ describe("shared computer input", () => {
     expect(h.act).not.toHaveBeenCalled();
   });
 });
+
+describe("thread push dismissal", () => {
+  function dismissalDeps(updated: number) {
+    const dismiss = vi.fn().mockResolvedValue(undefined);
+    const prisma = {
+      bot: {
+        findFirst: vi.fn().mockResolvedValue({ id: "bot-1", thread: { id: "thread-1" } }),
+      },
+      thread: { updateMany: vi.fn().mockResolvedValue({ count: updated }) },
+    } as unknown as PrismaClient;
+    const deps = {
+      prisma,
+      notifications: { dismiss, send: vi.fn(), describe: vi.fn() },
+      dataDir: "/tmp/cadre-router-test",
+    } as unknown as RouterDeps;
+    const actor = {
+      spaceId: "workspace-1",
+      userId: "user-1",
+      email: "user@cadre.test",
+      isDeploymentOwner: false,
+    } satisfies Actor;
+    return { actor, dismiss, handler: new RPCHandler(createRouter(deps)) };
+  }
+
+  async function markRead(handler: RPCHandler<never>, actor: Actor) {
+    const { response } = await handler.handle(
+      new Request("http://127.0.0.1/rpc/threads/markRead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ json: { botId: "bot-1" } }),
+      }),
+      { prefix: "/rpc", context: { actor } },
+    );
+    return response;
+  }
+
+  it("clears the thread's pushes on the reader's other devices", async () => {
+    const { actor, dismiss, handler } = dismissalDeps(1);
+
+    expect((await markRead(handler, actor))?.status).toBe(200);
+
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(dismiss).toHaveBeenCalledWith(
+      { threadId: "thread-1", botId: "bot-1" },
+      expect.objectContaining({ userId: "user-1", spaceId: "workspace-1" }),
+    );
+  });
+
+  it("does not push again when the thread was already read", async () => {
+    const { actor, dismiss, handler } = dismissalDeps(0);
+
+    expect((await markRead(handler, actor))?.status).toBe(200);
+
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+});

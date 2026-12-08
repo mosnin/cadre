@@ -12,8 +12,10 @@ import {
   resumeLiveNotifications,
 } from "../lib/live-notifications";
 import { native, useResolvedAppearance } from "../lib/native";
+import { registerPushDismissal } from "../lib/push-dismiss";
 
 configureForegroundNotifications();
+registerPushDismissal();
 
 export default function Layout() {
   const { t } = useI18n();

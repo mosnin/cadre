@@ -28,6 +28,7 @@ export * from "./model-oauth.js";
 export * from "./model-providers.js";
 export * from "./orb-palette.js";
 export * from "./plugin-bundle.js";
+export * from "./pr-watch-policy.js";
 export { conversationPreview } from "./preview-text.js";
 export * from "./prompt-data.js";
 export * from "./run-state.js";
