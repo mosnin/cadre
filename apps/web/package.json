@@ -21,7 +21,6 @@
     "@cadre/ui-web": "workspace:*",
     "@lingui/core": "5.9.5",
     "@lingui/react": "5.9.5",
-    "@number-flow/react": "0.6.2",
     "@orpc/client": "^1.15.0",
     "@orpc/contract": "^1.15.0",
     "better-auth": "^1.7.29",

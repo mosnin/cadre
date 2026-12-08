@@ -111,9 +111,9 @@ import {
   Square,
   ThumbLike,
 } from "@cadre/ui-web/jiggicons";
+import { LiveNumber } from "@cadre/ui-web/live-number";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import NumberFlow from "@number-flow/react";
 import {
   type DragEvent,
   Fragment,
@@ -3134,12 +3134,8 @@ export function ShellPage() {
                       </Button>
                       {usage ? (
                         <p className="px-2.5 pb-2 text-[12.5px] text-muted-foreground">
-                          <NumberFlow value={usage.runs} className="tabular-nums" />{" "}
-                          <Trans>runs</Trans> ·{" "}
-                          <NumberFlow
-                            value={usage.inputTokens + usage.outputTokens}
-                            className="tabular-nums"
-                          />{" "}
+                          <LiveNumber value={usage.runs} /> <Trans>runs</Trans> ·{" "}
+                          <LiveNumber value={usage.inputTokens + usage.outputTokens} />{" "}
                           <Trans>tokens</Trans>
                         </p>
                       ) : null}
