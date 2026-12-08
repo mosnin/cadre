@@ -95,6 +95,9 @@ jobs:
         env:
           DATABASE_URL: postgres://cadre:cadre@127.0.0.1:5433/cadre
       - run: pnpm test
+        env:
+          DO_NOT_TRACK: "1"
+          MCPJAM_TELEMETRY_DISABLED: "1"
       - name: Public gateway routing
         run: node --test infra/vercel-routing.test.mjs
       - name: Modal screen and filesystem boundaries

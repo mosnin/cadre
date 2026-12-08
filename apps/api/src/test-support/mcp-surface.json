@@ -1,0 +1,590 @@
+{
+  "annotations": {
+    "cadre_boot_computer": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "cadre_computer_status": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_get_agent": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_get_thread": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_list_agents": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_list_groups": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_list_models": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_list_runs": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_list_spaces": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_me": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_read_messages": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_search": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "cadre_send_task": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "cadre_stop_computer": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "cadre_stop_task": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  "capabilities": {
+    "tools": {}
+  },
+  "initInfo": {
+    "clientCapabilities": {
+      "extensions": {
+        "io.modelcontextprotocol/ui": {
+          "mimeTypes": [
+            "text/html;profile=mcp-app"
+          ]
+        }
+      }
+    },
+    "protocolVersion": "2025-03-26",
+    "serverCapabilities": {
+      "tools": {}
+    },
+    "serverVersion": {
+      "name": "cadre",
+      "version": "1.0.0"
+    },
+    "transport": "streamable-http"
+  },
+  "instructions": {
+    "length": 165,
+    "sha256": "1c6171c6897465b4e4c8fe97039277d7c459281112ecf77ad69489d8bc2bb7ed"
+  },
+  "kind": "server-snapshot",
+  "prompts": [],
+  "resourceTemplates": [],
+  "resourceTemplatesSupported": true,
+  "resources": [],
+  "schemaVersion": 1,
+  "target": "cadre",
+  "tools": [
+    {
+      "description": "Start the agent’s persistent computer; may allocate paid provider resources.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "botId"
+        ],
+        "type": "object"
+      },
+      "name": "cadre_boot_computer"
+    },
+    {
+      "description": "Read computer lifecycle status; this does not prove viewer or input readiness.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "botId"
+        ],
+        "type": "object"
+      },
+      "name": "cadre_computer_status"
+    },
+    {
+      "description": "Read one agent configuration and status.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "botId"
+        ],
+        "type": "object"
+      },
+      "name": "cadre_get_agent"
+    },
+    {
+      "description": "Read one agent or group thread snapshot.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "groupId"
+              ]
+            },
+            "required": [
+              "botId"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "botId"
+              ]
+            },
+            "required": [
+              "groupId"
+            ]
+          }
+        ],
+        "properties": {
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "groupId": {
+            "description": "Group ID; use this or botId, never both",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_get_thread"
+    },
+    {
+      "description": "List agents in the selected space.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_list_agents"
+    },
+    {
+      "description": "List agent groups in the selected space.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_list_groups"
+    },
+    {
+      "description": "Read the product-backed model catalog.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_list_models"
+    },
+    {
+      "description": "List active or recent runs in the selected space.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "enum": [
+              "active",
+              "recent"
+            ],
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "filter"
+        ],
+        "type": "object"
+      },
+      "name": "cadre_list_runs"
+    },
+    {
+      "description": "List every space accessible to the signed-in user.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_list_spaces"
+    },
+    {
+      "description": "Read the authenticated Cadre identity and current space.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_me"
+    },
+    {
+      "description": "Read a bounded page of agent or group messages.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "groupId"
+              ]
+            },
+            "required": [
+              "botId"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "botId"
+              ]
+            },
+            "required": [
+              "groupId"
+            ]
+          }
+        ],
+        "properties": {
+          "before": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "groupId": {
+            "description": "Group ID; use this or botId, never both",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_read_messages"
+    },
+    {
+      "description": "Search the selected space for relevant work.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "q": {
+            "description": "Search text",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "type": "object"
+      },
+      "name": "cadre_search"
+    },
+    {
+      "description": "Send instructions to a Cadre agent or group. Starts agent execution and may consume provider credits or cause authorized external effects.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "groupId"
+              ]
+            },
+            "required": [
+              "botId"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "botId"
+              ]
+            },
+            "required": [
+              "groupId"
+            ]
+          }
+        ],
+        "properties": {
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "clientNonce": {
+            "description": "Stable nonce for this exact task",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "groupId": {
+            "description": "Group ID; use this or botId, never both",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "text": {
+            "description": "Bounded task with desired outcome and constraints",
+            "maxLength": 16000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientNonce",
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "cadre_send_task"
+    },
+    {
+      "description": "Stop the agent’s computer through Cadre’s checkpoint and cancellation workflow.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "botId"
+        ],
+        "type": "object"
+      },
+      "name": "cadre_stop_computer"
+    },
+    {
+      "description": "Request cancellation of an agent or group task; verify its later run state.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "not": {
+              "required": [
+                "groupId"
+              ]
+            },
+            "required": [
+              "botId"
+            ]
+          },
+          {
+            "not": {
+              "required": [
+                "botId"
+              ]
+            },
+            "required": [
+              "groupId"
+            ]
+          }
+        ],
+        "properties": {
+          "botId": {
+            "description": "Agent ID returned by cadre_list_agents",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "groupId": {
+            "description": "Group ID; use this or botId, never both",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "spaceId": {
+            "description": "Select a space from cadre_list_spaces; membership is checked by Cadre",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cadre_stop_task"
+    }
+  ],
+  "toolsMetadata": {}
+}
