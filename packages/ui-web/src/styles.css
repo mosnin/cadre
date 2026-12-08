@@ -511,35 +511,6 @@
   }
 }
 
-/* A still orb has no shader to show a run in flight, so it breathes instead.
-   The colour is the agent's own, handed down from the component. */
-@keyframes cadre-orb-working {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 var(--cadre-orb-halo);
-  }
-  50% {
-    box-shadow: 0 0 0 3px transparent;
-  }
-}
-
-.cadre-orb {
-  contain: strict;
-  overflow: hidden;
-  isolation: isolate;
-}
-
-.cadre-orb,
-.cadre-orb * {
-  pointer-events: none !important;
-}
-
-.cadre-orb canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-}
-
 .scrollbar-hide {
   scrollbar-width: none;
 }
@@ -548,22 +519,7 @@
   display: none;
 }
 
-.cadre-orb[data-halo="true"] {
-  animation: cadre-orb-working 1.8s ease-in-out infinite;
-}
-
-/* A paused agent keeps its shape but loses its colour. */
-.cadre-orb[data-orb-state="muted"] {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .cadre-orb[data-halo="true"] {
-    animation: none;
-    box-shadow: 0 0 0 2px var(--cadre-orb-halo);
-  }
-
   .cadre-bot-avatar-ring,
   .cadre-bot-avatar-eyes {
     animation: none;

@@ -21,7 +21,7 @@ describe("collaboration transcript markers", () => {
     expect(html).toContain('class="flex justify-start"');
     expect(html).toContain('class="inline-flex max-w-full');
     expect(html).toContain('class="truncate"');
-    expect(html).toContain("cadre-orb");
+    expect(html).toMatch(/class="ao[ "]/);
     expect(html).toContain("Message from Research");
     expect(html).not.toContain("{peer}");
   });
@@ -35,7 +35,7 @@ describe("collaboration transcript markers", () => {
     );
 
     expect(html).toContain('role="status"');
-    expect(html).toContain('data-working="true"');
-    expect(html).toContain("cadre-orb");
+    expect(html).toContain('data-state="working"');
+    expect(html).toMatch(/class="ao[ "]/);
   });
 });

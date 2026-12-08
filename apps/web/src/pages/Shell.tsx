@@ -3378,6 +3378,7 @@ export function ShellPage() {
                                 <BotAvatar
                                   color={item.chat.color}
                                   identity={item.chat.id}
+                                  admetosAgentId={item.chat.admetosAgentId}
                                   size={pinnedShelf ? 82 : desktopLayout ? 28 : 46}
                                   status={item.chat.status}
                                 />
@@ -3517,6 +3518,7 @@ export function ShellPage() {
                           <BotAvatar
                             color={bot.color}
                             identity={bot.id}
+                            admetosAgentId={bot.admetosAgentId}
                             size={28}
                             status={bot.status}
                           />
@@ -3658,6 +3660,7 @@ export function ShellPage() {
                 <BotAvatar
                   color={active.color}
                   identity={active.id}
+                  admetosAgentId={active.admetosAgentId}
                   size={26}
                   status={active.status}
                 />
@@ -4600,6 +4603,7 @@ export function ShellPage() {
               <BotAvatar
                 color={active.color}
                 identity={active.id}
+                admetosAgentId={active.admetosAgentId}
                 size={28}
                 status={active.status}
               />

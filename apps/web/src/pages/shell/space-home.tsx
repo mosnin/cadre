@@ -72,6 +72,7 @@ export function SpaceHome({
         <BotAvatar
           color={bot.color}
           identity={bot.id}
+          admetosAgentId={bot.admetosAgentId}
           size={HOME.suggestionAvatarSize}
           status={bot.status}
         />
