@@ -80,6 +80,8 @@ export const ZH_MESSAGES: Record<string, string> = {
   "Add thumbs-up": "点赞",
   "Add Treg": "添加 Treg",
   "Agent messages": "智能体消息",
+  "Hide message text": "隐藏消息内容",
+  "Show only New activity": "仅显示“新动态”",
   "Alerts from routines": "来自例行任务的提醒",
   "Allowed once": "已允许一次",
   "Allow once": "允许一次",

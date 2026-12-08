@@ -946,4 +946,5 @@ export async function setThreadUnreadState(
     data: { unread },
   });
   if (result.count > 1) throw new IsolationError();
+  return result.count === 1;
 }
