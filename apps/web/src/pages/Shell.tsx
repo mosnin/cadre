@@ -3440,12 +3440,6 @@ export function ShellPage() {
                                         ).format(new Date(item.chat.updatedAt))}
                                       </time>
                                     ) : null}
-                                    {item.chat.unread ? (
-                                      <span
-                                        aria-hidden="true"
-                                        className="inline-block h-2 w-2 rounded-full bg-foreground"
-                                      />
-                                    ) : null}
                                   </span>
                                 </div>
                                 {pinnedShelf ? null : item.kind === "bot" &&

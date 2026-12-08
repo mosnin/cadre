@@ -139,9 +139,6 @@ function ComputerDesktop({ screen, large = false }: { screen: DemoScreen; large?
     <div className={`product-demo__desktop${large ? " is-large" : ""}`}>
       <div className="product-demo__window">
         <div className="product-demo__window-bar">
-          <span />
-          <span />
-          <span />
           <div className="product-demo__window-url">{screen.host}</div>
         </div>
         <div className="product-demo__window-body">
@@ -662,11 +659,6 @@ export function ProductDemo({ locale = "en" }: { locale?: Locale }) {
           inert={compact && !menuOpen}
         >
           <div className="product-demo__chrome">
-            <div className="product-demo__traffic" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
             <span className="product-demo__drawer-title">{text("Bots")}</span>
             <div className="product-demo__chrome-actions">
               <button

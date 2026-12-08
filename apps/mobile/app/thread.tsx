@@ -1644,19 +1644,6 @@ function Thread() {
             }}
           >
             <Icon icon={icons.arrowDown} size={18} color={tokens.foreground} />
-            {threadScrollState.unread ? (
-              <View
-                style={{
-                  position: "absolute",
-                  top: 3,
-                  right: 3,
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: tokens.primary,
-                }}
-              />
-            ) : null}
           </Pressable>
         ) : null}
       </View>

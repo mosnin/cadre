@@ -690,7 +690,6 @@ function ConversationRow({
           </View>
           <View style={styles.rowMeta}>
             {time ? <Text style={styles.time}>{time}</Text> : null}
-            {unread ? <View accessibilityElementsHidden style={styles.unreadDot} /> : null}
           </View>
         </View>
         <Text style={[styles.preview, unread && styles.unreadPreview]} numberOfLines={1}>
@@ -970,12 +969,6 @@ function createHomeStyles() {
     unreadPreview: {
       color: native.label,
       fontWeight: "600",
-    },
-    unreadDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: tokens.foreground,
     },
     sectionHeading: {
       color: native.secondaryLabel,
