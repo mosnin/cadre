@@ -35,6 +35,8 @@ describe("Admetos app manifest", () => {
       "events:subscribe",
       "context:read",
       "context:write",
+      "connections:read",
+      "connections:use",
     ]);
     expect(manifest.auth.agents).toEqual({ scopes: ["context:read"] });
     expect(manifest.auth.postLogoutRedirectUris).toEqual(["https://cadre.example.com/login"]);
@@ -193,6 +195,8 @@ const Scope = z.enum([
   "wallet:read",
   "wallet:charge",
   "realtime:subscribe",
+  "connections:read",
+  "connections:use",
 ]);
 const EVENT_TYPE_PATTERN = /^com\.admetos\.[a-z][a-z0-9-]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 const TypeFilter = z.string().regex(/^com\.admetos\.([a-z0-9_.-]+|\*)(\.\*)?$/);

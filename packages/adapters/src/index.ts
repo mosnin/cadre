@@ -1,4 +1,5 @@
 export * from "./admetos-bus.js";
+export * from "./admetos-connections.js";
 export * from "./admetos-inbound.js";
 export * from "./agent-connections.js";
 export * from "./artifacts.js";
