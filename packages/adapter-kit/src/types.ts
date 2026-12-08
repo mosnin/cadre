@@ -565,6 +565,11 @@ export interface NotificationMessage {
   threadId: string;
 }
 
+export interface NotificationThread {
+  botId?: string;
+  threadId: string;
+}
+
 /** A product-authored transactional email, independent of its delivery vendor. */
 export interface TransactionalEmail {
   to: string;

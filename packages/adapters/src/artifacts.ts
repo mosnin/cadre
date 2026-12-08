@@ -8,6 +8,7 @@ import type {
   ArtifactStore,
   NotificationMessage,
   NotificationProvider,
+  NotificationThread,
 } from "@cadre/adapter-kit";
 
 const O_NOFOLLOW = constants.O_NOFOLLOW ?? 0;
@@ -61,6 +62,7 @@ export class LocalArtifactStore implements ArtifactStore {
 
 export class CapturingNotificationProvider implements NotificationProvider {
   readonly sent: NotificationMessage[] = [];
+  readonly dismissed: NotificationThread[] = [];
 
   describe() {
     return {
@@ -73,5 +75,9 @@ export class CapturingNotificationProvider implements NotificationProvider {
 
   async send(message: NotificationMessage, _context: AdapterContext): Promise<void> {
     this.sent.push(message);
+  }
+
+  async dismiss(thread: NotificationThread, _context: AdapterContext): Promise<void> {
+    this.dismissed.push(thread);
   }
 }

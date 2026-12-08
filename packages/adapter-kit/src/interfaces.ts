@@ -35,6 +35,7 @@ import type {
   MessagingSendRequest,
   MessagingSendResult,
   NotificationMessage,
+  NotificationThread,
   PortableFile,
   ProcessEvent,
   SandboxCapabilities,
@@ -318,6 +319,8 @@ export interface RealtimeFanout {
 export interface NotificationProvider {
   describe(): AdapterDescriptor<{ push: boolean; email: boolean }>;
   send(message: NotificationMessage, context: AdapterContext): Promise<void>;
+  /** Clears a thread's notifications from every device of the context user once it was read or handled. */
+  dismiss(thread: NotificationThread, context: AdapterContext): Promise<void>;
 }
 
 /** Outbound account and security email. Product code owns content; adapters own delivery. */

@@ -222,6 +222,25 @@ describe("mobile API authentication", () => {
     ]);
   });
 
+  it("unregisters only this device's push token on sign-out", async () => {
+    vi.mocked(SecureStore.getItemAsync).mockImplementation(async (key) =>
+      key === "cadre.push-token" ? "ExponentPushToken[this-phone]" : "session-token",
+    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ json: null }))
+      .mockResolvedValueOnce(jsonResponse({}));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await signOut();
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({
+      json: { token: "ExponentPushToken[this-phone]" },
+    });
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith("cadre.push-token");
+  });
+
   it("continues sign-out when push unregistration times out", async () => {
     vi.useFakeTimers();
     vi.mocked(SecureStore.getItemAsync).mockResolvedValue("session-token");

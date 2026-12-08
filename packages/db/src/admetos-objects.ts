@@ -32,6 +32,7 @@ export const UNIVERSAL_KINDS = [
   "meeting",
   "run",
   "file",
+  "claim",
 ] as const;
 export type UniversalKind = (typeof UNIVERSAL_KINDS)[number];
 

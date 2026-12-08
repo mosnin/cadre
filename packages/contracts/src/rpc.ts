@@ -79,6 +79,7 @@ import { SearchQueryOutputSchema } from "./search.js";
 
 const botId = z.object({ botId: Id });
 const groupId = z.object({ groupId: Id });
+const pushToken = z.string().min(8).max(512);
 
 const threadTarget = z
   .object({
@@ -665,9 +666,12 @@ export const appContract = {
   },
   notifications: {
     registerPush: oc
-      .input(z.object({ token: z.string().min(8).max(512) }))
+      .input(z.object({ token: pushToken, hideContent: z.boolean().optional() }))
       .output(z.object({ ok: z.literal(true) })),
-    unregisterPush: oc.output(z.object({ ok: z.literal(true) })),
+    /** Without a token, every device of the user stops receiving pushes. */
+    unregisterPush: oc
+      .input(z.object({ token: pushToken.optional() }))
+      .output(z.object({ ok: z.literal(true) })),
   },
   search: {
     query: oc.input(z.object({ q: z.string().max(200) })).output(SearchQueryOutputSchema),

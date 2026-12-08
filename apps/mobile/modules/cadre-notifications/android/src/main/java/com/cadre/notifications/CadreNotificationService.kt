@@ -60,6 +60,8 @@ class CadreNotificationService : Service() {
   private val knownCompleted = mutableSetOf<String>()
   private val alertedAttention = mutableSetOf<String>()
   private var historySpaceId: String? = null
+  /** Keeps agent names, prompts and replies off the lock screen; the app shows them once opened. */
+  @Volatile private var hideContent = false
 
   override fun onCreate() {
     super.onCreate()
@@ -97,6 +99,7 @@ class CadreNotificationService : Service() {
     while (scope.isActive) {
       val storage = NotificationStorage(this)
       val settings = storage.settings
+      hideContent = settings.hideContent
       if (
         !settings.liveConnection ||
         storage.endpoint.isBlank() ||
@@ -225,11 +228,13 @@ class CadreNotificationService : Service() {
 
   private fun post(run: RunRecord, copy: NotificationCopy) {
     if (!run.notificationsEnabled || isOpenThread(run)) return
+    val title = if (hideContent) null else copy.title
+    val body = if (hideContent) HIDDEN_BODY else copy.body
     val notification = builder(copy.channel)
       .setSmallIcon(R.drawable.ic_cadre_notification)
-      .setContentTitle(copy.title)
-      .setContentText(copy.body)
-      .setStyle(Notification.BigTextStyle().bigText(copy.body))
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(Notification.BigTextStyle().bigText(body))
       .setContentIntent(openApp(run))
       .addExtras(Bundle().apply {
         putString("cadre.spaceId", run.spaceId)
@@ -244,11 +249,13 @@ class CadreNotificationService : Service() {
 
   private fun showLive(active: List<RunRecord>, avatarStyle: String) {
     val primary = active.first()
-    val title = when (active.size) {
-      1 -> "${primary.botName} is working"
+    val title = when {
+      hideContent -> "Working"
+      active.size == 1 -> "${primary.botName} is working"
       else -> "${primary.botName} and ${active.size - 1} more are working"
     }
     val body = when {
+      hideContent -> null
       active.size == 1 -> primary.prompt
       else -> active.take(3).joinToString(" · ") { it.botName }
     }
@@ -365,6 +372,8 @@ class CadreNotificationService : Service() {
     private const val ACTION_THREAD_CHANGED = "com.cadre.notifications.THREAD_CHANGED"
     private const val PROMOTED_ONGOING_EXTRA = "android.requestPromotedOngoing"
     private const val POLL_INTERVAL_MS = 8_000L
+    /** Matches the server's hidden push, so both paths say the same thing. */
+    private const val HIDDEN_BODY = "New activity"
     private const val STATE_PREFERENCES = "com.cadre.notification_state"
     private const val SEEN_RUNS = "seen_runs"
     private const val SEEN_RUNS_SEEDED = "seen_runs_seeded"

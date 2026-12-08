@@ -3,12 +3,15 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { apiBaseWarning, normalizeApiBase } from "./endpoint";
 import { t } from "./i18n";
+import { loadPushHideContent, savePushHideContent } from "./push-device";
 
 export interface LiveNotificationSettings {
   liveConnection: boolean;
   messages: boolean;
   scheduledTasks: boolean;
   needsAttention: boolean;
+  /** Notifications say only "New activity"; the text shows once the app is open. */
+  hideContent: boolean;
 }
 
 export const DEFAULT_LIVE_NOTIFICATION_SETTINGS: LiveNotificationSettings = {
@@ -16,6 +19,7 @@ export const DEFAULT_LIVE_NOTIFICATION_SETTINGS: LiveNotificationSettings = {
   messages: true,
   scheduledTasks: true,
   needsAttention: true,
+  hideContent: false,
 };
 
 type NativeNotifications = {
@@ -54,11 +58,52 @@ export function notificationTargetsThread(
   );
 }
 
+const DISMISS_SEARCH_KEYS = ["data", "dataString", "body", "notification", "request", "content"];
+
+/**
+ * Finds the server's silent "dismiss this thread" push in whichever shape Expo delivers it:
+ * foreground notification data, an Android data string, or the iOS payload body.
+ */
+export function dismissPushTarget(value: unknown, depth = 0): NotificationThreadTarget | null {
+  if (depth > 5) return null;
+  if (typeof value === "string") {
+    if (!value.startsWith("{")) return null;
+    try {
+      return dismissPushTarget(JSON.parse(value), depth + 1);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (record.kind === "dismiss" && typeof record.threadId === "string" && record.threadId) {
+    return {
+      threadId: record.threadId,
+      ...(typeof record.botId === "string" && record.botId ? { botId: record.botId } : {}),
+    };
+  }
+  for (const key of DISMISS_SEARCH_KEYS) {
+    const found = dismissPushTarget(record[key], depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
 export function configureForegroundNotifications(): void {
   if (foregroundHandlerConfigured) return;
   foregroundHandlerConfigured = true;
   Notifications.setNotificationHandler({
     handleNotification: async ({ request }) => {
+      const dismissal = dismissPushTarget(request.content.data);
+      if (dismissal) {
+        void dismissThreadNotifications(dismissal).catch(() => undefined);
+        return {
+          shouldShowBanner: false,
+          shouldShowList: false,
+          shouldPlaySound: false,
+          shouldSetBadge: false,
+        };
+      }
       const show = !notificationTargetsThread(request.content.data, openThread);
       return {
         shouldShowBanner: show,
@@ -71,7 +116,12 @@ export function configureForegroundNotifications(): void {
 }
 
 export async function getLiveNotificationSettings(): Promise<LiveNotificationSettings> {
-  return nativeNotifications?.getSettings() ?? DEFAULT_LIVE_NOTIFICATION_SETTINGS;
+  const settings = (await nativeNotifications?.getSettings()) ?? DEFAULT_LIVE_NOTIFICATION_SETTINGS;
+  return {
+    ...DEFAULT_LIVE_NOTIFICATION_SETTINGS,
+    ...settings,
+    hideContent: await loadPushHideContent(),
+  };
 }
 
 export async function setLiveNotificationSettings(
@@ -80,7 +130,10 @@ export async function setLiveNotificationSettings(
   token: string,
   spaceId: string,
 ): Promise<void> {
-  if (!nativeNotifications) return;
+  if (!nativeNotifications) {
+    await savePushHideContent(settings.hideContent);
+    return;
+  }
   const parsed = normalizeApiBase(endpoint);
   if (!parsed.ok) throw new Error(parsed.error);
   const endpointWarning = apiBaseWarning(parsed.url);
@@ -91,6 +144,7 @@ export async function setLiveNotificationSettings(
     if (!granted) throw new Error(t("Android blocked notifications."));
   }
   await nativeNotifications.setSettings(settings, parsed.url, token, spaceId);
+  await savePushHideContent(settings.hideContent);
 }
 
 export async function resumeLiveNotifications(
