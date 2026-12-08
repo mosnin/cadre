@@ -10,13 +10,13 @@ const tracked = (...patterns: string[]) =>
     .split("\n")
     .filter(Boolean);
 
-// The loader kit's own animation frames and the guard's fixtures are not product UI.
+// The guard's fixtures are not product UI.
 const SKIP = [
   /dot-policy\.(?:ts|test\.ts)$/,
   /\.test\.[jt]sx?$/,
   /(?:^|\/)e2e\//,
   /\/orb\.tsx$/,
-  /\/loader\.tsx$/,
+
   /\/forgeui\//,
 ];
 
