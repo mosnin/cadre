@@ -1411,6 +1411,20 @@ model AdmetosSubscription {
   @@map("admetos_subscriptions")
 }
 
+/// The newest membership version Cadre admitted per (issuer, org, account): from a
+/// membership event, a sign-in or nothing else. No relation, so it outlives the
+/// membership and the account; it only moves forward.
+model AdmetosMembershipMark {
+  issuer    String
+  orgId     String
+  accountId String
+  version   BigInt
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@id([issuer, orgId, accountId])
+  @@map("admetos_membership_marks")
+}
+
 /// Bus deliveries already applied, so a redelivery changes nothing.
 model AdmetosInboundEvent {
   orgId      String

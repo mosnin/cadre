@@ -1,4 +1,6 @@
+import { membershipChangeApplies } from "@cadre/adapter-kit";
 import type { Actor } from "@cadre/contracts";
+import { membershipMark } from "./admetos-members.js";
 import type { Prisma, PrismaClient } from "./client.js";
 import { createRepos } from "./repos.js";
 import { requireMembership } from "./scope.js";
@@ -20,6 +22,8 @@ export interface ExternalPerson {
   orgId: string;
   providerId: string;
   accountId: string;
+  /** The token's place among membership changes (membershipChangeApplies). */
+  membershipVersion?: number;
 }
 
 export interface ExternalAgent {
@@ -60,6 +64,14 @@ export async function resolveExternalPerson(
     select: { userId: true, user: { select: { suspendedAt: true } } },
   });
   if (!account || account.user.suspendedAt) return null;
+  // A token issued before the newest membership change Cadre applied (a
+  // removal, a demotion) reaches nothing. Read only: a token never moves the mark.
+  const mark = await membershipMark(prisma, {
+    issuer: person.issuer,
+    orgId: person.orgId,
+    accountId: person.accountId,
+  });
+  if (!membershipChangeApplies(mark, person.membershipVersion)) return null;
   const membership = await prisma.spaceMember.findFirst({
     where: {
       userId: account.userId,

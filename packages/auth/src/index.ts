@@ -1,6 +1,11 @@
 import type { TransactionalEmail, TransactionalEmailProvider } from "@cadre/adapter-kit";
 import { emailAllowed, parseAllowlist, signupPolicyFromEnv } from "@cadre/core";
-import { bootstrapUserSpace, type PrismaClient, personalOrganizationSlug } from "@cadre/db";
+import {
+  admitMembershipChange,
+  bootstrapUserSpace,
+  type PrismaClient,
+  personalOrganizationSlug,
+} from "@cadre/db";
 import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
@@ -16,6 +21,7 @@ import {
 import {
   admetosBackchannelLogout,
   admetosOrgId,
+  admetosOrgMembershipVersion,
   admetosOrgRole,
   admetosPostLogoutRedirectURI,
   admetosSid,
@@ -302,23 +308,43 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               // The callback stored this sign-in's verified ID token just before opening the session.
               const account = await prisma.account.findFirst({
                 where: { userId: session.userId, providerId: ADMETOS_PROVIDER_ID },
-                select: { idToken: true },
+                select: { idToken: true, accountId: true },
               });
               // Link the account's personal organization to the Admetos org this sign-in chose,
               // so its events publish there when the event bus is configured.
               const orgId = admetosOrgId(account?.idToken);
-              await prisma.organization.updateMany({
-                where: {
-                  slug: personalOrganizationSlug(session.userId),
-                  members: { some: { userId: session.userId, role: "owner" } },
-                },
-                data: {
-                  admetosIssuer: orgId ? env.admetosOAuth.issuer : null,
-                  admetosOrgId: orgId,
-                  // An org's outside agents land with an owner who signed in (admetos-agents.ts).
-                  admetosOrgRole: orgId ? admetosOrgRole(account?.idToken) : null,
-                },
+              const issuer = env.admetosOAuth.issuer;
+              const admitted = await prisma.$transaction(async (tx) => {
+                // A token issued before the newest membership change Cadre applied
+                // (a removal, a demotion) links nothing and opens no session.
+                if (
+                  orgId &&
+                  account &&
+                  !(await admitMembershipChange(
+                    tx,
+                    { issuer, orgId, accountId: account.accountId },
+                    admetosOrgMembershipVersion(account.idToken),
+                  ))
+                )
+                  return false;
+                await tx.organization.updateMany({
+                  where: {
+                    slug: personalOrganizationSlug(session.userId),
+                    members: { some: { userId: session.userId, role: "owner" } },
+                  },
+                  data: {
+                    admetosIssuer: orgId ? issuer : null,
+                    admetosOrgId: orgId,
+                    // An org's outside agents land with an owner who signed in (admetos-agents.ts).
+                    admetosOrgRole: orgId ? admetosOrgRole(account?.idToken) : null,
+                  },
+                });
+                return true;
               });
+              if (!admitted)
+                throw new APIError("FORBIDDEN", {
+                  message: "Your organization membership changed. Sign in again.",
+                });
               return { data: { ...session, admetosSid: admetosSid(account?.idToken) } };
             }
             return { data: session };

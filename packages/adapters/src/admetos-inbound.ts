@@ -5,7 +5,11 @@ import {
   randomBytes,
   timingSafeEqual,
 } from "node:crypto";
-import type { ExternalMembershipChange, ExternalOrgRole } from "@cadre/adapter-kit";
+import {
+  type ExternalMembershipChange,
+  type ExternalOrgRole,
+  readMembershipVersion,
+} from "@cadre/adapter-kit";
 import {
   type AppliedAgentEvent,
   type AppliedMemberEvent,
@@ -235,7 +239,13 @@ export function accountsMemberChange(
   const { org, userId, role } = e.data;
   if (org !== e.orgid || typeof userId !== "string" || !ACCOUNTS_ID.test(userId)) return null;
   if (e.subject && e.subject !== `urn:admetos:accounts:person:${userId}`) return null;
-  const person = { issuer, orgId: e.orgid, ...personAccount(userId) };
+  const membershipVersion = readMembershipVersion(e.data.membershipVersion);
+  const person = {
+    issuer,
+    orgId: e.orgid,
+    ...personAccount(userId),
+    ...(membershipVersion === undefined ? {} : { membershipVersion }),
+  };
   if (e.type === ACCOUNTS_MEMBER_REMOVED) return { ...person, kind: "removed" };
   if (typeof role !== "string" || !ORG_ROLES.includes(role)) return null;
   return { ...person, kind: "role_changed", role: role as ExternalOrgRole };

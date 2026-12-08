@@ -157,6 +157,20 @@ describe("Admetos person tokens", () => {
     });
   });
 
+  it("carries the org's membership version, and only a well-formed one", async () => {
+    const verify = createAdmetosTokenVerifier(config, issuer());
+    const at = async (membershipVersion: unknown) =>
+      verify(
+        await sign(
+          { ...personClaims, org: { ...personClaims.org, membershipVersion } },
+          { sub: "usr_ada" },
+        ),
+      );
+    expect(await at(4)).toMatchObject({ kind: "person", membershipVersion: 4 });
+    for (const bad of [0, 1.5, "4", null])
+      expect(await at(bad)).not.toHaveProperty("membershipVersion");
+  });
+
   it.each([
     [
       "a delegated token",

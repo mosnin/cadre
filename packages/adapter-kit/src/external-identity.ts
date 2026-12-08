@@ -25,6 +25,8 @@ export type ExternalPrincipal =
       providerId: string;
       accountId: string;
       access: ExternalAccess;
+      /** The token's place among membership changes; absent when the provider stamps none. */
+      membershipVersion?: number;
     }
   | {
       kind: "agent";
@@ -71,4 +73,26 @@ export type ExternalMembershipChange = {
   orgId: string;
   providerId: string;
   accountId: string;
+  /** Orders this change against others for the same person; see membershipChangeApplies. */
+  membershipVersion?: number;
 } & ({ kind: "removed" } | { kind: "role_changed"; role: ExternalOrgRole });
+
+/** A membership version as a provider stamps it: a safe integer of at least 1, else absent. */
+export function readMembershipVersion(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : undefined;
+}
+
+/**
+ * Membership changes apply newest first, whatever order they arrive in. Cadre
+ * keeps the newest version it admitted per (issuer, org, account) as a mark
+ * that outlives the membership; a change, a sign-in or a person token applies
+ * only when its version is not older than the mark. Once a stamped change
+ * applied, an unstamped one is older.
+ */
+export function membershipChangeApplies(
+  mark: number | undefined,
+  version: number | undefined,
+): boolean {
+  if (version === undefined) return mark === undefined;
+  return mark === undefined || version >= mark;
+}
