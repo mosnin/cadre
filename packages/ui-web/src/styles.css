@@ -555,3 +555,8 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="h
 [data-combobox-trigger] {
   border-radius: 9999px !important;
 }
+
+/* An agent's streaming reply waves in the product's one accent: ink. */
+:root {
+  --reveal-03-wave: var(--primary);
+}

@@ -112,6 +112,7 @@ import {
   ThumbLike,
 } from "@cadre/ui-web/jiggicons";
 import { LiveNumber } from "@cadre/ui-web/live-number";
+import { StreamingText } from "@cadre/ui-web/streaming-text";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
@@ -5943,7 +5944,11 @@ const MessageView = memo(function MessageView({
               if (block.kind === "text" || block.kind === "progress") {
                 return (
                   <div key={i}>
-                    <ChatMarkdown streaming={block.kind === "progress"}>{block.text}</ChatMarkdown>
+                    {block.kind === "progress" ? (
+                      <StreamingText text={block.text} done={false} />
+                    ) : (
+                      <ChatMarkdown>{block.text}</ChatMarkdown>
+                    )}
                   </div>
                 );
               }
@@ -6029,7 +6034,9 @@ const MessageView = memo(function MessageView({
             <Message key={i} from="assistant" aria-label={t`Agent reply`}>
               <MessageBubble>
                 <MessageBubbleContent dir="auto">
-                  <ChatMarkdown streaming>{block.text}</ChatMarkdown>
+                  {/* The reply waves in as it is written; the finished message
+                      replaces this block and renders as markdown. */}
+                  <StreamingText text={block.text} done={false} />
                 </MessageBubbleContent>
               </MessageBubble>
             </Message>
