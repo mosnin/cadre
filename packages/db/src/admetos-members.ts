@@ -1,9 +1,55 @@
 import { createHash } from "node:crypto";
-import type { ExternalMembershipChange } from "@cadre/adapter-kit";
+import { type ExternalMembershipChange, membershipChangeApplies } from "@cadre/adapter-kit";
 import { recordInboundEvent } from "./admetos-agents.js";
-import type { PrismaClient } from "./client.js";
+import type { Prisma, PrismaClient } from "./client.js";
 
-export type AppliedMemberEvent = "applied" | "duplicate" | "no_person";
+/** `stale`: an older membership change than one already applied, recorded and ignored. */
+export type AppliedMemberEvent = "applied" | "duplicate" | "no_person" | "stale";
+
+/** One person in one provider org, as membership marks are keyed. */
+export interface MembershipMarkKey {
+  issuer: string;
+  orgId: string;
+  accountId: string;
+}
+
+const markId = ({ issuer, orgId, accountId }: MembershipMarkKey) => ({ issuer, orgId, accountId });
+
+/** The newest membership version admitted for the person, if any. Read only. */
+export async function membershipMark(
+  db: Pick<PrismaClient, "admetosMembershipMark"> | Prisma.TransactionClient,
+  key: MembershipMarkKey,
+): Promise<number | undefined> {
+  const mark = await db.admetosMembershipMark.findUnique({
+    where: { issuer_orgId_accountId: markId(key) },
+    select: { version: true },
+  });
+  return mark ? Number(mark.version) : undefined;
+}
+
+/**
+ * Whether a membership change stamped `version` applies (membershipChangeApplies),
+ * moving the mark when it does. A transaction-scoped advisory lock on the
+ * person orders two changes for them, even before any mark exists, so the
+ * newer always wins. Call inside the transaction that applies the change.
+ */
+export async function admitMembershipChange(
+  tx: Prisma.TransactionClient,
+  key: MembershipMarkKey,
+  version: number | undefined,
+): Promise<boolean> {
+  const lock = JSON.stringify([key.issuer, key.orgId, key.accountId]);
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))) AS locked`;
+  if (!membershipChangeApplies(await membershipMark(tx, key), version)) return false;
+  if (version !== undefined) {
+    await tx.admetosMembershipMark.upsert({
+      where: { issuer_orgId_accountId: markId(key) },
+      create: { ...markId(key), version: BigInt(version) },
+      update: { version: BigInt(version) },
+    });
+  }
+  return true;
+}
 
 /** The audit actor for changes an identity provider asked for. */
 export const EXTERNAL_IDENTITY_AUDIT_ACTOR = "admetos";
@@ -22,6 +68,10 @@ export const EXTERNAL_IDENTITY_AUDIT_ACTOR = "admetos";
  * Role changed: the mirrored role on their own linked organization follows it.
  * Cadre's own roles are untouched, so this never widens what Cadre grants.
  *
+ * Changes apply newest first, whatever order they arrive in: one stamped older
+ * than the person's mark, or unstamped once a stamped one applied, is recorded
+ * and ignored (admitMembershipChange).
+ *
  * Each applied change writes an admin audit row.
  */
 export async function applyExternalMembershipEvent(
@@ -31,6 +81,10 @@ export async function applyExternalMembershipEvent(
 ): Promise<AppliedMemberEvent> {
   return prisma.$transaction(async (tx) => {
     if (!(await recordInboundEvent(tx, { orgId: change.orgId, ...event }))) return "duplicate";
+    // Newest first: an older change than one already applied is ignored. The
+    // mark moves even when Cadre does not know the person yet.
+    const key = { issuer: change.issuer, orgId: change.orgId, accountId: change.accountId };
+    if (!(await admitMembershipChange(tx, key, change.membershipVersion))) return "stale";
     const account = await tx.account.findFirst({
       where: { providerId: change.providerId, accountId: change.accountId },
       select: { userId: true },

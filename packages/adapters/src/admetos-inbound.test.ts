@@ -1,3 +1,4 @@
+import { membershipChangeApplies, readMembershipVersion } from "@cadre/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import { AdmetosTokenCache } from "./admetos-bus.js";
 import {
@@ -295,6 +296,20 @@ describe("one delivery", () => {
     ).toEqual({ status: 200, result: "ignored" });
     expect(applyMember).not.toHaveBeenCalled();
   });
+  it("carries the membership version as the contracts define it", async () => {
+    const { deps, applyMember } = setup();
+    const at = async (membershipVersion: unknown) => {
+      const body = envelope({
+        type: ACCOUNTS_MEMBER_ROLE_CHANGED,
+        data: { org: "org_1", userId: "usr_ada", role: "admin", membershipVersion },
+      });
+      await handleAdmetosDelivery(body, signAdmetosDelivery("whsec_1", body, 1000), deps);
+      return applyMember.mock.lastCall?.[1];
+    };
+    expect(await at(7)).toMatchObject({ kind: "role_changed", membershipVersion: 7 });
+    for (const bad of [0, -1, 1.5, "7", null, Number.MAX_SAFE_INTEGER + 1])
+      expect(await at(bad)).not.toHaveProperty("membershipVersion");
+  });
   it("acknowledges a verified event it does not consume", async () => {
     const { deps, apply } = setup();
     const body = envelope({ type: "com.admetos.govern.policy.changed" });
@@ -384,5 +399,57 @@ describe("subscription reconciliation", () => {
     const result = await ensureAdmetosSubscriptions("org_1", config, store, deps);
     expect(result.ok).toBe(false);
     expect(store.rows).toEqual([]);
+  });
+});
+
+describe("membership versions", () => {
+  // Replays a sequence of stamped changes against one mark, the way
+  // admitMembershipChange does, and returns the role left standing.
+  const replay = (changes: Array<{ role: string; version?: number }>) => {
+    let mark: number | undefined;
+    let role: string | undefined;
+    for (const change of changes) {
+      if (!membershipChangeApplies(mark, change.version)) continue;
+      if (change.version !== undefined) mark = change.version;
+      role = change.role;
+    }
+    return { role, mark };
+  };
+
+  it("leaves the newer of two role changes delivered out of order", () => {
+    expect(
+      replay([
+        { role: "owner", version: 8 },
+        { role: "member", version: 7 },
+      ]),
+    ).toEqual({
+      role: "owner",
+      mark: 8,
+    });
+    expect(
+      replay([
+        { role: "member", version: 7 },
+        { role: "owner", version: 8 },
+      ]),
+    ).toEqual({
+      role: "owner",
+      mark: 8,
+    });
+  });
+
+  it("treats an unstamped change as older once a stamped one applied", () => {
+    expect(replay([{ role: "owner", version: 3 }, { role: "member" }]).role).toBe("owner");
+    expect(replay([{ role: "member" }, { role: "owner", version: 3 }]).role).toBe("owner");
+  });
+
+  it("orders by the rule", () => {
+    expect(membershipChangeApplies(undefined, undefined)).toBe(true);
+    expect(membershipChangeApplies(undefined, 1)).toBe(true);
+    expect(membershipChangeApplies(5, 5)).toBe(true);
+    expect(membershipChangeApplies(5, 6)).toBe(true);
+    expect(membershipChangeApplies(5, 4)).toBe(false);
+    expect(membershipChangeApplies(5, undefined)).toBe(false);
+    expect(readMembershipVersion(1)).toBe(1);
+    expect(readMembershipVersion(0)).toBeUndefined();
   });
 });

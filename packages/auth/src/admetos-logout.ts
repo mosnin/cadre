@@ -1,3 +1,4 @@
+import { readMembershipVersion } from "@cadre/adapter-kit";
 import type { PrismaClient } from "@cadre/db";
 import type { BetterAuthPlugin } from "better-auth";
 import { decodeJwt, jwtVerify } from "jose";
@@ -58,6 +59,21 @@ export function admetosOrgRole(idToken: string | null | undefined) {
     return typeof role === "string" && ["owner", "admin", "member"].includes(role) ? role : null;
   } catch {
     return null;
+  }
+}
+
+/** The org's membership version a verified ID token Better Auth stored carries, or undefined. */
+export function admetosOrgMembershipVersion(idToken: string | null | undefined) {
+  if (!idToken) return undefined;
+  try {
+    const { org } = decodeJwt(idToken);
+    return readMembershipVersion(
+      org && typeof org === "object"
+        ? (org as Record<string, unknown>).membershipVersion
+        : undefined,
+    );
+  } catch {
+    return undefined;
   }
 }
 

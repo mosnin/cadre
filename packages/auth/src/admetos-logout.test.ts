@@ -5,6 +5,7 @@ import { admetosSubject } from "./admetos.js";
 import {
   ADMETOS_BACKCHANNEL_LOGOUT_PATH,
   admetosOrgId,
+  admetosOrgMembershipVersion,
   admetosOrgRole,
   verifyAdmetosLogoutToken,
 } from "./admetos-logout.js";
@@ -156,6 +157,9 @@ function table(rows: Row[], key = "id") {
 }
 
 const later = new Date(Date.now() + 86_400_000);
+type MarkKey = { issuer: string; orgId: string; accountId: string };
+const markKey = (k: MarkKey) => `${k.issuer} ${k.orgId} ${k.accountId}`;
+
 function fixture() {
   const now = new Date();
   const user = (id: string) => ({
@@ -212,6 +216,22 @@ function fixture() {
         return { count: 1 };
       },
     },
+    // admetos_membership_marks, keyed "issuer orgId accountId".
+    marks: new Map<string, bigint>(),
+    admetosMembershipMark: {
+      findUnique: async ({ where }: { where: { issuer_orgId_accountId: MarkKey } }) => {
+        const version = db.marks.get(markKey(where.issuer_orgId_accountId));
+        return version === undefined ? null : { version };
+      },
+      upsert: async (args: {
+        where: { issuer_orgId_accountId: MarkKey };
+        update: { version: bigint };
+      }) => {
+        db.marks.set(markKey(args.where.issuer_orgId_accountId), args.update.version);
+      },
+    },
+    // The advisory lock; one test runs at a time.
+    $queryRaw: async () => [],
   };
   const prisma = { ...db, $transaction: async (fn: (tx: unknown) => unknown) => fn(db) };
   const auth = createAuth(prisma as unknown as PrismaClient, {
@@ -357,6 +377,48 @@ describe("Admetos sessions", () => {
     ]);
   });
 
+  it("refuses a sign-in whose token predates the newest membership change, and links nothing", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { auth, db } = fixture();
+    const signIn = async (org: Record<string, unknown>, sid: string) => {
+      const start = await auth.handler(
+        new Request(`${baseURL}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { origin: webOrigin, "content-type": "application/json" },
+          body: JSON.stringify({ provider: "admetos", callbackURL: `${webOrigin}/app` }),
+        }),
+      );
+      const authorize = new URL(((await start.json()) as { url: string }).url);
+      tokenClaims = { nonce: authorize.searchParams.get("nonce"), sid, org };
+      const cookie = start.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const callback = new URL(`${baseURL}/api/auth/oauth2/callback/admetos`);
+      callback.searchParams.set("code", "code");
+      callback.searchParams.set("state", authorize.searchParams.get("state")!);
+      callback.searchParams.set("iss", config.issuer);
+      await auth.handler(new Request(callback, { headers: { cookie } }));
+      return db.session.rows.some((r) => r.admetosSid === sid);
+    };
+    const org = { id: "org_signin01", slug: "acme", name: "Acme", role: "member" };
+    const ada = {
+      issuer: config.issuer,
+      orgId: "org_signin01",
+      accountId: admetosSubject(config, "usr_one"),
+    };
+    // Accounts removed Ada at version 5 and Cadre applied it.
+    db.marks.set(markKey(ada), 5n);
+    expect(await signIn({ ...org, membershipVersion: 4 }, "sid_v4")).toBe(false);
+    expect(await signIn(org, "sid_unstamped")).toBe(false);
+    expect(db.organization.linked).toEqual([]);
+    expect(db.marks.get(markKey(ada))).toBe(5n);
+    // Added back at version 6: the sign-in links and the mark moves.
+    expect(await signIn({ ...org, membershipVersion: 6 }, "sid_v6")).toBe(true);
+    expect(db.organization.linked).toHaveLength(1);
+    expect(db.marks.get(markKey(ada))).toBe(6n);
+  });
+
   it("reads the org of a verified ID token, and nothing from a malformed one", () => {
     const token = (claims: object) =>
       `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
@@ -368,6 +430,12 @@ describe("Admetos sessions", () => {
     expect(admetosOrgRole(token({ org: { id: "org_signin01", role: "owner" } }))).toBe("owner");
     expect(admetosOrgRole(token({ org: { id: "org_signin01", role: "agent" } }))).toBeNull();
     expect(admetosOrgRole(token({}))).toBeNull();
+    expect(admetosOrgMembershipVersion(token({ org: { id: "o", membershipVersion: 3 } }))).toBe(3);
+    for (const bad of [0, 1.5, "3", null])
+      expect(admetosOrgMembershipVersion(token({ org: { id: "o", membershipVersion: bad } }))).toBe(
+        undefined,
+      );
+    expect(admetosOrgMembershipVersion("not-a-jwt")).toBeUndefined();
   });
 
   it("records no Admetos sid on a session opened any other way", async () => {

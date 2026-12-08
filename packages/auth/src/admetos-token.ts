@@ -3,6 +3,7 @@ import {
   type ExternalPrincipal,
   ExternalTokenError,
   type ExternalTokenVerifier,
+  readMembershipVersion,
 } from "@cadre/adapter-kit";
 import { type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
 import {
@@ -152,7 +153,9 @@ export function createAdmetosTokenVerifier(
   }
 
   function person(payload: JWTPayload): ExternalPrincipal {
-    const org = payload.org as { id?: unknown; role?: unknown } | undefined;
+    const org = payload.org as
+      | { id?: unknown; role?: unknown; membershipVersion?: unknown }
+      | undefined;
     if (
       typeof payload.sub !== "string" ||
       !payload.sub ||
@@ -175,6 +178,12 @@ export function createAdmetosTokenVerifier(
       providerId: ADMETOS_PROVIDER_ID,
       accountId: admetosSubject(config, payload.sub),
       access,
+      ...membershipVersionOf(org),
     };
   }
+}
+
+function membershipVersionOf(org: { membershipVersion?: unknown }) {
+  const membershipVersion = readMembershipVersion(org.membershipVersion);
+  return membershipVersion === undefined ? {} : { membershipVersion };
 }
