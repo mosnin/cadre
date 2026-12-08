@@ -90,7 +90,11 @@ export interface McpCheckOptions {
   /** Read tools not called, each with why (it reaches past the server even in tests). */
   skipCalls?: Record<string, string>;
   /** The committed tool surface. `MCP_CHECK_UPDATE=1` rewrites it; otherwise any change fails. */
-  snapshot: { path: string };
+  snapshot: {
+    path: string;
+    /** Runs the written text through the repo's formatter, so a regenerated snapshot stays lint-clean. */
+    format?: (text: string) => string | Promise<string>;
+  };
   /** HTTP only. How the server refuses callers. */
   auth?: {
     /** Status for a request with no token. Default 401. */
@@ -300,13 +304,13 @@ async function protocolResults(o: McpCheckOptions): Promise<McpCheckResult[]> {
   if (o.protocol === false) return [{ id: "protocol", ok: true, skipped: "turned off" }];
   if (!isHttp(t))
     return [{ id: "protocol", ok: true, skipped: "MCPJam's protocol suite runs over HTTP only" }];
-  const allow = (o.protocol && o.protocol.allowFailures) || {};
+  const allow = o.protocol?.allowFailures ?? {};
   const run = await new MCPConformanceTest({
     serverUrl: t.url,
     ...(t.token ? { accessToken: t.token } : {}),
     ...(t.headers ? { customHeaders: t.headers } : {}),
     ...(t.fetch ? { fetchFn: t.fetch } : {}),
-    checkTimeout: (o.protocol && o.protocol.timeoutMs) || 10_000,
+    checkTimeout: o.protocol?.timeoutMs || 10_000,
   }).run();
   return run.checks.map((c) => {
     const id = `protocol.${c.id}`;
@@ -556,7 +560,8 @@ async function surface(
     live.initInfo = Object.fromEntries(
       Object.entries(initInfo).filter(([key]) => key !== "instructions"),
     );
-  const text = canonicalJson(live);
+  const canonical = canonicalJson(live);
+  const text = o.snapshot.format ? await o.snapshot.format(canonical) : canonical;
   const file = await fs();
   let committed: string | null = null;
   try {

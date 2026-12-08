@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { codexMcpTools } from "@cadre/contracts";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
@@ -12,6 +13,15 @@ import { formatMcpCheck, runMcpCheck, runMcpEvals } from "./test-support/mcp-che
 const URL_ = "https://api.cadre.test/rpc/mcp";
 const READ = "cdr_at_fixtureread";
 const EXECUTE = "cdr_at_fixtureexecute";
+// The snapshot is written through the repo's own formatter so a regenerated file passes `biome check`.
+const formatJson = (text: string) => {
+  const r = spawnSync("pnpm", ["exec", "biome", "format", "--stdin-file-path=mcp-surface.json"], {
+    input: text,
+    encoding: "utf8",
+  });
+  if (r.status !== 0) throw new Error(`biome format failed: ${r.stderr}`);
+  return r.stdout;
+};
 const SNAPSHOT = new URL("./test-support/mcp-surface.json", import.meta.url).pathname;
 
 function build() {
@@ -54,7 +64,7 @@ describe("Cadre MCP check", { timeout: 120_000 }, () => {
         cadre_list_runs: { filter: "recent" },
         cadre_search: { q: "fixture" },
       },
-      snapshot: { path: SNAPSHOT },
+      snapshot: { path: SNAPSHOT, format: formatJson },
       auth: {
         // A read grant is a valid credential; what it may not do is run a mutation.
         forbidden: {
