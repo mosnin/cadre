@@ -12,6 +12,7 @@ import { applyUiAppearance, watchSystemAppearance } from "./lib/ui-appearance";
 import { resolveUiLocale } from "./lib/ui-locale";
 import { applyUiSounds } from "./lib/ui-sounds";
 import "./styles.css";
+import { SquircleRoot } from "@cadre/ui-web";
 
 captureTaskDraft(window.location.pathname, window.location.search);
 
@@ -37,6 +38,7 @@ function AppearanceSync() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <SquircleRoot />
     <AppErrorBoundary>
       <PerformanceProbe />
       <AppearanceSync />

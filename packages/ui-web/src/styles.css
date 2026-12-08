@@ -1,6 +1,7 @@
 @import "tw-animate-css";
 @import "./shadcn.css";
 @import "@cadre/ui-tokens/css";
+@import "./squircle.css";
 
 @source "./**/*.{ts,tsx}";
 
