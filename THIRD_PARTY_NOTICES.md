@@ -21,3 +21,12 @@ The yoji NOTICE file reads:
 Inclusion of this notice does not mean Firecrawl endorses this product. The
 yoji name, logo, blossom mark and app icons are trademarks of Firecrawl, are
 not licensed under the Apache License 2.0, and are not used here.
+
+## Smooth UI AI Orb Face
+
+Every agent's face on web and desktop (`packages/ui-web/src/agent-orb/ai-orb-face.tsx`,
+`orb.tsx` and `ai-core.tsx`) is the AI Orb Face from Smooth UI, Copyright (c)
+2024 Eduardo Calvo, licensed under the MIT License. The licence header stays
+in each file with a note of what was changed.
+
+Source: https://github.com/educlopez/smoothui
