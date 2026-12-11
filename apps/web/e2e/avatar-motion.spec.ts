@@ -6,7 +6,7 @@ test("the agent orb holds still when reduced motion is enabled", async ({ page }
 
   // A run in flight is the orb working: it keeps saying so, but nothing in
   // it moves. Every part, and the halo behind it, has no animation.
-  const orb = page.locator('.ao[data-state="working"]');
+  const orb = page.locator('[data-agent-face][data-state="working"]');
   await expect(orb).toBeVisible();
   const running = await orb.evaluate((element: HTMLElement) =>
     [element, ...element.querySelectorAll("*")]

@@ -4,13 +4,12 @@ import { describe, expect, it } from "vitest";
 import { BotAvatar } from "./bot-avatar.js";
 
 describe("BotAvatar", () => {
-  it("draws the shared orb in the agent's own colour", () => {
+  it("draws the agent's face in its own colour", () => {
     const html = renderToString(<BotAvatar color="#3380FF" identity="maya" />);
-    const { a, b, c } = orbSwatch("#3380FF");
-    expect(html).toMatch(/class="ao"/);
-    expect(html).toContain(`--ao-a:${a}`);
-    expect(html).toContain(`--ao-b:${b}`);
-    expect(html).toContain(`--ao-c:${c}`);
+    const { a, c } = orbSwatch("#3380FF");
+    expect(html).toContain("data-agent-face");
+    expect(html).toContain(a);
+    expect(html).toContain(c);
     expect(html).toContain('aria-hidden="true"');
   });
 
@@ -25,7 +24,7 @@ describe("BotAvatar", () => {
     expect(one).not.toContain(orbSwatch("#3380FF").a);
   });
 
-  it("gives two agents two different orbs", () => {
+  it("gives two agents two different faces", () => {
     const maya = renderToString(<BotAvatar color="#3380FF" identity="maya" />);
     const github = renderToString(<BotAvatar color="#26BF8C" identity="github" />);
     expect(maya).not.toBe(github);
@@ -40,22 +39,20 @@ describe("BotAvatar", () => {
     ["paused", "paused"],
     ["idle", "idle"],
     [undefined, "idle"],
-  ])("maps run status %s to the orb's %s", (status, state) => {
+  ])("maps run status %s to the face's %s", (status, state) => {
     const html = renderToString(<BotAvatar color="#3380FF" status={status} />);
     expect(html).toContain(`data-state="${state}"`);
   });
 
-  it("keeps the exact box and drops the eyes when small", () => {
+  it("keeps the exact box and never draws a canvas on the server", () => {
     const small = renderToString(<BotAvatar color="#3380FF" size={16} />);
-    const large = renderToString(<BotAvatar color="#3380FF" size={38} />);
-    expect(small).toContain("--ao-size:16px");
-    expect(small).not.toContain("ao-eyes");
-    expect(large).toContain("--ao-size:38px");
-    expect(large).toContain('data-size="40"');
-    expect(large).toContain("ao-eyes");
+    const large = renderToString(<BotAvatar color="#3380FF" size={96} />);
+    expect(small).toContain("width:16px");
+    expect(large).toContain("width:96px");
+    expect(large).not.toContain("<canvas");
   });
 
-  it("names the orb only when it stands alone", () => {
+  it("names the face only when it stands alone", () => {
     const html = renderToString(<BotAvatar color="#3380FF" label="Maya" />);
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="Maya"');
@@ -63,7 +60,7 @@ describe("BotAvatar", () => {
 
   it("falls back rather than drawing a colour it cannot read", () => {
     const html = renderToString(<BotAvatar color="not a colour" />);
-    expect(html).toMatch(/class="ao"/);
+    expect(html).toContain("data-agent-face");
     expect(html).not.toContain("NaN");
   });
 });

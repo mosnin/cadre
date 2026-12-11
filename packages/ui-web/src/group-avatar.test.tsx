@@ -10,7 +10,7 @@ describe("GroupAvatar", () => {
 
   it("renders single BotAvatar when 1 member", () => {
     const html = render(<GroupAvatar members={[{ name: "Harry", color: "#8B5CF6" }]} />);
-    expect(html).toMatch(/class="ao[ "]/);
+    expect(html).toContain("data-agent-face");
   });
 
   it("renders 2 overlapping bot avatars for 2 members", () => {
@@ -40,7 +40,7 @@ describe("GroupAvatar", () => {
         ]}
       />,
     );
-    expect(html).toContain("--ao-size:20px");
+    expect(html).toContain("width:20px");
   });
 
   it("renders a working member inside a group avatar", () => {
@@ -53,7 +53,7 @@ describe("GroupAvatar", () => {
       />,
     );
     expect(html).toContain('data-state="working"');
-    expect(html).toMatch(/class="ao[ "]/);
+    expect(html).toContain("data-agent-face");
   });
 
   it("renders 3 mini bot avatars for 3 members", () => {
