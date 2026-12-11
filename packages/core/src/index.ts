@@ -1,4 +1,5 @@
 export * from "./action-approval.js";
+export * from "./agent-face.js";
 export * from "./agent-skill.js";
 export * from "./answerable-ask.js";
 export * from "./async.js";

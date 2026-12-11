@@ -164,10 +164,13 @@ shapes, which no icon set ships.
 
 ## 5. Avatars
 
-An agent is drawn one way everywhere: the shared Admetos agent orb
-(`packages/ui-web/src/agent-orb`, `apps/mobile/components/agent-orb`, its
-palette and seed rule in `@cadre/core/agent-orb`, all copied verbatim from
-the Admetos kit; never edit `ORB_PALETTE`). People are never drawn as orbs.
+An agent is drawn one way everywhere: its face, the shared Admetos agent
+face (`packages/ui-web/src/agent-orb` on the web, `apps/mobile/components/agent-orb`
+painted with react-native-svg on the phone, no WebGL). Its palette and seed
+rule are in `@cadre/core/agent-orb`, copied verbatim from the Admetos kit
+(never edit `ORB_PALETTE`); the eyes and the state-to-expression map the
+phone draws are in `@cadre/core` `agent-face.ts`, and a test fails if they
+drift from the web face's. People are never drawn as faces.
 
 - **Colour.** The agent's own: the person picks it in the agent panel and
   `orbSwatch` turns it into the orb's three stops. An agent that came from
@@ -179,8 +182,11 @@ the Admetos kit; never edit `ORB_PALETTE`). People are never drawn as orbs.
 - **State** comes from the run (`agentOrbState`): working while a run is in
   flight, paused when its authority paused it, at rest otherwise. Never
   from a page loading.
-- **Motion.** CSS only on the web (compositor properties), Reanimated on
-  mobile. Off-screen orbs pause, and reduced motion holds them still.
+- **State is the expression**, never the colour: focused eyes while
+  working, eyes closed and the face greyed when paused or offline.
+- **Motion.** On the web, large faces draw a live shader body (at most four
+  at once); on mobile, large faces blink now and then on the UI thread
+  (Reanimated). Off-screen faces stop, and reduced motion holds them still.
 - The call screen's voice visualiser is a different thing (it listens to
   the voice) and keeps its own shader.
 
