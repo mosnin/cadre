@@ -2,14 +2,14 @@ import { agentOrbState, orbSwatch } from "@cadre/core";
 import { memo, useMemo } from "react";
 import { View } from "react-native";
 import { useI18n } from "../lib/i18n";
-import { AgentOrb, type OrbSize, orbSeed } from "./agent-orb/AgentOrb";
+import { AgentFace, orbSeed } from "./agent-orb/AgentFace";
 import { Icon } from "./icon";
 import * as icons from "./jiggicons";
 
 /**
- * An agent, drawn: the shared Admetos orb, in the colour the person chose
- * (an agent from Admetos wears its ecosystem colours instead), so it reads
- * the same here as on the web.
+ * An agent, drawn: its face, in the colour the person chose (an agent from
+ * Admetos wears its ecosystem colours instead), with its state as the
+ * expression, so it reads the same here as on the web.
  */
 export const BotAvatar = memo(function BotAvatar({
   color,
@@ -32,10 +32,9 @@ export const BotAvatar = memo(function BotAvatar({
   const swatch = useMemo(() => (ecosystem ? undefined : orbSwatch(color)), [ecosystem, color]);
   return (
     <View style={{ width: size, height: size }}>
-      <AgentOrb
+      <AgentFace
         seed={orbSeed({ admetosAgentId, id: identity ?? color })}
-        // The native orb scales to any box; its fixed sizes only matter on the web.
-        size={size as OrbSize}
+        size={size}
         state={agentOrbState(status)}
         swatch={swatch}
       />
