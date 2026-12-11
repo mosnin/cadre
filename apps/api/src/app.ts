@@ -26,6 +26,7 @@ import {
   createDurableStorage,
   createJobReconciler,
   createMessagingContextLoader,
+  createOperateWork,
   createRunExecutor,
   createRunSandbox,
   createRunSecretWriter,
@@ -47,6 +48,7 @@ import {
   McpOAuthBroker,
   messagingPlatformsFromEnv,
   modalOptions,
+  operateCredentialFrom,
   PiAgentRuntime,
   PiOAuthLogins,
   PipedreamConnector,
@@ -106,6 +108,7 @@ import { type AppEnv, loadEnv } from "./env.js";
 import { externalMcpAccess } from "./external-access.js";
 import { createMessagingInboundHandler } from "./messaging-inbound.js";
 import { mountMessagingWebhookRoutes } from "./messaging-webhook.js";
+import { mountOperateWorkRoutes } from "./operate-work.js";
 import { createRouter } from "./router.js";
 import { apiSecurityHeaders } from "./security-headers.js";
 import { mountVoiceHttpRoutes } from "./voice.js";
@@ -691,6 +694,25 @@ export async function createApp(
     },
     env.webOrigin,
   );
+  if (workspaceIntegrations && created.pool)
+    mountOperateWorkRoutes(
+      app,
+      createOperateWork({
+        prisma,
+        pool: created.pool,
+        events,
+        jobs,
+        credential: operateCredentialFrom(workspaceIntegrations),
+      }),
+      async (c) => {
+        const session = await getSession(sessionHeaders(c.req.raw));
+        if (!session?.user) return null;
+        return requireMembership(prisma, session.user.id, c.req.header("x-cadre-space-id")).catch(
+          () => null,
+        );
+      },
+      env.webOrigin,
+    );
   mountWebhookHttpRoutes(app, { prisma, secrets, events, jobs });
   // Messaging webhooks only exist when the surface is enabled.
   if (messaging) {
