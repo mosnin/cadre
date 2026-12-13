@@ -99,6 +99,7 @@ import { cors } from "hono/cors";
 import { mountAdmetosEvents } from "./admetos-events-http.js";
 import { mountAdmetosManifest } from "./admetos-manifest.js";
 import { mountAdmetosObjects } from "./admetos-objects.js";
+import { admetosToolListing, targetArguments } from "./admetos-tool-policy.js";
 import { EXTERNAL_RPC_ENV, type ExternalRpcCaller, mountCodexMcp } from "./codex-mcp-http.js";
 import { mountCodexOAuth } from "./codex-oauth-http.js";
 import { mountCompanyWorkspaceRoutes } from "./company-workspaces.js";
@@ -584,7 +585,12 @@ export async function createApp(
     codexOAuth,
     env.apiUrl,
     admetosOAuth
-      ? externalMcpAccess(prisma, createAdmetosTokenVerifier(admetosOAuth), admetosEvents)
+      ? {
+          ...externalMcpAccess(prisma, createAdmetosTokenVerifier(admetosOAuth), admetosEvents),
+          // Admetos principals see the policy the gateway was told, and may name a bot by its URN.
+          listing: (tool) => admetosToolListing(tool.name, tool.annotations?.idempotentHint),
+          callArguments: targetArguments,
+        }
       : null,
   );
   app.use("/rpc/*", async (c, next) => {

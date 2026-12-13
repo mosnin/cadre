@@ -197,20 +197,6 @@
       "description": "Read one agent or group thread snapshot.",
       "inputSchema": {
         "additionalProperties": false,
-        "oneOf": [
-          {
-            "not": {
-              "required": ["groupId"]
-            },
-            "required": ["botId"]
-          },
-          {
-            "not": {
-              "required": ["botId"]
-            },
-            "required": ["groupId"]
-          }
-        ],
         "properties": {
           "botId": {
             "description": "Agent ID returned by cadre_list_agents",
@@ -346,20 +332,6 @@
       "description": "Read a bounded page of agent or group messages.",
       "inputSchema": {
         "additionalProperties": false,
-        "oneOf": [
-          {
-            "not": {
-              "required": ["groupId"]
-            },
-            "required": ["botId"]
-          },
-          {
-            "not": {
-              "required": ["botId"]
-            },
-            "required": ["groupId"]
-          }
-        ],
         "properties": {
           "before": {
             "minimum": 0,
@@ -416,20 +388,6 @@
       "description": "Send instructions to a Cadre agent or group. Starts agent execution and may consume provider credits or cause authorized external effects.",
       "inputSchema": {
         "additionalProperties": false,
-        "oneOf": [
-          {
-            "not": {
-              "required": ["groupId"]
-            },
-            "required": ["botId"]
-          },
-          {
-            "not": {
-              "required": ["botId"]
-            },
-            "required": ["groupId"]
-          }
-        ],
         "properties": {
           "botId": {
             "description": "Agent ID returned by cadre_list_agents",
@@ -494,20 +452,6 @@
       "description": "Request cancellation of an agent or group task; verify its later run state.",
       "inputSchema": {
         "additionalProperties": false,
-        "oneOf": [
-          {
-            "not": {
-              "required": ["groupId"]
-            },
-            "required": ["botId"]
-          },
-          {
-            "not": {
-              "required": ["botId"]
-            },
-            "required": ["groupId"]
-          }
-        ],
         "properties": {
           "botId": {
             "description": "Agent ID returned by cadre_list_agents",

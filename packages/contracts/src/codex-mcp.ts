@@ -159,20 +159,6 @@ export const codexMcpTools = [
       },
       required: [],
       additionalProperties: false,
-      oneOf: [
-        {
-          required: ["botId"],
-          not: {
-            required: ["groupId"],
-          },
-        },
-        {
-          required: ["groupId"],
-          not: {
-            required: ["botId"],
-          },
-        },
-      ],
     },
     annotations: {
       readOnlyHint: true,
@@ -214,20 +200,6 @@ export const codexMcpTools = [
       },
       required: [],
       additionalProperties: false,
-      oneOf: [
-        {
-          required: ["botId"],
-          not: {
-            required: ["groupId"],
-          },
-        },
-        {
-          required: ["groupId"],
-          not: {
-            required: ["botId"],
-          },
-        },
-      ],
     },
     annotations: {
       readOnlyHint: true,
@@ -394,20 +366,6 @@ export const codexMcpTools = [
       },
       required: ["text", "clientNonce"],
       additionalProperties: false,
-      oneOf: [
-        {
-          required: ["botId"],
-          not: {
-            required: ["groupId"],
-          },
-        },
-        {
-          required: ["groupId"],
-          not: {
-            required: ["botId"],
-          },
-        },
-      ],
     },
     annotations: {
       readOnlyHint: false,
@@ -445,20 +403,6 @@ export const codexMcpTools = [
       },
       required: [],
       additionalProperties: false,
-      oneOf: [
-        {
-          required: ["botId"],
-          not: {
-            required: ["groupId"],
-          },
-        },
-        {
-          required: ["groupId"],
-          not: {
-            required: ["botId"],
-          },
-        },
-      ],
     },
     annotations: {
       readOnlyHint: false,

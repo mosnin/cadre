@@ -30,3 +30,14 @@ Every agent's face on web and desktop (`packages/ui-web/src/agent-orb/ai-orb-fac
 in each file with a note of what was changed.
 
 Source: https://github.com/educlopez/smoothui
+
+## Admetos conformance kit
+
+The test-only copy of the Admetos conformance kit
+(`apps/api/src/test-support/admetos-conformance/index.js`) is built from the
+Admetos repository's `platform/packages/conformance`, `contracts` and `sdk`
+sources, licensed under the Apache License, Version 2.0 (the licence is beside
+it). It bundles jose, Copyright (c) 2018 Filip Skokan, licensed under the MIT
+License. Nothing in it ships in Cadre; only the API's tests import it.
+
+Source: https://github.com/mosnin/Admetos and https://github.com/panva/jose
