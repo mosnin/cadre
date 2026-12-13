@@ -53,6 +53,10 @@ export interface ExternalMcpAccess {
   agentRuns(bot: ExternalAgentBotView, limit: number): Promise<unknown>;
   /** Whether an error from `agent` is a refusal to show the caller. */
   isRefusal(error: unknown): error is Error;
+  /** What an outside principal's tools/list adds to a tool (annotations, `_meta`); absent: listed as Cadre lists it. */
+  listing?(tool: { name: string; annotations?: { idempotentHint?: boolean } }): object;
+  /** A call's arguments with the provider's names for Cadre's records read back to ids; null when unchanged. */
+  callArguments?(tool: string, args: Record<string, unknown>): Record<string, unknown> | null;
 }
 
 /** What an in-process request carries in place of a credential. Never reachable from the network. */
@@ -194,12 +198,17 @@ export function mountCodexMcp(
     const available = codexMcpTools.filter((t) => allowsRoute(scope, `/rpc/${t.route}`));
     if (body.method === "tools/list")
       return result(id, {
-        tools: available.map(({ route: _route, method: _method, ...tool }) => tool),
+        tools: available.map(({ route: _route, method: _method, ...tool }) =>
+          caller.kind === "person" && external?.listing
+            ? { ...tool, ...external.listing(tool) }
+            : tool,
+        ),
       });
     if (body.method !== "tools/call") return failure(id, -32601, "Method not found");
     const tool = available.find((t) => t.name === body.params?.name);
     if (!tool) return failure(id, -32602, "Tool unavailable under this grant");
-    const args = body.params?.arguments ?? {};
+    const given = body.params?.arguments ?? {};
+    const args = (caller.kind === "person" && external?.callArguments?.(tool.name, given)) || given;
     if (
       !args ||
       typeof args !== "object" ||
@@ -264,7 +273,9 @@ export function mountCodexMcp(
     body: { method: string; params?: { name?: string; arguments?: Record<string, unknown> } },
   ) {
     if (body.method === "tools/list")
-      return result(id, { tools: externalAgentTools.map((tool) => ({ ...tool })) });
+      return result(id, {
+        tools: externalAgentTools.map((tool) => ({ ...tool, ...external?.listing?.(tool) })),
+      });
     if (body.method !== "tools/call") return failure(id, -32601, "Method not found");
     const tool = externalAgentTools.find((t) => t.name === body.params?.name);
     if (!tool) return failure(id, -32602, "Tool unavailable under this grant");

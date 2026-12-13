@@ -15,6 +15,7 @@ import {
 } from "@cadre/auth";
 import { ADMETOS_OBJECT_PATH, CADRE_OBJECT_KINDS } from "@cadre/db";
 import type { Hono } from "hono";
+import { ADMETOS_TOOL_DECLARATIONS } from "./admetos-tool-policy.js";
 
 export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
 
@@ -23,7 +24,8 @@ export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
  * self-hosted install declares its own redirect. It lists only what Cadre
  * implements: the sign-in callback, back-channel logout, the page sign-out
  * returns to, the scopes its client requests or holds through an installation,
- * the MCP endpoint (which takes person and agent tokens for Cadre's audience),
+ * the MCP endpoint (which takes person and agent tokens for Cadre's audience)
+ * with what each of its tools does (admetos-tool-policy.ts),
  * the agent scopes (read only), the events it publishes, the Govern agent and
  * Accounts membership events it consumes, and the records its events name, each opened through
  * /api/admetos/o on the auth origin.
@@ -62,7 +64,7 @@ export function admetosManifest(env: { authUrl: string; webOrigin: string; apiUr
       // An agent reads its own profile, conversation and runs; nothing more.
       agents: { scopes: [ADMETOS_READ_SCOPE] },
     },
-    mcp: { url: `${apiBase}/rpc/mcp` },
+    mcp: { url: `${apiBase}/rpc/mcp`, tools: ADMETOS_TOOL_DECLARATIONS },
     objects: Object.entries(CADRE_OBJECT_KINDS).map(([kind, { is, description }]) => ({
       kind,
       is,
