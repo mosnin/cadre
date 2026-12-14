@@ -94,7 +94,7 @@ until `CADRE_ENVIRONMENT_PROVIDER` names a provider; off, every call answers 501
 | Value | Needs | Notes |
 | --- | --- | --- |
 | `e2b` | `E2B_API_KEY`, `CADRE_ENVIRONMENT_E2B_TEMPLATES` | Memory snapshots; every fork starts from the same saved state. The JSON maps each image `ref@sha256:<hex>` to the E2B template built from it; an unmapped image is refused. |
-| `vercel` | `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, or none on Vercel | Filesystem snapshots; forks are copies. |
+| `vercel` | `VERCEL_TOKEN` with `VERCEL_TEAM_ID` and `VERCEL_PROJECT_ID`, or no token on Vercel, where the SDK reads the deployment's OIDC token | Filesystem snapshots; forks are copies. The repository is cloned into a subdirectory named after it, and paths and commands start there. |
 | `fake` | nothing | In memory, for development and tests; refused in production. |
 
 Each environment belongs to one agent in one space. Changing calls take an

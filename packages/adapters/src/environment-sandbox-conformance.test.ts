@@ -236,13 +236,18 @@ function fakeE2B(options: { failForkChild?: boolean } = {}) {
   return { sdk, machines, snapshots, created };
 }
 
-/** Vercel Sandbox's SDK, offline: git source, filesystem snapshots that stop the sandbox, network policies. */
+/**
+ * Vercel Sandbox's SDK, offline: a git source cloned into a subdirectory named
+ * after the repository (as the pinned SDK 5.3.1 does), filesystem snapshots that
+ * stop the sandbox, network policies.
+ */
 function fakeVercel(options: { failForkChild?: boolean } = {}) {
   const machines = new Map<string, Machine & { stopped: boolean }>();
   const snapshots = new Map<string, Map<string, Uint8Array>>();
   let next = 0;
   let forks = 0;
   const ROOT = "/vercel/sandbox";
+  const CHECKOUT = "app";
   const strip = (path: string) => (path === ROOT ? "" : path.slice(ROOT.length + 1));
   const box = (name: string): VercelEnvironmentBox => {
     const machine = () => {
@@ -256,8 +261,13 @@ function fakeVercel(options: { failForkChild?: boolean } = {}) {
       name,
       async runCommand(params) {
         const m = machine();
-        if (params.cmd === "git")
-          return { exitCode: 0, stdout: async () => `${REPO.commit}\n`, stderr: async () => "" };
+        if (params.cmd === "git") {
+          // Only the checkout is a repository; its parent is not.
+          const inCheckout = params.args[0] === "-C" && params.args[1] === `${ROOT}/${CHECKOUT}`;
+          return inCheckout
+            ? { exitCode: 0, stdout: async () => `${REPO.commit}\n`, stderr: async () => "" }
+            : { exitCode: 128, stdout: async () => "", stderr: async () => "not a git repository" };
+        }
         let stdin: string | undefined;
         if (params.stdin)
           for await (const chunk of params.stdin) stdin = (stdin ?? "") + String(chunk);
@@ -318,7 +328,7 @@ function fakeVercel(options: { failForkChild?: boolean } = {}) {
       } else {
         expect(params.image).toBe(`${IMAGE.ref}@${IMAGE.digest}`);
         expect(source.revision).toBe(REPO.commit);
-        files.set("README.md", bytes("checked out\n"));
+        files.set(`${CHECKOUT}/README.md`, bytes("checked out\n"));
       }
       const name = `vsb_${++next}`;
       machines.set(name, {
@@ -480,7 +490,7 @@ conformance("E2B (offline SDK)", () => {
 conformance("Vercel Sandbox (offline SDK)", () => {
   const cloud = fakeVercel();
   const provider = new VercelEnvironmentSandbox({ sdk: cloud.sdk });
-  return { provider, internet: (ref) => cloud.machines.get(ref)?.internet ?? null };
+  return { provider, internet: (ref) => cloud.machines.get(sandboxOf(ref))?.internet ?? null };
 });
 
 describe("E2B environments", () => {
@@ -557,7 +567,60 @@ describe("E2B environments", () => {
   });
 });
 
+/** A Vercel handle is `<sandbox>/<checkout directory>`. */
+const sandboxOf = (handle: string) => handle.slice(0, handle.lastIndexOf("/"));
+
 describe("Vercel Sandbox environments", () => {
+  it("works in the subdirectory the git source was cloned into, in the environment and its forks", async () => {
+    const cloud = fakeVercel();
+    const provider = new VercelEnvironmentSandbox({ sdk: cloud.sdk });
+    const env = await provider.create(
+      {
+        image: IMAGE,
+        repository: { ...REPO, url: `${REPO.url}.git` },
+        network: "egress",
+        ttlMs: 60_000,
+      },
+      ctx(),
+    );
+    expect(cloud.machines.get(sandboxOf(env))?.alive).toBe(true);
+    expect((await provider.listFiles(env, "", ctx())).map((e) => e.path)).toEqual(["README.md"]);
+    const cat = await provider.exec(
+      env,
+      { argv: ["cat", "README.md"], cwd: "", env: {}, timeoutMs: 1_000, maxOutputBytes: 100 },
+      ctx(),
+    );
+    expect(cat.output).toEqual([{ type: "stdout", data: "checked out\n" }]);
+    await provider.writeFile(env, "notes.txt", bytes("kept"), ctx());
+    expect(cloud.machines.get(sandboxOf(env))!.files.has("app/notes.txt")).toBe(true);
+    const snapshot = await provider.snapshot(env, ctx());
+    const [child] = await provider.fork(
+      snapshot.providerRef,
+      { count: 1, network: "egress", ttlMs: 60_000 },
+      ctx(),
+    );
+    expect(text(await provider.readFile(child!, "notes.txt", ctx(), { maxBytes: 10 }))).toBe(
+      "kept",
+    );
+    await provider.deleteSnapshot(snapshot.providerRef, ctx());
+    expect(cloud.snapshots.size).toBe(0);
+  });
+
+  it("refuses a repository URL that names no directory to clone into", async () => {
+    const provider = new VercelEnvironmentSandbox({ sdk: fakeVercel().sdk });
+    await expect(
+      provider.create(
+        {
+          image: IMAGE,
+          repository: { ...REPO, url: "https://github.com/" },
+          network: "egress",
+          ttlMs: 60_000,
+        },
+        ctx(),
+      ),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+
   it("takes down the children that started when one of them did not", async () => {
     const cloud = fakeVercel({ failForkChild: true });
     const provider = new VercelEnvironmentSandbox({ sdk: cloud.sdk });
@@ -569,7 +632,7 @@ describe("Vercel Sandbox environments", () => {
     await expect(
       provider.fork(snapshot.providerRef, { count: 3, network: "egress", ttlMs: 60_000 }, ctx()),
     ).rejects.toMatchObject({ code: "unavailable" });
-    const children = [...cloud.machines.entries()].filter(([name]) => name !== env);
+    const children = [...cloud.machines.entries()].filter(([name]) => name !== sandboxOf(env));
     expect(children.length).toBeGreaterThan(0);
     expect(children.every(([, machine]) => !machine.alive)).toBe(true);
   });
@@ -582,7 +645,7 @@ describe("Vercel Sandbox environments", () => {
       ctx(),
     );
     await provider.snapshot(env, ctx());
-    expect(cloud.machines.get(env)!.stopped).toBe(true);
+    expect(cloud.machines.get(sandboxOf(env))!.stopped).toBe(true);
     await provider.writeFile(env, "after.txt", bytes("yes"), ctx());
     expect(text(await provider.readFile(env, "after.txt", ctx(), { maxBytes: 10 }))).toBe("yes");
   });

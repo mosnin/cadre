@@ -18,6 +18,13 @@ import { Sandbox, Snapshot } from "@vercel/sandbox";
  * environment only dials out. `network: "none"` is Vercel's deny-all policy,
  * applied after the checkout and on every fork.
  *
+ * Vercel clones a git source into a subdirectory of `/vercel/sandbox` named
+ * after the repository, as `git clone` would name it. The adapter works out that
+ * directory once, when the environment is created, checks the commit there, and
+ * carries it in every handle it returns (`<sandbox>/<directory>` for an
+ * environment, `<snapshot>/<directory>` for a snapshot), so commands, files,
+ * snapshots and forks all use the checkout rather than its parent.
+ *
  * A snapshot is Vercel's filesystem snapshot. Taking one stops the sandbox; a
  * persistent sandbox resumes on its next command, so the environment carries
  * on. Forks are new sandboxes started from the snapshot.
@@ -25,6 +32,38 @@ import { Sandbox, Snapshot } from "@vercel/sandbox";
 
 const WORKSPACE = "/vercel/sandbox";
 const EXIT_TIMED_OUT = 124;
+const CHECKOUT_NAME = /^[A-Za-z0-9._-]+$/;
+
+/** The directory `git clone <url>` makes: the last path segment, less `.git`. */
+export function vercelCheckoutDirectory(url: string): string {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    throw new EnvironmentSandboxError("invalid", "The repository URL is not valid.");
+  }
+  const segment = path.replace(/\/+$/, "").split("/").pop() ?? "";
+  const name = segment.endsWith(".git") ? segment.slice(0, -4) : segment;
+  if (!CHECKOUT_NAME.test(name) || name === "." || name === "..")
+    throw new EnvironmentSandboxError(
+      "invalid",
+      "The repository URL does not name a directory to check out into.",
+    );
+  return name;
+}
+
+/** Splits a handle into the provider's id and the checkout directory it carries. */
+function parseHandle(handle: string): { id: string; root: string } {
+  const slash = handle.lastIndexOf("/");
+  if (slash <= 0 || slash === handle.length - 1)
+    throw new EnvironmentSandboxError("not_found", "The environment does not exist.");
+  const directory = handle.slice(slash + 1);
+  if (!CHECKOUT_NAME.test(directory) || directory === "." || directory === "..")
+    throw new EnvironmentSandboxError("not_found", "The environment does not exist.");
+  return { id: handle.slice(0, slash), root: `${WORKSPACE}/${directory}` };
+}
+
+const directoryOf = (root: string) => root.slice(WORKSPACE.length + 1);
 
 export interface VercelEnvironmentBox {
   name: string;
@@ -115,15 +154,18 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     return this.options.credentials ?? {};
   }
 
-  private async box(name: string): Promise<VercelEnvironmentBox> {
+  private async box(handle: string): Promise<{ box: VercelEnvironmentBox; root: string }> {
+    const { id, root } = parseHandle(handle);
     try {
-      return await this.sdk.get({ ...this.credentials, name });
+      return { box: await this.sdk.get({ ...this.credentials, name: id }), root };
     } catch (error) {
       throw translate(error, "The environment");
     }
   }
 
   async create(request: EnvironmentCreateRequest, _context: AdapterContext): Promise<string> {
+    const directory = vercelCheckoutDirectory(request.repository.url);
+    const root = `${WORKSPACE}/${directory}`;
     let box: VercelEnvironmentBox;
     try {
       box = await this.sdk.create({
@@ -141,7 +183,7 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     try {
       const head = await box.runCommand({
         cmd: "git",
-        args: ["-C", WORKSPACE, "rev-parse", "HEAD"],
+        args: ["-C", root, "rev-parse", "HEAD"],
         cwd: WORKSPACE,
         env: {},
         signal: AbortSignal.timeout(60_000),
@@ -152,7 +194,7 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
           `The sandbox did not check out ${request.repository.commit}.`,
         );
       if (request.network === "none") await box.updateNetworkPolicy("deny-all");
-      return box.name;
+      return `${box.name}/${directory}`;
     } catch (error) {
       await box.delete().catch(() => undefined);
       throw translate(error, "Prepare the environment");
@@ -160,10 +202,13 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
   }
 
   async snapshot(environment: string, _context: AdapterContext) {
-    const box = await this.box(environment);
+    const { box, root } = await this.box(environment);
     try {
       const snapshot = await box.snapshot();
-      return { providerRef: snapshot.snapshotId, keeps: "filesystem" as const };
+      return {
+        providerRef: `${snapshot.snapshotId}/${directoryOf(root)}`,
+        keeps: "filesystem" as const,
+      };
     } catch (error) {
       throw translate(error, "Snapshot the environment");
     }
@@ -174,11 +219,17 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     request: EnvironmentForkRequest,
     _context: AdapterContext,
   ): Promise<string[]> {
+    let source: { id: string; root: string };
+    try {
+      source = parseHandle(snapshot);
+    } catch {
+      throw new EnvironmentSandboxError("not_found", "The snapshot does not exist.");
+    }
     const settled = await Promise.allSettled(
       Array.from({ length: request.count }, async () => {
         const child = await this.sdk.create({
           ...this.credentials,
-          source: { type: "snapshot", snapshotId: snapshot },
+          source: { type: "snapshot", snapshotId: source.id },
           ports: [],
           persistent: true,
           timeout: request.ttlMs,
@@ -194,12 +245,14 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
       await Promise.all(children.map((child) => child.delete().catch(() => undefined)));
       throw translate(failed.reason, "Fork the snapshot");
     }
-    return children.map((child) => child.name);
+    return children.map((child) => `${child.name}/${directoryOf(source.root)}`);
   }
 
   async deleteSnapshot(snapshot: string, _context: AdapterContext) {
+    const slash = snapshot.lastIndexOf("/");
+    if (slash <= 0) return;
     try {
-      await this.sdk.deleteSnapshot({ ...this.credentials, snapshotId: snapshot });
+      await this.sdk.deleteSnapshot({ ...this.credentials, snapshotId: snapshot.slice(0, slash) });
     } catch (error) {
       const translated = translate(error, "The snapshot");
       if (translated.code !== "not_found") throw translated;
@@ -211,7 +264,7 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     request: EnvironmentExecRequest,
     _context: AdapterContext,
   ): Promise<EnvironmentExecResult> {
-    const box = await this.box(environment);
+    const { box, root } = await this.box(environment);
     const signal = AbortSignal.timeout(request.timeoutMs);
     const started = Date.now();
     const [cmd, ...args] = request.argv;
@@ -219,7 +272,7 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
       const finished = await box.runCommand({
         cmd: cmd as string,
         args,
-        cwd: [WORKSPACE, request.cwd].filter(Boolean).join("/"),
+        cwd: [root, request.cwd].filter(Boolean).join("/"),
         env: request.env,
         ...(request.stdin !== undefined ? { stdin: Readable.from([request.stdin]) } : {}),
         signal,
@@ -254,8 +307,8 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     path: string,
     _context: AdapterContext,
   ): Promise<EnvironmentFileEntry[]> {
-    const box = await this.box(environment);
-    const dir = [WORKSPACE, path].filter(Boolean).join("/");
+    const { box, root } = await this.box(environment);
+    const dir = [root, path].filter(Boolean).join("/");
     try {
       const entries = await box.fs.readdir(dir, { withFileTypes: true });
       return Promise.all(
@@ -266,7 +319,7 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
           return {
             path: full,
             kind: "file" as const,
-            size: (await box.fs.lstat(`${WORKSPACE}/${full}`)).size,
+            size: (await box.fs.lstat(`${root}/${full}`)).size,
           };
         }),
       );
@@ -281,8 +334,8 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     _context: AdapterContext,
     options: { maxBytes: number },
   ) {
-    const box = await this.box(environment);
-    const full = `${WORKSPACE}/${path}`;
+    const { box, root } = await this.box(environment);
+    const full = `${root}/${path}`;
     try {
       const info = await box.fs.lstat(full);
       if (info.isDirectory())
@@ -306,9 +359,9 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     content: Uint8Array,
     _context: AdapterContext,
   ) {
-    const box = await this.box(environment);
+    const { box, root } = await this.box(environment);
     try {
-      await box.writeFiles([{ path: `${WORKSPACE}/${path}`, content: Buffer.from(content) }]);
+      await box.writeFiles([{ path: `${root}/${path}`, content: Buffer.from(content) }]);
     } catch (error) {
       throw translate(error, path);
     }
@@ -316,7 +369,7 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
 
   async destroy(environment: string, _context: AdapterContext) {
     try {
-      await (await this.box(environment)).delete();
+      await (await this.box(environment)).box.delete();
     } catch (error) {
       const translated = translate(error, "The environment");
       if (translated.code !== "not_found") throw translated;

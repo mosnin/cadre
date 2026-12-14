@@ -69,12 +69,61 @@ describe("loadEnv", () => {
     });
     expect(e2b.environmentE2bTemplates).toEqual({ [image]: "toolchain-template" });
     expect(() =>
-      loadEnv({ ...base, CADRE_ENVIRONMENT_E2B_TEMPLATES: JSON.stringify({ toolchain: "t" }) }),
+      loadEnv({
+        ...base,
+        CADRE_ENVIRONMENT_PROVIDER: "e2b",
+        E2B_API_KEY: "e2b_test_placeholder",
+        CADRE_ENVIRONMENT_E2B_TEMPLATES: JSON.stringify({ toolchain: "t" }),
+      }),
     ).toThrow(/ref@sha256/);
-    expect(() => loadEnv({ ...base, VERCEL_TOKEN: "placeholder" })).toThrow(/go together/);
+  });
+
+  // Vercel sets VERCEL_PROJECT_ID on every deployment.
+  it("starts with VERCEL_PROJECT_ID set when environments are off or on another provider", () => {
+    const deployed = { ...base, VERCEL_PROJECT_ID: "prj_placeholder" };
+    expect(loadEnv(deployed).vercelCredentials).toBeUndefined();
+    expect(loadEnv({ ...deployed, CADRE_ENVIRONMENT_PROVIDER: "fake" }).vercelCredentials).toBe(
+      undefined,
+    );
     expect(
-      loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "vercel" }).vercelCredentials,
+      loadEnv({
+        ...deployed,
+        CADRE_ENVIRONMENT_PROVIDER: "e2b",
+        E2B_API_KEY: "e2b_test_placeholder",
+        VERCEL_TOKEN: "placeholder",
+      }).environmentProvider,
+    ).toBe("e2b");
+  });
+
+  it("leaves Vercel sign-in to the SDK's OIDC token when no VERCEL_TOKEN is set", () => {
+    const deployed = { ...base, VERCEL_PROJECT_ID: "prj_placeholder" };
+    expect(
+      loadEnv({
+        ...deployed,
+        CADRE_ENVIRONMENT_PROVIDER: "vercel",
+        VERCEL_TEAM_ID: "team_placeholder",
+      }).vercelCredentials,
     ).toBeUndefined();
+  });
+
+  it("refuses a VERCEL_TOKEN without the team and project it signs in to", () => {
+    const vercel = { ...base, CADRE_ENVIRONMENT_PROVIDER: "vercel", VERCEL_TOKEN: "placeholder" };
+    expect(() => loadEnv(vercel)).toThrow(
+      /VERCEL_TOKEN needs VERCEL_TEAM_ID and VERCEL_PROJECT_ID/,
+    );
+    expect(() => loadEnv({ ...vercel, VERCEL_TEAM_ID: "team_placeholder" })).toThrow(
+      /VERCEL_TOKEN needs/,
+    );
+    expect(() => loadEnv({ ...vercel, VERCEL_PROJECT_ID: "prj_placeholder" })).toThrow(
+      /VERCEL_TOKEN needs/,
+    );
+    expect(
+      loadEnv({
+        ...vercel,
+        VERCEL_TEAM_ID: "team_placeholder",
+        VERCEL_PROJECT_ID: "prj_placeholder",
+      }).vercelCredentials,
+    ).toEqual({ token: "placeholder", teamId: "team_placeholder", projectId: "prj_placeholder" });
   });
 
   it("refuses the fake environment provider in production", () => {

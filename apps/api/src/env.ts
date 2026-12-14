@@ -86,6 +86,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const deploymentModel = resolveDeploymentModel(source);
   const updaterUrl = optional(source.CADRE_UPDATER_URL);
   const updaterToken = optional(source.CADRE_UPDATER_TOKEN);
+  const environments = environmentProvider(source);
   return {
     adminEmails: source.CADRE_ADMIN_EMAILS ?? "",
     adminBootstrapTokenHash: optional(source.CADRE_ADMIN_BOOTSTRAP_TOKEN_HASH),
@@ -112,9 +113,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     // Provider, model and key resolve together: see resolveDeploymentModel.
     deploymentModelKey: deploymentModel.key,
     e2bApiKey: source.E2B_API_KEY,
-    environmentProvider: environmentProvider(source),
-    environmentE2bTemplates: environmentTemplates(source.CADRE_ENVIRONMENT_E2B_TEMPLATES),
-    vercelCredentials: vercelCredentials(source),
+    environmentProvider: environments,
+    // Each provider's settings are read only when it is the one chosen: Vercel
+    // sets VERCEL_* on every deployment, whatever runs environments.
+    environmentE2bTemplates:
+      environments === "e2b" ? environmentTemplates(source.CADRE_ENVIRONMENT_E2B_TEMPLATES) : {},
+    vercelCredentials: environments === "vercel" ? vercelCredentials(source) : undefined,
     daytonaApiKey: source.DAYTONA_API_KEY,
     daytonaApiUrl: source.DAYTONA_API_URL,
     daytonaTarget: source.DAYTONA_TARGET,
@@ -189,14 +193,18 @@ function environmentTemplates(value: string | undefined): Record<string, string>
   return templates;
 }
 
-/** Explicit credentials, or none when the SDK reads the deployment's OIDC token. */
+/**
+ * Explicit credentials when VERCEL_TOKEN is set, or none, and the SDK reads the
+ * deployment's OIDC token. Vercel sets VERCEL_PROJECT_ID on its deployments, so
+ * an id without a token is not a half-written explicit configuration.
+ */
 function vercelCredentials(source: NodeJS.ProcessEnv): AppEnv["vercelCredentials"] {
   const token = optional(source.VERCEL_TOKEN);
+  if (!token) return undefined;
   const teamId = optional(source.VERCEL_TEAM_ID);
   const projectId = optional(source.VERCEL_PROJECT_ID);
-  if (!token && !teamId && !projectId) return undefined;
-  if (!token || !teamId || !projectId)
-    throw new Error("VERCEL_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID go together");
+  if (!teamId || !projectId)
+    throw new Error("VERCEL_TOKEN needs VERCEL_TEAM_ID and VERCEL_PROJECT_ID");
   return { token, teamId, projectId };
 }
 
