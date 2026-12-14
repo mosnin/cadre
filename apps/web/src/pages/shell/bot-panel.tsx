@@ -24,7 +24,7 @@ import {
   Toggle,
 } from "@cadre/ui-web";
 import { Disclosure } from "@cadre/ui-web/components/ui/disclosure";
-import { Add, Dismiss } from "@cadre/ui-web/jiggicons";
+import { Add, ChevronRight, Dismiss } from "@cadre/ui-web/jiggicons";
 import { MagneticSlider } from "@cadre/ui-web/magnetic-slider";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -191,9 +191,6 @@ export function BotSettings({
   bot,
   memoryProviderConfigured,
   onOpenIntegrations,
-  onOpenModels,
-  onOpenMemory,
-  onOpenVoice,
   onSave,
   onExport,
   onStartComputer,
@@ -202,10 +199,6 @@ export function BotSettings({
   bot: Bot;
   memoryProviderConfigured: boolean;
   onOpenIntegrations: () => void;
-  /** Absent where the space's models are managed for it (hosted). */
-  onOpenModels?: () => void;
-  onOpenMemory: () => void;
-  onOpenVoice: () => void;
   onSave: (patch: {
     name?: string;
     title?: string;
@@ -423,32 +416,17 @@ export function BotSettings({
           className="mt-2"
         />
       </label>
-      {/* What the agent works with. The connections themselves belong to the
-          account, so each opens the one place they are managed. */}
-      <div className="-mx-4 mt-5 flex flex-col" data-testid="bot-settings-connections">
-        <Button
-          variant="ghost"
-          className="w-full justify-start font-normal"
-          onClick={onOpenIntegrations}
-        >
-          <Trans>Integrations</Trans>
-        </Button>
-        {onOpenModels ? (
-          <Button
-            variant="ghost"
-            className="w-full justify-start font-normal"
-            onClick={onOpenModels}
-          >
-            <Trans>Models</Trans>
-          </Button>
-        ) : null}
-        <Button variant="ghost" className="w-full justify-start font-normal" onClick={onOpenMemory}>
-          <Trans>Memory</Trans>
-        </Button>
-        <Button variant="ghost" className="w-full justify-start font-normal" onClick={onOpenVoice}>
-          <Trans>Voice</Trans>
-        </Button>
-      </div>
+      {/* Which integrations this agent may use. Models, memory and voice are the
+          account's, so they live in Settings rather than in one agent's sheet. */}
+      <button
+        type="button"
+        data-testid="bot-settings-integrations"
+        onClick={onOpenIntegrations}
+        className="-mx-4 mt-5 flex min-h-11 items-center justify-between gap-3 rounded-xl px-4 text-left text-[14.5px] text-foreground hover:bg-muted"
+      >
+        <Trans>Integrations</Trans>
+        <ChevronRight animate="none" size={16} className="shrink-0 text-muted-foreground" />
+      </button>
       <Disclosure
         data-testid="bot-settings-advanced"
         className="group mt-5"

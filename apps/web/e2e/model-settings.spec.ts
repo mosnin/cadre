@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, openBotSettings, signup } from "./helpers";
+import { captureScreenshot, completeOnboarding, openSettingsSection, signup } from "./helpers";
 
 const LOCAL_MODEL_ID = "cadre-e2e-local";
 const LOCAL_MODEL_REPLY = "OpenAI-compatible endpoint verified end to end.";
@@ -64,11 +64,8 @@ test("connects, lists, and uses an OpenAI-compatible endpoint", async ({ page },
     await signup(page, `local-model-${stamp}@cadre.test`, "password12", userName);
     await completeOnboarding(page);
 
-    await openBotSettings(page);
-    await page.getByRole("button", { name: "Models", exact: true }).click();
-    // The agent's settings sheet stays open behind the overlay with its own Save.
-    const modelSettings = page.getByRole("dialog");
-    const save = modelSettings.getByRole("button", { name: "Save" });
+    const settings = await openSettingsSection(page, "plugins");
+    await settings.getByRole("button", { name: "Models", exact: true }).click();
     const providerSearch = page.getByPlaceholder("Search providers");
     await providerSearch.fill("openai-compatible");
     await page.getByRole("button", { name: /OpenAI-compatible/ }).click();
@@ -97,10 +94,10 @@ test("connects, lists, and uses an OpenAI-compatible endpoint", async ({ page },
     await page.getByRole("button", { name: "Find models" }).click();
     await expect(discoveredModels).toContainText(LOCAL_MODEL_ID);
     await expect(page.getByText("Found 1 model.")).toBeVisible();
-    await expect(save).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
     await captureScreenshot(page, testInfo, "openai-compatible-model-discovery");
 
-    await save.click();
+    await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Saved.")).toBeVisible();
     await expect(page.getByRole("button", { name: /OpenAI-compatible/ })).toContainText(
       "Connected",
@@ -109,9 +106,9 @@ test("connects, lists, and uses an OpenAI-compatible endpoint", async ({ page },
 
     await page.getByLabel("OpenAI-compatible server URL").fill("");
     await expect(page.getByRole("button", { name: "Find models" })).toBeDisabled();
-    await expect(save).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
     await page.getByLabel("OpenAI-compatible server URL").fill(baseUrl);
-    await expect(save).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
 
     if (process.env.AGENT_RUNTIME === "pi") {
       await page.getByRole("button", { name: "Close model settings" }).click();
@@ -137,8 +134,8 @@ test("model settings connect, replace, and cancel provider authentication", asyn
   await expect(page.getByLabel("API key")).toHaveAttribute("autocomplete", "new-password");
   await completeOnboarding(page);
 
-  await openBotSettings(page);
-  await page.getByRole("button", { name: "Models", exact: true }).click();
+  const settings = await openSettingsSection(page, "plugins");
+  await settings.getByRole("button", { name: "Models", exact: true }).click();
   await expect(page.getByRole("button", { name: "Close model settings" })).toBeVisible();
 
   const providerSearch = page.getByPlaceholder("Search providers");

@@ -4,6 +4,7 @@ import {
   completeOnboarding,
   openBotSettings,
   openNavigation,
+  openSettingsSection,
   openUserMenu,
   signup,
 } from "./helpers";
@@ -27,9 +28,16 @@ test("workspace surfaces retain charcoal hierarchy and reachable controls", asyn
     expect(c!.x + c!.width).toBeLessThanOrEqual(x!.x);
     await captureScreenshot(page, info, `navigator-${width}`);
     for (const name of ["Account settings", "Integrations", "Models", "Memory", "Voice"]) {
-      if (name === "Account settings") await openUserMenu(page);
-      else await openBotSettings(page);
-      await page.getByRole("button", { name, exact: true }).click();
+      if (name === "Account settings") {
+        await openUserMenu(page);
+        await page.getByRole("button", { name, exact: true }).click();
+      } else if (name === "Integrations") {
+        await openBotSettings(page);
+        await page.getByRole("button", { name, exact: true }).click();
+      } else {
+        const settings = await openSettingsSection(page, "plugins");
+        await settings.getByRole("button", { name, exact: true }).click();
+      }
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       const panel = await dialog.boundingBox();

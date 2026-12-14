@@ -4035,9 +4035,6 @@ export function ShellPage() {
                 bot={active}
                 memoryProviderConfigured={memoryProviderConfig != null}
                 onOpenIntegrations={() => setPluginsOpen(true)}
-                onOpenModels={capabilities?.hosted ? undefined : () => setModelsOpen(true)}
-                onOpenMemory={() => setMemorySettingsOpen(true)}
-                onOpenVoice={() => setVoiceOpen(true)}
                 onSave={async ({ computerMode, ...patch }) => {
                   if (computerMode !== active.computerMode) {
                     await rpc.bots.setComputer({
@@ -4464,6 +4461,22 @@ export function ShellPage() {
             onOpenLibrary={() => {
               setAccountSettingsOpen(false);
               setLibraryOpen(true);
+            }}
+            onOpenModels={
+              capabilities?.hosted
+                ? undefined
+                : () => {
+                    setAccountSettingsOpen(false);
+                    setModelsOpen(true);
+                  }
+            }
+            onOpenMemory={() => {
+              setAccountSettingsOpen(false);
+              setMemorySettingsOpen(true);
+            }}
+            onOpenVoice={() => {
+              setAccountSettingsOpen(false);
+              setVoiceOpen(true);
             }}
             onOpenWorkforce={
               capabilities?.companyOsOrigin

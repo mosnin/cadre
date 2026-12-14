@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, createBotFromPicker, openBotSettings, signup } from "./helpers";
+import { captureScreenshot, createBotFromPicker, openSettingsSection, signup } from "./helpers";
 
 for (const width of [320, 375, 768]) {
   test(`hosted worker creation and draft handoff at ${width}px`, async ({ page }, testInfo) => {
@@ -46,18 +46,16 @@ for (const width of [320, 375, 768]) {
       await expect(page.locator("aside").first()).toHaveAttribute("inert", "");
       await page.getByRole("button", { name: "Open navigation", exact: true }).click();
       await expect(page.locator("aside").first()).not.toHaveAttribute("inert", "");
-      await page.getByRole("button", { name: "Close navigation", exact: true }).click();
     }
-    await openBotSettings(page);
-    await expect(page.getByRole("button", { name: "Models", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Voice", exact: true }).click();
+    const settings = await openSettingsSection(page, "plugins");
+    await expect(settings.getByRole("button", { name: "Models", exact: true })).toHaveCount(0);
+    await settings.getByRole("button", { name: "Voice", exact: true }).click();
     await expect(page.getByTestId("voice-settings")).toBeVisible();
     await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Personal credential", { exact: true })).toHaveCount(0);
     await captureScreenshot(page, testInfo, `hosted-voice-${width}`);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("voice-settings")).toBeHidden();
-    await page.getByRole("button", { name: "Close panel", exact: true }).click();
     await createBotFromPicker(page);
     await expect(page.getByPlaceholder("Message New Bot")).toBeVisible();
     await expect(page.getByPlaceholder("Message New Bot")).toHaveValue("");

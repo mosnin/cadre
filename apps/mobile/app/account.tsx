@@ -140,6 +140,8 @@ export default function Settings() {
             value={installed === null ? null : String(installed)}
             onPress={() => router.push("/plugins")}
           />
+          <SettingsRow title={t("Models")} onPress={() => router.push("/models")} />
+          <SettingsRow title={t("Voice")} onPress={() => router.push("/voice")} />
         </SettingsGroup>
 
         <SettingsGroup title={t("Bot")}>
