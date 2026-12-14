@@ -129,6 +129,115 @@ const threadSendInput = threadTarget
     }
   });
 
+/**
+ * Environments: sandboxes as forkable values, for an orchestrator that runs
+ * many attempts at once (Symbolic's environment port speaks this). Inputs are
+ * checked by the service, which answers with a status the caller can act on.
+ */
+const EnvironmentKey = z.string().min(1).max(512);
+const EnvironmentHandleSchema = z.object({
+  id: z.string(),
+  digest: z.string(),
+  forkedFrom: z.string().nullable(),
+  createdAt: z.string(),
+});
+const EnvironmentCapabilitiesSchema = z.object({
+  snapshot: z.enum(["none", "filesystem", "memory"]),
+  fork: z.object({ supported: z.boolean(), copyOnWrite: z.boolean(), maxChildren: z.number() }),
+  networkIsolation: z.boolean(),
+  outboundOnly: z.boolean(),
+  regions: z.array(z.string()),
+  secrets: z.boolean(),
+});
+const EnvironmentExecEventSchema = z.union([
+  z.object({ type: z.enum(["stdout", "stderr"]), data: z.string() }),
+  z.object({
+    type: z.literal("exit"),
+    code: z.number(),
+    durationMs: z.number(),
+    timedOut: z.boolean(),
+  }),
+]);
+const environmentOk = z.object({ ok: z.literal(true) });
+const environmentsContract = {
+  capabilities: oc.input(botId).output(z.object({ capabilities: EnvironmentCapabilitiesSchema })),
+  create: oc
+    .input(z.object({ botId: Id, spec: z.unknown(), idempotencyKey: EnvironmentKey }))
+    .output(z.object({ environment: EnvironmentHandleSchema })),
+  snapshot: oc
+    .input(z.object({ botId: Id, environmentId: z.string(), idempotencyKey: EnvironmentKey }))
+    .output(
+      z.object({
+        snapshot: z.object({
+          id: z.string(),
+          keeps: z.enum(["memory", "filesystem"]),
+          createdAt: z.string(),
+        }),
+      }),
+    ),
+  fork: oc
+    .input(
+      z.object({
+        botId: Id,
+        snapshotId: z.string(),
+        count: z.number().int(),
+        idempotencyKey: EnvironmentKey,
+      }),
+    )
+    .output(z.object({ environments: z.array(EnvironmentHandleSchema) })),
+  deleteSnapshot: oc
+    .input(z.object({ botId: Id, snapshotId: z.string(), idempotencyKey: EnvironmentKey }))
+    .output(environmentOk),
+  exec: oc
+    .input(
+      z.object({
+        botId: Id,
+        environmentId: z.string(),
+        argv: z.array(z.string()),
+        cwd: z.string().nullish(),
+        env: z.record(z.string(), z.string()).nullish(),
+        timeoutMs: z.number().int(),
+        stdin: z.string().nullish(),
+      }),
+    )
+    .output(z.object({ events: z.array(EnvironmentExecEventSchema) })),
+  files: oc
+    .input(z.object({ botId: Id, environmentId: z.string(), path: z.string().nullish() }))
+    .output(
+      z.object({
+        files: z.array(
+          z.object({ path: z.string(), kind: z.enum(["file", "dir", "link"]), size: z.number() }),
+        ),
+      }),
+    ),
+  readFile: oc
+    .input(
+      z.object({
+        botId: Id,
+        environmentId: z.string(),
+        path: z.string(),
+        maxBytes: z.number().int().nullish(),
+      }),
+    )
+    .output(z.object({ contentBase64: z.string() })),
+  writeFile: oc
+    .input(
+      z.object({
+        botId: Id,
+        environmentId: z.string(),
+        path: z.string(),
+        contentBase64: z.string(),
+      }),
+    )
+    .output(environmentOk),
+  logs: oc
+    .input(z.object({ botId: Id, environmentId: z.string() }))
+    .output(z.object({ lines: z.array(z.string()) })),
+  destroy: oc
+    .input(z.object({ botId: Id, environmentId: z.string(), idempotencyKey: EnvironmentKey }))
+    .output(environmentOk),
+};
+
 export const appContract = {
   admin: adminContract,
   health: oc.output(z.object({ ok: z.literal(true), version: z.string() })),
@@ -679,6 +788,7 @@ export const appContract = {
   runs: {
     list: oc.input(z.object({ filter: z.enum(["active", "recent"]) })).output(RunsListOutputSchema),
   },
+  environments: environmentsContract,
   voice: {
     catalog: oc.output(z.array(VoiceCatalogEntrySchema)),
     status: oc.output(VoiceStatusSchema),

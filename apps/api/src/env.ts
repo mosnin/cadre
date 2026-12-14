@@ -32,6 +32,11 @@ export interface AppEnv {
   agentRuntime: string;
   deploymentModelKey: string | undefined;
   e2bApiKey: string | undefined;
+  /** Who runs `/rpc/environments/*`: e2b, vercel, fake (not in production) or none. */
+  environmentProvider: "e2b" | "vercel" | "fake" | "none";
+  /** Image reference (`ref@sha256:<hex>`) to the E2B template built from it. */
+  environmentE2bTemplates: Record<string, string>;
+  vercelCredentials: { token: string; teamId: string; projectId: string } | undefined;
   daytonaApiKey: string | undefined;
   daytonaApiUrl: string | undefined;
   daytonaTarget: string | undefined;
@@ -81,6 +86,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const deploymentModel = resolveDeploymentModel(source);
   const updaterUrl = optional(source.CADRE_UPDATER_URL);
   const updaterToken = optional(source.CADRE_UPDATER_TOKEN);
+  const environments = environmentProvider(source);
   return {
     adminEmails: source.CADRE_ADMIN_EMAILS ?? "",
     adminBootstrapTokenHash: optional(source.CADRE_ADMIN_BOOTSTRAP_TOKEN_HASH),
@@ -107,6 +113,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     // Provider, model and key resolve together: see resolveDeploymentModel.
     deploymentModelKey: deploymentModel.key,
     e2bApiKey: source.E2B_API_KEY,
+    environmentProvider: environments,
+    // Each provider's settings are read only when it is the one chosen: Vercel
+    // sets VERCEL_* on every deployment, whatever runs environments.
+    environmentE2bTemplates:
+      environments === "e2b" ? environmentTemplates(source.CADRE_ENVIRONMENT_E2B_TEMPLATES) : {},
+    vercelCredentials: environments === "vercel" ? vercelCredentials(source) : undefined,
     daytonaApiKey: source.DAYTONA_API_KEY,
     daytonaApiUrl: source.DAYTONA_API_URL,
     daytonaTarget: source.DAYTONA_TARGET,
@@ -149,6 +161,51 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     updaterToken,
     imageTag: optional(source.CADRE_IMAGE_TAG),
   };
+}
+
+function environmentProvider(source: NodeJS.ProcessEnv): AppEnv["environmentProvider"] {
+  const value = optional(source.CADRE_ENVIRONMENT_PROVIDER) ?? "none";
+  if (value !== "e2b" && value !== "vercel" && value !== "fake" && value !== "none")
+    throw new Error("CADRE_ENVIRONMENT_PROVIDER must be e2b, vercel, fake or none");
+  if (value === "fake" && source.NODE_ENV === "production")
+    throw new Error("CADRE_ENVIRONMENT_PROVIDER=fake is for development and tests");
+  if (value === "e2b" && !optional(source.E2B_API_KEY))
+    throw new Error("CADRE_ENVIRONMENT_PROVIDER=e2b needs E2B_API_KEY");
+  return value;
+}
+
+function environmentTemplates(value: string | undefined): Record<string, string> {
+  if (!optional(value)) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value!);
+  } catch {
+    throw new Error("CADRE_ENVIRONMENT_E2B_TEMPLATES must be a JSON object");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Error("CADRE_ENVIRONMENT_E2B_TEMPLATES must be a JSON object");
+  const templates: Record<string, string> = {};
+  for (const [image, template] of Object.entries(parsed)) {
+    if (!/@sha256:[0-9a-f]{64}$/.test(image) || typeof template !== "string" || !template)
+      throw new Error("CADRE_ENVIRONMENT_E2B_TEMPLATES maps ref@sha256:<hex> to a template id");
+    templates[image] = template;
+  }
+  return templates;
+}
+
+/**
+ * Explicit credentials when VERCEL_TOKEN is set, or none, and the SDK reads the
+ * deployment's OIDC token. Vercel sets VERCEL_PROJECT_ID on its deployments, so
+ * an id without a token is not a half-written explicit configuration.
+ */
+function vercelCredentials(source: NodeJS.ProcessEnv): AppEnv["vercelCredentials"] {
+  const token = optional(source.VERCEL_TOKEN);
+  if (!token) return undefined;
+  const teamId = optional(source.VERCEL_TEAM_ID);
+  const projectId = optional(source.VERCEL_PROJECT_ID);
+  if (!teamId || !projectId)
+    throw new Error("VERCEL_TOKEN needs VERCEL_TEAM_ID and VERCEL_PROJECT_ID");
+  return { token, teamId, projectId };
 }
 
 function required(source: NodeJS.ProcessEnv, key: string): string {

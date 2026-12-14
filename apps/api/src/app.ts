@@ -32,9 +32,12 @@ import {
   createWebProvider,
   type DestinationEmulator,
   destroyBot,
+  E2BEnvironmentSandbox,
   EmailEmulator,
   EncryptedSecretStore,
+  EnvironmentService,
   ExpoPushProvider,
+  FakeEnvironmentSandbox,
   flyOptions,
   GraphileJobPublisher,
   InMemoryJobQueue,
@@ -51,6 +54,7 @@ import {
   PiOAuthLogins,
   PipedreamConnector,
   PostgresRealtimeFanout,
+  PrismaEnvironmentStore,
   pipedreamConfigFromEnv,
   pushTokenPath,
   type RemoteConnectorDependencies,
@@ -60,6 +64,8 @@ import {
   StripeBillingProvider,
   startAdmetosEventConsumer,
   startAdmetosEventPublishing,
+  startEnvironmentReaper,
+  VercelEnvironmentSandbox,
   WorkspaceIntegrations,
   workspaceProviderOverridesFromEnv,
 } from "@cadre/adapters";
@@ -426,7 +432,11 @@ export async function createApp(
     ["modal", "fly"].includes(env.sandboxProvider) && env.deploymentVoiceKey
       ? { provider: "openai", apiKey: env.deploymentVoiceKey, voiceId: "coral" }
       : undefined;
+  const environments = createEnvironmentService(env, prisma);
+  // Expired environments and snapshots are released at the provider, not only forgotten here.
+  const environmentReaper = environments ? startEnvironmentReaper(environments) : undefined;
   const router = createRouter({
+    environments,
     admin: {
       emails: env.adminEmails,
       bootstrapTokenHash: env.adminBootstrapTokenHash,
@@ -763,6 +773,7 @@ export async function createApp(
       oauthLogins.abortAll();
       await email?.drain?.();
       await reconciler?.stop();
+      await environmentReaper?.stop();
       admetosEvents?.stop();
       admetosConsumer?.stop();
       await jobs.close();
@@ -774,6 +785,30 @@ export async function createApp(
       await logger.flush({ timeoutMs: 2_000 });
     },
   };
+}
+
+/** Environments as values: none unless a provider is chosen, so the routes answer 501. */
+export function createEnvironmentService(env: AppEnv, prisma: PrismaClient) {
+  const store = new PrismaEnvironmentStore(prisma);
+  switch (env.environmentProvider) {
+    case "e2b":
+      return new EnvironmentService({
+        provider: new E2BEnvironmentSandbox({
+          apiKey: env.e2bApiKey!,
+          templates: env.environmentE2bTemplates,
+        }),
+        store,
+      });
+    case "vercel":
+      return new EnvironmentService({
+        provider: new VercelEnvironmentSandbox({ credentials: env.vercelCredentials }),
+        store,
+      });
+    case "fake":
+      return new EnvironmentService({ provider: new FakeEnvironmentSandbox(), store });
+    default:
+      return undefined;
+  }
 }
 
 function isTrustedOrigin(origin: string, env: AppEnv) {

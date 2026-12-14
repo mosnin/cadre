@@ -14,8 +14,24 @@ export const READ_ROUTES = [
   "runs/list",
   "search/query",
   "models/list",
+  "environments/capabilities",
+  "environments/files",
+  "environments/readFile",
+  "environments/logs",
 ];
-export const EXECUTE_ROUTES = ["threads/send", "threads/stop", "computer/boot", "computer/stop"];
+export const EXECUTE_ROUTES = [
+  "threads/send",
+  "threads/stop",
+  "computer/boot",
+  "computer/stop",
+  "environments/create",
+  "environments/snapshot",
+  "environments/fork",
+  "environments/deleteSnapshot",
+  "environments/exec",
+  "environments/writeFile",
+  "environments/destroy",
+];
 export const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
 export function validRedirect(value: string) {

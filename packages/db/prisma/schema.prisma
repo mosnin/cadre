@@ -373,6 +373,9 @@ model SpaceVoicePreference {
 }
 
 model Bot {
+  sandboxEnvironments SandboxEnvironment[]
+  sandboxEnvironmentOperations SandboxEnvironmentOperation[]
+  sandboxEnvironmentReservations SandboxEnvironmentReservation[]
   storedMemoryOutbox StoredMemoryOutbox[]
   workforceAssignments WorkforceAssignment[]
   id                String            @id @default(cuid())
@@ -1435,4 +1438,59 @@ model AdmetosInboundEvent {
   @@id([orgId, eventId])
   @@index([receivedAt])
   @@map("admetos_inbound_events")
+}
+
+/// Disposable, forkable environments an agent runs on the deployment's hosted
+/// sandbox provider (environments and their snapshots), for search across forks.
+model SandboxEnvironment {
+  id          String   @id
+  spaceId     String
+  botId       String
+  bot         Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  kind        String
+  providerRef String
+  digest      String
+  network     String
+  parentId    String?
+  keeps       String?
+  logLines     String[]  @default([])
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+  /// Released at the provider by the reaper after it expired.
+  reapedAt     DateTime?
+  /// A reaper holds it until then, so two passes do not take the same row.
+  reapingUntil DateTime?
+
+  @@index([spaceId, botId, kind, expiresAt])
+  @@index([reapedAt, expiresAt])
+  @@map("sandbox_environments")
+}
+
+/// Room held for environments being made, so concurrent creates and forks cannot pass an agent's limit.
+model SandboxEnvironmentReservation {
+  id        String   @id
+  spaceId   String
+  botId     String
+  bot       Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  count     Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([spaceId, botId, expiresAt])
+  @@map("sandbox_environment_reservations")
+}
+
+/// One keyed environment operation per (space, agent, route, key): a repeat answers with its result.
+model SandboxEnvironmentOperation {
+  spaceId   String
+  botId     String
+  bot       Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  route     String
+  key       String
+  done      Boolean  @default(false)
+  result    Json?
+  createdAt DateTime @default(now())
+
+  @@id([spaceId, botId, route, key])
+  @@map("sandbox_environment_operations")
 }

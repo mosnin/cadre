@@ -39,6 +39,8 @@ import {
   destroyBot,
   displayBotWorkspacePath,
   type EncryptedSecretStore,
+  EnvironmentRouteError,
+  type EnvironmentService,
   enqueueTakeoverContinuation,
   expireComputerControl,
   hasActiveComputerControl,
@@ -244,6 +246,58 @@ async function reconcilePendingConnections(
   if (updates.length > 0) await prisma.$transaction(updates);
 }
 
+const ENVIRONMENT_ERRORS = {
+  400: "BAD_REQUEST",
+  404: "NOT_FOUND",
+  409: "CONFLICT",
+  413: "PAYLOAD_TOO_LARGE",
+  501: "NOT_IMPLEMENTED",
+  503: "SERVICE_UNAVAILABLE",
+} as const;
+
+/**
+ * One environments call: the bot must be the caller's, environments are kept per space and bot, and the
+ * service's refusal becomes the status the caller acts on (404 gone, 501 unsupported, 409 and 503 retry).
+ */
+async function environmentCall<T>(
+  deps: RouterDeps,
+  actor: Actor,
+  botId: string,
+  signal: AbortSignal | undefined,
+  work: (
+    service: EnvironmentService,
+    scope: { spaceId: string; botId: string },
+    context: AdapterContext,
+  ) => Promise<T>,
+): Promise<T> {
+  // Another agent's bot is not found, as for an environment: a caller retries a 5xx.
+  const bot = await createRepos(deps.prisma)
+    .getBot(actor, botId)
+    .catch((error: unknown) => {
+      if (error instanceof IsolationError)
+        throw new ORPCError("NOT_FOUND", { message: "No such agent." });
+      throw error;
+    });
+  if (!deps.environments)
+    throw new ORPCError("NOT_IMPLEMENTED", {
+      message: "No environment sandbox provider is configured.",
+    });
+  const context = {
+    ...computerContext(actor, bot.id, "environments"),
+    signal: signal ?? new AbortController().signal,
+  };
+  try {
+    return await work(deps.environments, { spaceId: actor.spaceId, botId: bot.id }, context);
+  } catch (error) {
+    if (error instanceof EnvironmentRouteError)
+      throw new ORPCError(ENVIRONMENT_ERRORS[error.status], {
+        status: error.status,
+        message: error.message,
+      });
+    throw error;
+  }
+}
+
 function computerContext(actor: Actor, botId: string, operationId: string): AdapterContext {
   return {
     operationId,
@@ -365,6 +419,8 @@ export interface RouterDeps {
   notifications?: NotificationProvider;
   /** Present when the external messaging surface is enabled. */
   messaging?: { enabled: boolean; providers: string[]; openSignup: boolean };
+  /** Present when an environment sandbox provider is configured (CADRE_ENVIRONMENT_PROVIDER). */
+  environments?: EnvironmentService;
   env: {
     agentRuntime: string;
     defaultProvider: string;
@@ -3883,6 +3939,64 @@ export function createRouter(deps: RouterDeps) {
       list: authed.runs.list.handler(async ({ context, input }) => ({
         runs: await listSpaceRuns(deps.prisma, context.actor, input.filter),
       })),
+    },
+    environments: {
+      capabilities: authed.environments.capabilities.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, async (service) => ({
+          capabilities: service.capabilities(),
+        })),
+      ),
+      create: authed.environments.create.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.create(scope, input, ctx),
+        ),
+      ),
+      snapshot: authed.environments.snapshot.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.snapshot(scope, input, ctx),
+        ),
+      ),
+      fork: authed.environments.fork.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.fork(scope, input, ctx),
+        ),
+      ),
+      deleteSnapshot: authed.environments.deleteSnapshot.handler(
+        async ({ context, input, signal }) =>
+          environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+            service.deleteSnapshot(scope, input, ctx),
+          ),
+      ),
+      exec: authed.environments.exec.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.exec(scope, input, ctx),
+        ),
+      ),
+      files: authed.environments.files.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.files(scope, input, ctx),
+        ),
+      ),
+      readFile: authed.environments.readFile.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.readFile(scope, input, ctx),
+        ),
+      ),
+      writeFile: authed.environments.writeFile.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.writeFile(scope, input, ctx),
+        ),
+      ),
+      logs: authed.environments.logs.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope) =>
+          service.logs(scope, input),
+        ),
+      ),
+      destroy: authed.environments.destroy.handler(async ({ context, input, signal }) =>
+        environmentCall(deps, context.actor, input.botId, signal, (service, scope, ctx) =>
+          service.destroy(scope, input, ctx),
+        ),
+      ),
     },
     voice: {
       catalog: authed.voice.catalog.handler(async () => listVoiceCatalog()),

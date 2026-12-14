@@ -220,6 +220,35 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["computer/status", { botId: "missing-bot" }],
       ["computer/boot", { botId: "missing-bot" }],
       ["computer/stop", { botId: "missing-bot" }],
+      ["environments/capabilities", { botId: "missing-bot" }],
+      ["environments/create", { botId: "missing-bot", spec: {}, idempotencyKey: "k" }],
+      [
+        "environments/snapshot",
+        { botId: "missing-bot", environmentId: "cenv_x", idempotencyKey: "k" },
+      ],
+      [
+        "environments/fork",
+        { botId: "missing-bot", snapshotId: "csnap_x", count: 1, idempotencyKey: "k" },
+      ],
+      [
+        "environments/deleteSnapshot",
+        { botId: "missing-bot", snapshotId: "csnap_x", idempotencyKey: "k" },
+      ],
+      [
+        "environments/exec",
+        { botId: "missing-bot", environmentId: "cenv_x", argv: ["true"], timeoutMs: 1000 },
+      ],
+      ["environments/files", { botId: "missing-bot", environmentId: "cenv_x" }],
+      ["environments/readFile", { botId: "missing-bot", environmentId: "cenv_x", path: "a" }],
+      [
+        "environments/writeFile",
+        { botId: "missing-bot", environmentId: "cenv_x", path: "a", contentBase64: "" },
+      ],
+      ["environments/logs", { botId: "missing-bot", environmentId: "cenv_x" }],
+      [
+        "environments/destroy",
+        { botId: "missing-bot", environmentId: "cenv_x", idempotencyKey: "k" },
+      ],
       ["computer/takeover", { botId: "missing-bot" }],
       ["computer/release", { botId: "missing-bot" }],
       ["computer/input", { botId: "missing-bot", kind: "key", payload: { key: "A" } }],
@@ -455,6 +484,35 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ],
       ["artifacts/get", { botId: ownerBot.id, artifactId: ownerArtifact.id }],
       ["export/bot", { botId: ownerBot.id }],
+      ["environments/capabilities", { botId: ownerBot.id }],
+      ["environments/create", { botId: ownerBot.id, spec: {}, idempotencyKey: "k" }],
+      [
+        "environments/snapshot",
+        { botId: ownerBot.id, environmentId: "cenv_x", idempotencyKey: "k" },
+      ],
+      [
+        "environments/fork",
+        { botId: ownerBot.id, snapshotId: "csnap_x", count: 1, idempotencyKey: "k" },
+      ],
+      [
+        "environments/deleteSnapshot",
+        { botId: ownerBot.id, snapshotId: "csnap_x", idempotencyKey: "k" },
+      ],
+      [
+        "environments/exec",
+        { botId: ownerBot.id, environmentId: "cenv_x", argv: ["true"], timeoutMs: 1000 },
+      ],
+      ["environments/files", { botId: ownerBot.id, environmentId: "cenv_x" }],
+      ["environments/readFile", { botId: ownerBot.id, environmentId: "cenv_x", path: "a" }],
+      [
+        "environments/writeFile",
+        { botId: ownerBot.id, environmentId: "cenv_x", path: "a", contentBase64: "" },
+      ],
+      ["environments/logs", { botId: ownerBot.id, environmentId: "cenv_x" }],
+      [
+        "environments/destroy",
+        { botId: ownerBot.id, environmentId: "cenv_x", idempotencyKey: "k" },
+      ],
       ["voice/prepare", { text: "stolen speech", botId: ownerBot.id }],
     ];
     await Promise.all(

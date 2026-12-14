@@ -69,6 +69,9 @@ postgres("Codex grants in isolated PostgreSQL schema", () => {
     ])
       expect(validRequest({ ...request, ...patch }, resource)).toBe(false);
     expect(allowsRoute("cadre:read", "/rpc/spaces/list")).toBe(true);
+    expect(allowsRoute("cadre:read", "/rpc/environments/readFile")).toBe(true);
+    expect(allowsRoute("cadre:read", "/rpc/environments/exec")).toBe(false);
+    expect(allowsRoute("cadre:read cadre:execute", "/rpc/environments/exec")).toBe(true);
     for (const path of [
       "/rpc/threads/send",
       "/rpc/admin/users",

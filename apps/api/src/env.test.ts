@@ -49,6 +49,97 @@ describe("loadEnv", () => {
     ).toBe("none");
   });
 
+  it("offers no environments unless a provider is chosen, and checks what one needs", () => {
+    expect(loadEnv(base).environmentProvider).toBe("none");
+    expect(loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "fake" }).environmentProvider).toBe(
+      "fake",
+    );
+    expect(() => loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "daytona" })).toThrow(
+      /must be e2b/,
+    );
+    expect(() => loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "e2b" })).toThrow(
+      /needs E2B_API_KEY/,
+    );
+    const image = `toolchain@sha256:${"b".repeat(64)}`;
+    const e2b = loadEnv({
+      ...base,
+      CADRE_ENVIRONMENT_PROVIDER: "e2b",
+      E2B_API_KEY: "e2b_test_placeholder",
+      CADRE_ENVIRONMENT_E2B_TEMPLATES: JSON.stringify({ [image]: "toolchain-template" }),
+    });
+    expect(e2b.environmentE2bTemplates).toEqual({ [image]: "toolchain-template" });
+    expect(() =>
+      loadEnv({
+        ...base,
+        CADRE_ENVIRONMENT_PROVIDER: "e2b",
+        E2B_API_KEY: "e2b_test_placeholder",
+        CADRE_ENVIRONMENT_E2B_TEMPLATES: JSON.stringify({ toolchain: "t" }),
+      }),
+    ).toThrow(/ref@sha256/);
+  });
+
+  // Vercel sets VERCEL_PROJECT_ID on every deployment.
+  it("starts with VERCEL_PROJECT_ID set when environments are off or on another provider", () => {
+    const deployed = { ...base, VERCEL_PROJECT_ID: "prj_placeholder" };
+    expect(loadEnv(deployed).vercelCredentials).toBeUndefined();
+    expect(loadEnv({ ...deployed, CADRE_ENVIRONMENT_PROVIDER: "fake" }).vercelCredentials).toBe(
+      undefined,
+    );
+    expect(
+      loadEnv({
+        ...deployed,
+        CADRE_ENVIRONMENT_PROVIDER: "e2b",
+        E2B_API_KEY: "e2b_test_placeholder",
+        VERCEL_TOKEN: "placeholder",
+      }).environmentProvider,
+    ).toBe("e2b");
+  });
+
+  it("leaves Vercel sign-in to the SDK's OIDC token when no VERCEL_TOKEN is set", () => {
+    const deployed = { ...base, VERCEL_PROJECT_ID: "prj_placeholder" };
+    expect(
+      loadEnv({
+        ...deployed,
+        CADRE_ENVIRONMENT_PROVIDER: "vercel",
+        VERCEL_TEAM_ID: "team_placeholder",
+      }).vercelCredentials,
+    ).toBeUndefined();
+  });
+
+  it("refuses a VERCEL_TOKEN without the team and project it signs in to", () => {
+    const vercel = { ...base, CADRE_ENVIRONMENT_PROVIDER: "vercel", VERCEL_TOKEN: "placeholder" };
+    expect(() => loadEnv(vercel)).toThrow(
+      /VERCEL_TOKEN needs VERCEL_TEAM_ID and VERCEL_PROJECT_ID/,
+    );
+    expect(() => loadEnv({ ...vercel, VERCEL_TEAM_ID: "team_placeholder" })).toThrow(
+      /VERCEL_TOKEN needs/,
+    );
+    expect(() => loadEnv({ ...vercel, VERCEL_PROJECT_ID: "prj_placeholder" })).toThrow(
+      /VERCEL_TOKEN needs/,
+    );
+    expect(
+      loadEnv({
+        ...vercel,
+        VERCEL_TEAM_ID: "team_placeholder",
+        VERCEL_PROJECT_ID: "prj_placeholder",
+      }).vercelCredentials,
+    ).toEqual({ token: "placeholder", teamId: "team_placeholder", projectId: "prj_placeholder" });
+  });
+
+  it("refuses the fake environment provider in production", () => {
+    expect(() =>
+      loadEnv({
+        DATABASE_URL: base.DATABASE_URL,
+        NODE_ENV: "production",
+        BETTER_AUTH_SECRET: "prod-auth-secret-with-enough-length",
+        ENCRYPTION_KEY: "prod-encryption-key-with-enough-length",
+        SCREEN_PROXY_SECRET: "prod-screen-proxy-secret-with-enough-length",
+        SANDBOX_PROVIDER: "e2b",
+        CADRE_ENVIRONMENT_PROVIDER: "fake",
+      }),
+    ).toThrow(/development and tests/);
+  });
+
   it("loads provider-specific Daytona configuration", () => {
     const env = loadEnv({
       ...base,
