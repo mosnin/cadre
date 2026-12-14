@@ -145,7 +145,8 @@ export async function openUserMenu(page: Page) {
 export async function openSettingsSection(page: Page, section: string) {
   await openUserMenu(page);
   await page.getByRole("button", { name: "Account settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  // Below md the title becomes the open section's name, so find it by its test id.
+  const settings = page.getByTestId("user-settings");
   await settings.getByTestId(`settings-section-${section}`).click();
   return settings;
 }
