@@ -1,5 +1,5 @@
 import type { AdapterContext, EnvironmentCapabilities } from "@cadre/adapter-kit";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   EnvironmentService,
   environmentDigest,
@@ -296,5 +296,143 @@ describe("the environment service", () => {
       secrets: true,
       fork: { supported: true },
     });
+  });
+
+  it("answers a replayed snapshot with the snapshot it took, after its source is destroyed", async () => {
+    const { service } = setup();
+    const { environment } = await service.create(ADA, { spec: SPEC, idempotencyKey: "c" }, ctx());
+    const first = await service.snapshot(
+      ADA,
+      { environmentId: environment.id, idempotencyKey: "s" },
+      ctx(),
+    );
+    await service.destroy(ADA, { environmentId: environment.id, idempotencyKey: "d" }, ctx());
+    expect(
+      await service.snapshot(ADA, { environmentId: environment.id, idempotencyKey: "s" }, ctx()),
+    ).toEqual(first);
+    // A new key still needs a live source.
+    expect(
+      await status(
+        service.snapshot(ADA, { environmentId: environment.id, idempotencyKey: "s2" }, ctx()),
+      ),
+    ).toBe(404);
+  });
+
+  it("lets the owner delete an expired snapshot and destroy an expired environment at the provider", async () => {
+    const { provider, service, advance } = setup();
+    const { environment } = await service.create(ADA, { spec: SPEC, idempotencyKey: "c" }, ctx());
+    const { snapshot } = await service.snapshot(
+      ADA,
+      { environmentId: environment.id, idempotencyKey: "s" },
+      ctx(),
+    );
+    advance(61 * 60_000);
+    expect(provider.snapshots.size).toBe(1);
+    expect(
+      await service.deleteSnapshot(ADA, { snapshotId: snapshot.id, idempotencyKey: "d" }, ctx()),
+    ).toEqual({ ok: true });
+    expect(provider.snapshots.size).toBe(0);
+    expect(
+      await service.deleteSnapshot(ADA, { snapshotId: snapshot.id, idempotencyKey: "d" }, ctx()),
+    ).toEqual({ ok: true });
+    expect(
+      await status(
+        service.deleteSnapshot(BOB, { snapshotId: snapshot.id, idempotencyKey: "d" }, ctx()),
+      ),
+    ).toBe(404);
+    expect(
+      await service.destroy(ADA, { environmentId: environment.id, idempotencyKey: "e" }, ctx()),
+    ).toEqual({ ok: true });
+    expect(provider.trees.size).toBe(0);
+  });
+
+  it("reaps expired environments and snapshots at the provider, a bounded number per pass", async () => {
+    const { provider, service, advance } = setup();
+    const { environment } = await service.create(ADA, { spec: SPEC, idempotencyKey: "c" }, ctx());
+    await service.snapshot(ADA, { environmentId: environment.id, idempotencyKey: "s" }, ctx());
+    await service.create(BOB, { spec: SPEC, idempotencyKey: "c" }, ctx());
+    expect(await service.reap(ctx())).toEqual({ reaped: 0, failed: 0 });
+    advance(61 * 60_000);
+    const fresh = await service.create(ADA, { spec: SPEC, idempotencyKey: "fresh" }, ctx());
+    expect(await service.reap(ctx(), 2)).toEqual({ reaped: 2, failed: 0 });
+    expect(await service.reap(ctx(), 2)).toEqual({ reaped: 1, failed: 0 });
+    expect(await service.reap(ctx(), 2)).toEqual({ reaped: 0, failed: 0 });
+    expect([...provider.trees.keys()]).toHaveLength(1);
+    expect(provider.snapshots.size).toBe(0);
+    // A reaped handle is gone for use, and deleting it does not reach the provider again.
+    const destroy = vi.spyOn(provider, "destroy");
+    expect(
+      await status(
+        service.exec(
+          ADA,
+          { environmentId: environment.id, argv: ["true"], timeoutMs: 1_000 },
+          ctx(),
+        ),
+      ),
+    ).toBe(404);
+    expect(
+      await service.destroy(ADA, { environmentId: environment.id, idempotencyKey: "gone" }, ctx()),
+    ).toEqual({ ok: true });
+    expect(destroy).not.toHaveBeenCalled();
+    expect(
+      await status(
+        service.exec(
+          ADA,
+          { environmentId: fresh.environment.id, argv: ["true"], timeoutMs: 1_000 },
+          ctx(),
+        ),
+      ),
+    ).toBe(200);
+  });
+
+  it("leaves a failed reap for a later pass", async () => {
+    const { provider, service, advance } = setup();
+    await service.create(ADA, { spec: SPEC, idempotencyKey: "c" }, ctx());
+    advance(61 * 60_000);
+    const destroy = provider.destroy.bind(provider);
+    provider.destroy = async () => {
+      throw new Error("the provider fell over");
+    };
+    expect(await service.reap(ctx())).toEqual({ reaped: 0, failed: 1 });
+    provider.destroy = destroy;
+    advance(11 * 60_000);
+    expect(await service.reap(ctx())).toEqual({ reaped: 1, failed: 0 });
+    expect(provider.trees.size).toBe(0);
+  });
+
+  it("holds an agent's limit under concurrent creates, and gives back the room of a failed one", async () => {
+    const { provider, service } = setup({ maxLive: 1 });
+    const results = await Promise.allSettled([
+      service.create(ADA, { spec: SPEC, idempotencyKey: "a" }, ctx()),
+      service.create(ADA, { spec: SPEC, idempotencyKey: "b" }, ctx()),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(refused?.reason).toMatchObject({ status: 409 });
+    expect(provider.trees.size).toBe(1);
+    const made = results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<{
+      environment: { id: string };
+    }>;
+    await service.destroy(
+      ADA,
+      { environmentId: made.value.environment.id, idempotencyKey: "d" },
+      ctx(),
+    );
+    // A create whose provider call fails gives its room back.
+    const create = provider.create.bind(provider);
+    provider.create = async () => {
+      throw new Error("the provider fell over");
+    };
+    expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "fails" }, ctx()))).toBe(
+      503,
+    );
+    provider.create = create;
+    expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "after" }, ctx()))).toBe(
+      200,
+    );
+    // Forks count against the same limit.
+    expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "over" }, ctx()))).toBe(
+      409,
+    );
   });
 });

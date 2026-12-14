@@ -13,11 +13,12 @@ import { Sandbox } from "e2b";
 import { shellQuote } from "./computer-support.js";
 
 /**
- * Environments on E2B (Apache-2.0 SDK). A snapshot is a held fork: the source
- * is forked once with E2B's `Sandbox.fork`, which captures its memory and
- * filesystem, and the held copy is paused. Forking the snapshot resumes the
- * held copy and forks it `count` times; E2B captures the state once and boots
- * every child from it. Deleting the snapshot kills the held copy.
+ * Environments on E2B. A snapshot is E2B's persistent snapshot
+ * (`Sandbox.createSnapshot`): its memory and filesystem as they were, kept as
+ * an image that nothing runs. A fork starts `count` sandboxes from that image,
+ * so every child of one snapshot starts from the same state however many
+ * forks came before; nothing resumes between them. Deleting the snapshot
+ * deletes the image.
  *
  * Nothing on the internet can reach an environment: sandboxes are created
  * with public traffic off, so their ports answer only through E2B's
@@ -73,11 +74,8 @@ export interface E2BEnvironmentSdk {
     },
   ): Promise<E2BEnvironmentBox>;
   connect(id: string, opts: { apiKey: string }): Promise<E2BEnvironmentBox>;
-  fork(
-    id: string,
-    opts: { apiKey: string; count: number; timeoutMs: number },
-  ): Promise<Array<E2BEnvironmentBox | Error>>;
-  pause(id: string, opts: { apiKey: string }): Promise<unknown>;
+  createSnapshot(id: string, opts: { apiKey: string }): Promise<{ snapshotId: string }>;
+  deleteSnapshot(id: string, opts: { apiKey: string }): Promise<boolean>;
   kill(id: string, opts: { apiKey: string }): Promise<boolean>;
 }
 
@@ -85,9 +83,8 @@ export const e2bEnvironmentSdk: E2BEnvironmentSdk = {
   create: (template, opts) =>
     Sandbox.create(template, opts) as unknown as Promise<E2BEnvironmentBox>,
   connect: (id, opts) => Sandbox.connect(id, opts) as unknown as Promise<E2BEnvironmentBox>,
-  fork: (id, opts) =>
-    Sandbox.fork(id, opts) as unknown as Promise<Array<E2BEnvironmentBox | Error>>,
-  pause: (id, opts) => Sandbox.pause(id, opts),
+  createSnapshot: (id, opts) => Sandbox.createSnapshot(id, opts),
+  deleteSnapshot: (id, opts) => Sandbox.deleteSnapshot(id, opts),
   kill: (id, opts) => Sandbox.kill(id, opts),
 };
 
@@ -202,20 +199,12 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
   }
 
   async snapshot(environment: string, _context: AdapterContext) {
-    let held: E2BEnvironmentBox | Error | undefined;
     try {
-      [held] = await this.sdk.fork(environment, {
-        ...this.key,
-        count: 1,
-        timeoutMs: MAX_LIFETIME_MS,
-      });
+      const { snapshotId } = await this.sdk.createSnapshot(environment, this.key);
+      return { providerRef: snapshotId, keeps: "memory" as const };
     } catch (error) {
-      throw translate(error, "The environment");
+      throw translate(error, "Snapshot the environment");
     }
-    if (!held || held instanceof Error) throw translate(held, "Snapshot the environment");
-    // Held paused: it costs nothing until it is forked.
-    await this.sdk.pause(held.sandboxId, this.key).catch(() => undefined);
-    return { providerRef: held.sandboxId, keeps: "memory" as const };
   }
 
   async fork(
@@ -223,27 +212,22 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
     request: EnvironmentForkRequest,
     _context: AdapterContext,
   ): Promise<string[]> {
-    // Connecting resumes the held copy; it is paused again once the children exist.
-    await this.box(snapshot);
-    let results: Array<E2BEnvironmentBox | Error>;
+    // Each child starts from the snapshot's image; nothing runs the snapshot itself.
+    const settled = await Promise.allSettled(
+      Array.from({ length: request.count }, () =>
+        this.sdk.create(snapshot, {
+          ...this.key,
+          timeoutMs: Math.min(request.ttlMs, MAX_LIFETIME_MS),
+          metadata: { cadre: "environment" },
+          allowInternetAccess: request.network === "egress",
+          network: { allowPublicTraffic: false },
+        }),
+      ),
+    );
+    const children = settled.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
     try {
-      results = await this.sdk.fork(snapshot, {
-        ...this.key,
-        count: request.count,
-        timeoutMs: Math.min(request.ttlMs, MAX_LIFETIME_MS),
-      });
-    } catch (error) {
-      throw translate(error, "Fork the snapshot");
-    } finally {
-      await this.sdk.pause(snapshot, this.key).catch(() => undefined);
-    }
-    const children = results.filter((r): r is E2BEnvironmentBox => !(r instanceof Error));
-    try {
-      if (children.length !== request.count)
-        throw new EnvironmentSandboxError(
-          "unavailable",
-          `E2B started ${children.length} of ${request.count} children.`,
-        );
+      const failed = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      if (failed) throw translate(failed.reason, "Fork the snapshot");
       await Promise.all(children.map((child) => this.applyNetwork(child, request.network)));
       return children.map((child) => child.sandboxId);
     } catch (error) {
@@ -256,7 +240,8 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
   }
 
   async deleteSnapshot(snapshot: string, _context: AdapterContext) {
-    await this.sdk.kill(snapshot, this.key).catch((error: unknown) => {
+    // False means it was already gone, which is what deleting asks for.
+    await this.sdk.deleteSnapshot(snapshot, this.key).catch((error: unknown) => {
       const translated = translate(error, "The snapshot");
       if (translated.code !== "not_found") throw translated;
     });

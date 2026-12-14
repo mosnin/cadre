@@ -64,6 +64,7 @@ import {
   StripeBillingProvider,
   startAdmetosEventConsumer,
   startAdmetosEventPublishing,
+  startEnvironmentReaper,
   VercelEnvironmentSandbox,
   WorkspaceIntegrations,
   workspaceProviderOverridesFromEnv,
@@ -431,8 +432,11 @@ export async function createApp(
     ["modal", "fly"].includes(env.sandboxProvider) && env.deploymentVoiceKey
       ? { provider: "openai", apiKey: env.deploymentVoiceKey, voiceId: "coral" }
       : undefined;
+  const environments = createEnvironmentService(env, prisma);
+  // Expired environments and snapshots are released at the provider, not only forgotten here.
+  const environmentReaper = environments ? startEnvironmentReaper(environments) : undefined;
   const router = createRouter({
-    environments: createEnvironmentService(env, prisma),
+    environments,
     admin: {
       emails: env.adminEmails,
       bootstrapTokenHash: env.adminBootstrapTokenHash,
@@ -769,6 +773,7 @@ export async function createApp(
       oauthLogins.abortAll();
       await email?.drain?.();
       await reconciler?.stop();
+      await environmentReaper?.stop();
       admetosEvents?.stop();
       admetosConsumer?.stop();
       await jobs.close();

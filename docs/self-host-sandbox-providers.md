@@ -93,11 +93,12 @@ until `CADRE_ENVIRONMENT_PROVIDER` names a provider; off, every call answers 501
 
 | Value | Needs | Notes |
 | --- | --- | --- |
-| `e2b` | `E2B_API_KEY`, `CADRE_ENVIRONMENT_E2B_TEMPLATES` | Memory snapshots, copy-on-write forks. The JSON maps each image `ref@sha256:<hex>` to the E2B template built from it; an unmapped image is refused. |
+| `e2b` | `E2B_API_KEY`, `CADRE_ENVIRONMENT_E2B_TEMPLATES` | Memory snapshots; every fork starts from the same saved state. The JSON maps each image `ref@sha256:<hex>` to the E2B template built from it; an unmapped image is refused. |
 | `vercel` | `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, or none on Vercel | Filesystem snapshots; forks are copies. |
 | `fake` | nothing | In memory, for development and tests; refused in production. |
 
 Each environment belongs to one agent in one space. Changing calls take an
 idempotency key, so a retried call answers with its first result. Environments
-expire after an hour and an agent holds at most 64 at once. `network: "none"`
+and snapshots expire after an hour, and the API releases expired ones at the
+provider every minute. An agent holds at most 64 at once. `network: "none"`
 runs with no network; `egress` allows outbound connections only.

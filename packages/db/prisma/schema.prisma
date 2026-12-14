@@ -375,6 +375,7 @@ model SpaceVoicePreference {
 model Bot {
   sandboxEnvironments SandboxEnvironment[]
   sandboxEnvironmentOperations SandboxEnvironmentOperation[]
+  sandboxEnvironmentReservations SandboxEnvironmentReservation[]
   storedMemoryOutbox StoredMemoryOutbox[]
   workforceAssignments WorkforceAssignment[]
   id                String            @id @default(cuid())
@@ -1452,12 +1453,31 @@ model SandboxEnvironment {
   network     String
   parentId    String?
   keeps       String?
-  logLines    String[] @default([])
-  expiresAt   DateTime
-  createdAt   DateTime @default(now())
+  logLines     String[]  @default([])
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+  /// Released at the provider by the reaper after it expired.
+  reapedAt     DateTime?
+  /// A reaper holds it until then, so two passes do not take the same row.
+  reapingUntil DateTime?
 
   @@index([spaceId, botId, kind, expiresAt])
+  @@index([reapedAt, expiresAt])
   @@map("sandbox_environments")
+}
+
+/// Room held for environments being made, so concurrent creates and forks cannot pass an agent's limit.
+model SandboxEnvironmentReservation {
+  id        String   @id
+  spaceId   String
+  botId     String
+  bot       Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  count     Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([spaceId, botId, expiresAt])
+  @@map("sandbox_environment_reservations")
 }
 
 /// One keyed environment operation per (space, agent, route, key): a repeat answers with its result.

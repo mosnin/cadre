@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@cadre/db";
 import type {
   EnvironmentOperation,
@@ -9,6 +10,36 @@ import type {
 /** A claim this old belongs to a process that died holding it; the key may be tried again. */
 const STALE_CLAIM_MS = 15 * 60_000;
 const MAX_LOG_LINES = 200;
+
+type StoredRow = {
+  id: string;
+  spaceId: string;
+  botId: string;
+  kind: string;
+  providerRef: string;
+  digest: string;
+  network: string;
+  parentId: string | null;
+  keeps: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+  reapedAt: Date | null;
+};
+
+function toRow(row: StoredRow): EnvironmentRow {
+  return {
+    id: row.id,
+    kind: row.kind as EnvironmentRow["kind"],
+    providerRef: row.providerRef,
+    digest: row.digest,
+    network: row.network as EnvironmentRow["network"],
+    parentId: row.parentId,
+    keeps: row.keeps as EnvironmentRow["keeps"],
+    expiresAt: row.expiresAt,
+    createdAt: row.createdAt,
+    reapedAt: row.reapedAt,
+  };
+}
 
 function isUniqueViolation(error: unknown) {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "P2002");
@@ -62,28 +93,53 @@ export class PrismaEnvironmentStore implements EnvironmentStore {
     });
   }
 
-  async insert(scope: EnvironmentScope, rows: EnvironmentRow[]) {
-    await this.prisma.sandboxEnvironment.createMany({
-      data: rows.map((row) => ({ ...row, ...scope })),
+  async reserve(scope: EnvironmentScope, count: number, max: number, now: Date, until: Date) {
+    // One reservation at a time per agent: the advisory lock serialises the count and the hold.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`cadre-environments:${scope.spaceId}:${scope.botId}`}, 0))`;
+      const live = await tx.sandboxEnvironment.count({
+        where: { ...scope, kind: "environment", expiresAt: { gt: now }, reapedAt: null },
+      });
+      const held = await tx.sandboxEnvironmentReservation.aggregate({
+        where: { ...scope, expiresAt: { gt: now } },
+        _sum: { count: true },
+      });
+      if (live + (held._sum.count ?? 0) + count > max) return null;
+      const id = randomUUID();
+      await tx.sandboxEnvironmentReservation.create({
+        data: { id, ...scope, count, expiresAt: until },
+      });
+      return id;
     });
+  }
+
+  async release(scope: EnvironmentScope, reservation: string) {
+    await this.prisma.sandboxEnvironmentReservation.deleteMany({
+      where: { id: reservation, ...scope },
+    });
+  }
+
+  async insert(scope: EnvironmentScope, rows: EnvironmentRow[], reservation?: string) {
+    // The rows replace their hold in one transaction, so nobody sees both or neither.
+    await this.prisma.$transaction([
+      this.prisma.sandboxEnvironment.createMany({
+        data: rows.map((row) => ({ ...row, ...scope })),
+      }),
+      ...(reservation
+        ? [
+            this.prisma.sandboxEnvironmentReservation.deleteMany({
+              where: { id: reservation, ...scope },
+            }),
+          ]
+        : []),
+    ]);
   }
 
   async get(scope: EnvironmentScope, kind: EnvironmentRow["kind"], id: string) {
     const row = await this.prisma.sandboxEnvironment.findFirst({
       where: { id, kind, spaceId: scope.spaceId, botId: scope.botId },
     });
-    if (!row) return null;
-    return {
-      id: row.id,
-      kind: row.kind as EnvironmentRow["kind"],
-      providerRef: row.providerRef,
-      digest: row.digest,
-      network: row.network as EnvironmentRow["network"],
-      parentId: row.parentId,
-      keeps: row.keeps as EnvironmentRow["keeps"],
-      expiresAt: row.expiresAt,
-      createdAt: row.createdAt,
-    };
+    return row ? toRow(row) : null;
   }
 
   async remove(scope: EnvironmentScope, kind: EnvironmentRow["kind"], id: string) {
@@ -93,15 +149,25 @@ export class PrismaEnvironmentStore implements EnvironmentStore {
     return removed.count > 0;
   }
 
-  async countLive(scope: EnvironmentScope, now: Date) {
-    return this.prisma.sandboxEnvironment.count({
-      where: {
-        spaceId: scope.spaceId,
-        botId: scope.botId,
-        kind: "environment",
-        expiresAt: { gt: now },
-      },
-    });
+  async claimExpired(now: Date, limit: number, leaseUntil: Date) {
+    // Leased in one statement; SKIP LOCKED keeps two reapers off the same rows.
+    const rows = await this.prisma.$queryRaw<StoredRow[]>`
+      UPDATE "sandbox_environments" SET "reapingUntil" = ${leaseUntil}
+      WHERE "id" IN (
+        SELECT "id" FROM "sandbox_environments"
+        WHERE "reapedAt" IS NULL AND "expiresAt" <= ${now}
+          AND ("reapingUntil" IS NULL OR "reapingUntil" <= ${now})
+        ORDER BY "expiresAt"
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING "id", "spaceId", "botId", "kind", "providerRef", "digest", "network",
+        "parentId", "keeps", "expiresAt", "createdAt", "reapedAt"`;
+    return rows.map((row) => ({ ...toRow(row), spaceId: row.spaceId, botId: row.botId }));
+  }
+
+  async markReaped(id: string, at: Date) {
+    await this.prisma.sandboxEnvironment.updateMany({ where: { id }, data: { reapedAt: at } });
   }
 
   async appendLog(scope: EnvironmentScope, id: string, line: string) {

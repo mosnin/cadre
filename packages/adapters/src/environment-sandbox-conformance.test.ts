@@ -39,6 +39,8 @@ type Machine = {
   internet: boolean;
   alive: boolean;
   paused: boolean;
+  /** A background process left running: it writes `counter` each time the machine resumes. */
+  counting?: boolean;
 };
 
 /** Runs the handful of programs the contract uses against a machine's files. */
@@ -66,6 +68,11 @@ function run(
     return { code: 0, stdout: "" };
   }
   if (program === "false") return { code: 1, stdout: "" };
+  if (program === "start-counter") {
+    machine.counting = true;
+    machine.files.set(rel("counter"), bytes("0"));
+    return { code: 0, stdout: "" };
+  }
   return { code: 0, stdout: "" };
 }
 
@@ -89,11 +96,17 @@ function list(files: Map<string, Uint8Array>, dir: string) {
 const notFound = () =>
   Object.assign(new Error("sandbox not found"), { name: "SandboxNotFoundError", status: 404 });
 
-/** E2B's SDK, offline: sandboxes with files, `Sandbox.fork` of a running sandbox, pause and kill. */
+/**
+ * E2B's SDK, offline: sandboxes with files, persistent snapshots that nothing
+ * runs, sandboxes started from a template or a snapshot, pause and kill. A
+ * paused sandbox that is connected to resumes, and its processes run on.
+ */
 function fakeE2B(options: { failForkChild?: boolean } = {}) {
   const machines = new Map<string, Machine>();
+  const snapshots = new Map<string, { files: Map<string, Uint8Array>; counting?: boolean }>();
   const created: string[] = [];
   let next = 0;
+  let fromSnapshot = 0;
   const ROOT = "/home/user/workspace";
   const strip = (path: string) => (path === ROOT ? "" : path.slice(ROOT.length + 1));
   const box = (id: string): E2BEnvironmentBox => ({
@@ -156,37 +169,24 @@ function fakeE2B(options: { failForkChild?: boolean } = {}) {
     if (!machine?.alive) throw notFound();
     return machine;
   };
-  const sdk: E2BEnvironmentSdk = {
-    async create(template, opts) {
-      expect(template).toBe("toolchain-template");
-      expect(opts.network.allowPublicTraffic).toBe(false);
-      const id = `sbx_${++next}`;
-      machines.set(id, {
-        files: new Map(),
-        internet: opts.allowInternetAccess,
-        alive: true,
-        paused: false,
-      });
-      created.push(id);
-      return box(id);
-    },
-    async connect(id) {
-      live(id).paused = false;
-      return box(id);
-    },
+  const resume = (machine: Machine) => {
+    if (machine.paused && machine.counting) {
+      const count = Number(text(machine.files.get("counter") ?? bytes("0")));
+      machine.files.set("counter", bytes(String(count + 1)));
+    }
+    machine.paused = false;
+  };
+  // E2B's in-place fork and pause are there too, as in the real SDK; the adapter must not need them.
+  const sdk: E2BEnvironmentSdk & {
+    fork(id: string, opts: { count: number }): Promise<E2BEnvironmentBox[]>;
+    pause(id: string): Promise<boolean>;
+  } = {
     async fork(id, opts) {
       const source = live(id);
       if (source.paused) throw new Error("a paused sandbox cannot be forked");
-      return Array.from({ length: opts.count }, (_, i) => {
-        if (options.failForkChild && opts.count > 1 && i === opts.count - 1)
-          return new Error("no capacity");
+      return Array.from({ length: opts.count }, () => {
         const child = `sbx_${++next}`;
-        machines.set(child, {
-          files: new Map(source.files),
-          internet: source.internet,
-          alive: true,
-          paused: false,
-        });
+        machines.set(child, { ...source, files: new Map(source.files), paused: false });
         created.push(child);
         return box(child);
       });
@@ -195,6 +195,37 @@ function fakeE2B(options: { failForkChild?: boolean } = {}) {
       live(id).paused = true;
       return true;
     },
+    async create(template, opts) {
+      expect(opts.network.allowPublicTraffic).toBe(false);
+      const image = snapshots.get(template);
+      if (!image && template.startsWith("snap_"))
+        throw Object.assign(new Error("template not found"), { name: "NotFoundError" });
+      if (!image) expect(template).toBe("toolchain-template");
+      else if (options.failForkChild && ++fromSnapshot % 3 === 0) throw new Error("no capacity");
+      const id = `sbx_${++next}`;
+      machines.set(id, {
+        files: new Map(image?.files),
+        internet: opts.allowInternetAccess,
+        alive: true,
+        paused: false,
+        counting: image?.counting,
+      });
+      created.push(id);
+      return box(id);
+    },
+    async connect(id) {
+      resume(live(id));
+      return box(id);
+    },
+    async createSnapshot(id) {
+      const source = live(id);
+      const snapshotId = `snap_${++next}`;
+      snapshots.set(snapshotId, { files: new Map(source.files), counting: source.counting });
+      return { snapshotId };
+    },
+    async deleteSnapshot(id) {
+      return snapshots.delete(id);
+    },
     async kill(id) {
       const machine = machines.get(id);
       if (!machine?.alive) return false;
@@ -202,7 +233,7 @@ function fakeE2B(options: { failForkChild?: boolean } = {}) {
       return true;
     },
   };
-  return { sdk, machines, created };
+  return { sdk, machines, snapshots, created };
 }
 
 /** Vercel Sandbox's SDK, offline: git source, filesystem snapshots that stop the sandbox, network policies. */
@@ -466,7 +497,7 @@ describe("E2B environments", () => {
     expect(cloud.created).toEqual([]);
   });
 
-  it("holds a snapshot paused, and forks it with E2B's fork after resuming it", async () => {
+  it("starts every child of a snapshot from the same state, however many forks came before", async () => {
     const cloud = fakeE2B();
     const provider = new E2BEnvironmentSandbox({
       apiKey: "e2b-test",
@@ -477,14 +508,31 @@ describe("E2B environments", () => {
       { image: IMAGE, repository: REPO, network: "egress", ttlMs: 60_000 },
       ctx(),
     );
-    const snapshot = await provider.snapshot(env, ctx());
-    expect(cloud.machines.get(snapshot.providerRef)!.paused).toBe(true);
-    await provider.fork(
-      snapshot.providerRef,
-      { count: 3, network: "egress", ttlMs: 60_000 },
+    // A process the attempt left running, which moves on whenever its sandbox runs.
+    await provider.exec(
+      env,
+      { argv: ["start-counter"], cwd: "", env: {}, timeoutMs: 1_000, maxOutputBytes: 1_000 },
       ctx(),
     );
-    expect(cloud.machines.get(snapshot.providerRef)!.paused).toBe(true);
+    const snapshot = await provider.snapshot(env, ctx());
+    const children: string[] = [];
+    for (let i = 0; i < 4; i++)
+      children.push(
+        ...(await provider.fork(
+          snapshot.providerRef,
+          { count: i === 3 ? 3 : 1, network: "egress", ttlMs: 60_000 },
+          ctx(),
+        )),
+      );
+    const counters = await Promise.all(
+      children.map(async (child) =>
+        text(await provider.readFile(child, "counter", ctx(), { maxBytes: 100 })),
+      ),
+    );
+    expect(counters).toEqual(Array(6).fill(counters[0]));
+    await provider.deleteSnapshot(snapshot.providerRef, ctx());
+    expect(cloud.snapshots.has(snapshot.providerRef)).toBe(false);
+    await provider.deleteSnapshot(snapshot.providerRef, ctx());
   });
 
   it("takes down the children that started when one of them did not", async () => {
