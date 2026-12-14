@@ -418,15 +418,17 @@ export function BotSettings({
       </label>
       {/* Which integrations this agent may use. Models, memory and voice are the
           account's, so they live in Settings rather than in one agent's sheet. */}
-      <button
-        type="button"
-        data-testid="bot-settings-integrations"
-        onClick={onOpenIntegrations}
-        className="-mx-4 mt-5 flex min-h-11 items-center justify-between gap-3 rounded-xl px-4 text-left text-[14.5px] text-foreground hover:bg-muted"
-      >
-        <Trans>Integrations</Trans>
-        <ChevronRight animate="none" size={16} className="shrink-0 text-muted-foreground" />
-      </button>
+      <div className="-mx-4 mt-5">
+        <button
+          type="button"
+          data-testid="bot-settings-integrations"
+          onClick={onOpenIntegrations}
+          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 text-left text-[14.5px] text-foreground hover:bg-muted"
+        >
+          <Trans>Integrations</Trans>
+          <ChevronRight animate="none" size={16} className="shrink-0 text-muted-foreground" />
+        </button>
+      </div>
       <Disclosure
         data-testid="bot-settings-advanced"
         className="group mt-5"
