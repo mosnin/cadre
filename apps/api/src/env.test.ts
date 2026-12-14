@@ -49,6 +49,48 @@ describe("loadEnv", () => {
     ).toBe("none");
   });
 
+  it("offers no environments unless a provider is chosen, and checks what one needs", () => {
+    expect(loadEnv(base).environmentProvider).toBe("none");
+    expect(loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "fake" }).environmentProvider).toBe(
+      "fake",
+    );
+    expect(() => loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "daytona" })).toThrow(
+      /must be e2b/,
+    );
+    expect(() => loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "e2b" })).toThrow(
+      /needs E2B_API_KEY/,
+    );
+    const image = `toolchain@sha256:${"b".repeat(64)}`;
+    const e2b = loadEnv({
+      ...base,
+      CADRE_ENVIRONMENT_PROVIDER: "e2b",
+      E2B_API_KEY: "e2b_test_placeholder",
+      CADRE_ENVIRONMENT_E2B_TEMPLATES: JSON.stringify({ [image]: "toolchain-template" }),
+    });
+    expect(e2b.environmentE2bTemplates).toEqual({ [image]: "toolchain-template" });
+    expect(() =>
+      loadEnv({ ...base, CADRE_ENVIRONMENT_E2B_TEMPLATES: JSON.stringify({ toolchain: "t" }) }),
+    ).toThrow(/ref@sha256/);
+    expect(() => loadEnv({ ...base, VERCEL_TOKEN: "placeholder" })).toThrow(/go together/);
+    expect(
+      loadEnv({ ...base, CADRE_ENVIRONMENT_PROVIDER: "vercel" }).vercelCredentials,
+    ).toBeUndefined();
+  });
+
+  it("refuses the fake environment provider in production", () => {
+    expect(() =>
+      loadEnv({
+        DATABASE_URL: base.DATABASE_URL,
+        NODE_ENV: "production",
+        BETTER_AUTH_SECRET: "prod-auth-secret-with-enough-length",
+        ENCRYPTION_KEY: "prod-encryption-key-with-enough-length",
+        SCREEN_PROXY_SECRET: "prod-screen-proxy-secret-with-enough-length",
+        SANDBOX_PROVIDER: "e2b",
+        CADRE_ENVIRONMENT_PROVIDER: "fake",
+      }),
+    ).toThrow(/development and tests/);
+  });
+
   it("loads provider-specific Daytona configuration", () => {
     const env = loadEnv({
       ...base,

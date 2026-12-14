@@ -670,3 +670,76 @@ export interface WebFetchResult {
   text: string;
   truncated: boolean;
 }
+
+/**
+ * What a deployment's disposable environments can do. Environments are the
+ * search primitive: a pinned image and repository commit, snapshotted and
+ * forked into independent children. They are not computers: no screen, no
+ * home, no lease, and they are reclaimed by the provider when their lifetime
+ * ends even if nobody destroys them.
+ */
+export interface EnvironmentCapabilities {
+  snapshot: "memory" | "filesystem" | "none";
+  fork: { supported: boolean; copyOnWrite: boolean; maxChildren: number };
+  /** `network: "none"` can be honoured; a provider that cannot refuses it. */
+  networkIsolation: boolean;
+  /** Nothing outside the provider can open a connection into an environment; it only dials out. */
+  outboundOnly: boolean;
+  regions: string[];
+}
+
+export interface EnvironmentCreateRequest {
+  /** Pinned by digest. A provider that cannot run exactly this image refuses it. */
+  image: { ref: string; digest: string };
+  repository: { url: string; commit: string };
+  network: "none" | "egress";
+  /** The provider reclaims the environment after this long, whatever happens to Cadre. */
+  ttlMs: number;
+}
+
+export interface EnvironmentForkRequest {
+  count: number;
+  network: "none" | "egress";
+  ttlMs: number;
+}
+
+/** Paths are relative to the environment's workspace and already checked by the caller. */
+export interface EnvironmentExecRequest {
+  argv: string[];
+  cwd: string;
+  env: Record<string, string>;
+  stdin?: string;
+  timeoutMs: number;
+  maxOutputBytes: number;
+}
+
+export interface EnvironmentExecResult {
+  output: Array<{ type: "stdout" | "stderr"; data: string }>;
+  code: number;
+  timedOut: boolean;
+  durationMs: number;
+}
+
+export interface EnvironmentFileEntry {
+  path: string;
+  kind: "file" | "dir" | "link";
+  size: number;
+}
+
+export type EnvironmentSandboxErrorCode =
+  | "not_found"
+  | "unsupported"
+  | "invalid"
+  | "too_large"
+  | "unavailable";
+
+/** The only errors an environment adapter throws on purpose; anything else is a provider failure. */
+export class EnvironmentSandboxError extends Error {
+  constructor(
+    readonly code: EnvironmentSandboxErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "EnvironmentSandboxError";
+  }
+}

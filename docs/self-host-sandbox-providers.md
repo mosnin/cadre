@@ -82,3 +82,22 @@ Confirm `sandbox` equals the intended provider (`e2b`, `daytona`, or `box`).
 HTTP 200 with `sandbox: "none"` means computers are disabled because the remote
 key is missing, not a successful remote setup. A present but invalid key still
 reports the chosen provider on `/health`; provisioning fails later.
+
+## Environments for an orchestrator
+
+`/rpc/environments/*` gives an agent sandboxes as values: create one from a
+repository commit and an image pinned by digest, snapshot it, fork children
+from the snapshot, run commands and read files in each, then destroy them. An
+orchestrator such as Symbolic uses it to run many attempts at once. It is off
+until `CADRE_ENVIRONMENT_PROVIDER` names a provider; off, every call answers 501.
+
+| Value | Needs | Notes |
+| --- | --- | --- |
+| `e2b` | `E2B_API_KEY`, `CADRE_ENVIRONMENT_E2B_TEMPLATES` | Memory snapshots, copy-on-write forks. The JSON maps each image `ref@sha256:<hex>` to the E2B template built from it; an unmapped image is refused. |
+| `vercel` | `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, or none on Vercel | Filesystem snapshots; forks are copies. |
+| `fake` | nothing | In memory, for development and tests; refused in production. |
+
+Each environment belongs to one agent in one space. Changing calls take an
+idempotency key, so a retried call answers with its first result. Environments
+expire after an hour and an agent holds at most 64 at once. `network: "none"`
+runs with no network; `egress` allows outbound connections only.

@@ -22,6 +22,12 @@ import type {
   ConnectorEvent,
   ConnectorTool,
   ControlLeaseRef,
+  EnvironmentCapabilities,
+  EnvironmentCreateRequest,
+  EnvironmentExecRequest,
+  EnvironmentExecResult,
+  EnvironmentFileEntry,
+  EnvironmentForkRequest,
   MemoryCapabilities,
   MemoryCommitRequest,
   MemoryExportRequest,
@@ -402,4 +408,49 @@ export interface WebFetchProvider {
 /** Convenience when one adapter owns both search and fetch. */
 export interface WebProvider extends WebSearchProvider, WebFetchProvider {
   describe(): AdapterDescriptor<WebSearchCapabilities & WebFetchCapabilities>;
+}
+
+/**
+ * Disposable, forkable environments on a hosted sandbox. Separate from
+ * `SandboxProvider` because an environment has none of a computer's screen,
+ * home or lease, and a provider may offer one without the other.
+ */
+export interface EnvironmentSandboxProvider {
+  describe(): AdapterDescriptor<EnvironmentCapabilities>;
+  /** Boots the image, checks out the commit, then applies the network. Returns the provider's reference. */
+  create(request: EnvironmentCreateRequest, context: AdapterContext): Promise<string>;
+  snapshot(
+    environment: string,
+    context: AdapterContext,
+  ): Promise<{ providerRef: string; keeps: "memory" | "filesystem" }>;
+  /** All or nothing: a child that failed to start takes the others down with it. */
+  fork(
+    snapshot: string,
+    request: EnvironmentForkRequest,
+    context: AdapterContext,
+  ): Promise<string[]>;
+  deleteSnapshot(snapshot: string, context: AdapterContext): Promise<void>;
+  exec(
+    environment: string,
+    request: EnvironmentExecRequest,
+    context: AdapterContext,
+  ): Promise<EnvironmentExecResult>;
+  listFiles(
+    environment: string,
+    path: string,
+    context: AdapterContext,
+  ): Promise<EnvironmentFileEntry[]>;
+  readFile(
+    environment: string,
+    path: string,
+    context: AdapterContext,
+    options: { maxBytes: number },
+  ): Promise<Uint8Array>;
+  writeFile(
+    environment: string,
+    path: string,
+    content: Uint8Array,
+    context: AdapterContext,
+  ): Promise<void>;
+  destroy(environment: string, context: AdapterContext): Promise<void>;
 }

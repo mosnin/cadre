@@ -32,9 +32,12 @@ import {
   createWebProvider,
   type DestinationEmulator,
   destroyBot,
+  E2BEnvironmentSandbox,
   EmailEmulator,
   EncryptedSecretStore,
+  EnvironmentService,
   ExpoPushProvider,
+  FakeEnvironmentSandbox,
   flyOptions,
   GraphileJobPublisher,
   InMemoryJobQueue,
@@ -51,6 +54,7 @@ import {
   PiOAuthLogins,
   PipedreamConnector,
   PostgresRealtimeFanout,
+  PrismaEnvironmentStore,
   pipedreamConfigFromEnv,
   pushTokenPath,
   type RemoteConnectorDependencies,
@@ -60,6 +64,7 @@ import {
   StripeBillingProvider,
   startAdmetosEventConsumer,
   startAdmetosEventPublishing,
+  VercelEnvironmentSandbox,
   WorkspaceIntegrations,
   workspaceProviderOverridesFromEnv,
 } from "@cadre/adapters";
@@ -427,6 +432,7 @@ export async function createApp(
       ? { provider: "openai", apiKey: env.deploymentVoiceKey, voiceId: "coral" }
       : undefined;
   const router = createRouter({
+    environments: createEnvironmentService(env, prisma),
     admin: {
       emails: env.adminEmails,
       bootstrapTokenHash: env.adminBootstrapTokenHash,
@@ -774,6 +780,30 @@ export async function createApp(
       await logger.flush({ timeoutMs: 2_000 });
     },
   };
+}
+
+/** Environments as values: none unless a provider is chosen, so the routes answer 501. */
+export function createEnvironmentService(env: AppEnv, prisma: PrismaClient) {
+  const store = new PrismaEnvironmentStore(prisma);
+  switch (env.environmentProvider) {
+    case "e2b":
+      return new EnvironmentService({
+        provider: new E2BEnvironmentSandbox({
+          apiKey: env.e2bApiKey!,
+          templates: env.environmentE2bTemplates,
+        }),
+        store,
+      });
+    case "vercel":
+      return new EnvironmentService({
+        provider: new VercelEnvironmentSandbox({ credentials: env.vercelCredentials }),
+        store,
+      });
+    case "fake":
+      return new EnvironmentService({ provider: new FakeEnvironmentSandbox(), store });
+    default:
+      return undefined;
+  }
 }
 
 function isTrustedOrigin(origin: string, env: AppEnv) {
