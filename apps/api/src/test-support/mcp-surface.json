@@ -215,6 +215,12 @@
             "maxLength": 200,
             "minLength": 1,
             "type": "string"
+          },
+          "thread": {
+            "description": "The thread a send or stop answered with (bot:<id> or group:<id>); use instead of botId or groupId",
+            "maxLength": 210,
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [],

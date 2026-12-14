@@ -70,7 +70,9 @@ function build() {
       if (!principal) throw new ExternalTokenError(401, "Unknown token");
       return principal;
     },
-    person: async () => ({ userId: "user_fixture", spaceId: "space_1" }) as never,
+    // A person with no space named acts in their default space, space_1.
+    person: async (_principal, spaceId) =>
+      ({ userId: "user_fixture", spaceId: spaceId ?? "space_1" }) as never,
     agent: async () => ({ botId: "bot_1", spaceId: "space_1", threadId: null, name: "Scout" }),
     agentMessages: async () => [],
     agentRuns: async () => [],
@@ -250,6 +252,96 @@ describe("what a call is declared to touch", () => {
     });
     expect(reply.error).toBeUndefined();
     expect(forwarded).toEqual([{ route: "bots/get", body: { json: { botId: "b_1" } } }]);
+  });
+
+  type Template = { tool: string; arguments: Record<string, string> };
+  const declaration = (name: string) => manifest.mcp.tools.find((d) => d.name === name)!;
+  // The gateway's reading of a template (the kit's buildCompensatingCall):
+  // every pointer must resolve against the call, or nothing is called.
+  function instantiate(template: Template, call: { arguments: unknown; result: unknown }) {
+    const args: Record<string, unknown> = {};
+    for (const [name, pointer] of Object.entries(template.arguments)) {
+      const [, root, ...path] = pointer.split("/");
+      let at: unknown = root === "arguments" ? call.arguments : call.result;
+      for (const key of path)
+        at = at && typeof at === "object" ? (at as Record<string, unknown>)[key] : undefined;
+      if (at === undefined || at === null) return null;
+      args[name] = at;
+    }
+    return { name: template.tool, arguments: args };
+  }
+  // A person's call through the real route, then the follow-up the declared
+  // template builds from it, through the same route.
+  async function callThen(
+    name: string,
+    args: Record<string, unknown>,
+    which: "observe" | "compensation",
+  ) {
+    forwarded.length = 0;
+    const reply = await rpc(PERSON, "tools/call", { name, arguments: args });
+    expect(reply.error).toBeUndefined();
+    const call = { arguments: args, result: reply.result?.structuredContent };
+    const followUp = instantiate(declaration(name)[which] as Template, call);
+    expect(followUp).not.toBeNull();
+    const second = await rpc(PERSON, "tools/call", followUp!);
+    expect(second.error).toBeUndefined();
+    return { followUp: followUp!, forwarded: forwarded.slice(1) };
+  }
+
+  for (const name of ["cadre_send_task", "cadre_stop_task"]) {
+    const extra = name === "cadre_send_task" ? { text: "Ship it", clientNonce: "n_1" } : {};
+    it(`observes ${name} on the agent it targeted`, async () => {
+      const { followUp, forwarded: next } = await callThen(
+        name,
+        { botId: "b_1", ...extra },
+        "observe",
+      );
+      expect(followUp).toEqual({
+        name: "cadre_get_thread",
+        arguments: { thread: "bot:b_1", spaceId: "space_1" },
+      });
+      expect(next).toEqual([{ route: "threads/get", body: { json: { botId: "b_1" } } }]);
+    });
+    it(`observes ${name} on the group it targeted, in the space it ran in`, async () => {
+      const { followUp, forwarded: next } = await callThen(
+        name,
+        { groupId: "g_1", spaceId: "space_2", ...extra },
+        "observe",
+      );
+      expect(followUp).toEqual({
+        name: "cadre_get_thread",
+        arguments: { thread: "group:g_1", spaceId: "space_2" },
+      });
+      expect(next).toEqual([{ route: "threads/get", body: { json: { groupId: "g_1" } } }]);
+    });
+  }
+
+  for (const which of ["compensation", "observe"] as const) {
+    it(`runs cadre_boot_computer's ${which} in the space the machine booted in`, async () => {
+      const { followUp } = await callThen(
+        "cadre_boot_computer",
+        { botId: "b_1", spaceId: "space_2" },
+        which,
+      );
+      expect(followUp).toEqual({
+        name: which === "compensation" ? "cadre_stop_computer" : "cadre_computer_status",
+        arguments: { botId: "b_1", spaceId: "space_2" },
+      });
+    });
+  }
+
+  it("names the default space when a boot names none", async () => {
+    const { followUp } = await callThen("cadre_boot_computer", { botId: "b_1" }, "compensation");
+    expect(followUp.arguments).toEqual({ botId: "b_1", spaceId: "space_1" });
+  });
+
+  it("refuses a thread that is malformed or given beside a target", async () => {
+    for (const args of [{ thread: "b_1" }, { thread: "bot:b_1", groupId: "g_1" }]) {
+      forwarded.length = 0;
+      const reply = await rpc(PERSON, "tools/call", { name: "cadre_get_thread", arguments: args });
+      expect(reply.result?.isError ?? reply.error).toBeTruthy();
+      expect(forwarded).toEqual([]);
+    }
   });
 
   it("leaves a Cadre token's arguments as given", async () => {

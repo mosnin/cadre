@@ -68,6 +68,25 @@ export interface ExternalRpcCaller {
 export const EXTERNAL_RPC_ENV = "cadreExternal";
 
 const limitSchema = { type: "integer", minimum: 1, maximum: 100 } as const;
+
+/** `bot:<id>` or `group:<id>`, as a thread tool's result names its thread; null otherwise. */
+export function parseThread(value: unknown): { botId: string } | { groupId: string } | null {
+  if (typeof value !== "string") return null;
+  const m = /^(bot|group):(.{1,200})$/.exec(value);
+  if (!m) return null;
+  return m[1] === "bot" ? { botId: m[2]! } : { groupId: m[2]! };
+}
+
+/** The space a call ran in and, for a thread tool, its thread. */
+export function callEcho(input: Record<string, unknown>, spaceId: string) {
+  const thread =
+    typeof input.botId === "string"
+      ? `bot:${input.botId}`
+      : typeof input.groupId === "string"
+        ? `group:${input.groupId}`
+        : undefined;
+  return { spaceId, ...(thread ? { thread } : {}) };
+}
 export const externalAgentTools = [
   {
     name: "cadre_agent_me",
@@ -216,13 +235,21 @@ export function mountCodexMcp(
       Object.keys(args).some((k) => !Object.hasOwn(tool.inputSchema.properties, k))
     )
       return failure(id, -32602, "Invalid arguments");
-    const { spaceId, ...input } = args;
+    const { spaceId, thread, ...input } = args as Record<string, unknown>;
     if (spaceId !== undefined && (typeof spaceId !== "string" || !spaceId || spaceId.length > 200))
       return failure(id, -32602, "Invalid space");
+    if (thread !== undefined) {
+      const target = parseThread(thread);
+      if (!target || input.botId !== undefined || input.groupId !== undefined)
+        return failure(id, -32602, "Invalid arguments");
+      Object.assign(input, target);
+    }
     let env: Record<string, ExternalRpcCaller> | undefined;
+    let resolvedSpaceId: string | undefined;
     if (caller.kind === "person") {
       const actor = await external!.person(caller.principal, spaceId || undefined);
       if (!actor) return failure(id, -32602, "Invalid space");
+      resolvedSpaceId = actor.spaceId;
       env = {
         [EXTERNAL_RPC_ENV]: { userId: actor.userId, spaceId: actor.spaceId, scope: caller.scope },
       };
@@ -253,15 +280,15 @@ export function mountCodexMcp(
         isError: true,
       });
     }
+    const value =
+      payload && typeof payload === "object" && "json" in payload ? payload.json : payload;
     return result(id, {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(
-            payload && typeof payload === "object" && "json" in payload ? payload.json : payload,
-          ),
-        },
-      ],
+      content: [{ type: "text", text: JSON.stringify(value) }],
+      // Where a person's call acted, so the Admetos gateway can observe or
+      // take it back in the same place (see admetos-tool-policy.ts).
+      ...(response.ok && resolvedSpaceId
+        ? { structuredContent: { value, call: callEcho(input, resolvedSpaceId) } }
+        : {}),
       ...(!response.ok ? { isError: true } : {}),
     });
   });

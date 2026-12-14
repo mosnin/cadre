@@ -44,7 +44,12 @@ export type McpToolName =
 export const TARGET_KINDS = { botId: "bot" } as const satisfies Record<string, CadreObjectKind>;
 
 const bot = { argument: "botId" } as const;
-const sameBot = { botId: "/arguments/botId" };
+// A person's call answers with where it acted (`call` in its structured
+// result): the space it resolved to, and for a thread tool the thread, as
+// bot:<id> or group:<id>. Reading those back keeps whichever target the call
+// used and the space it ran in, default or not.
+const sameThread = { thread: "/result/call/thread", spaceId: "/result/call/spaceId" };
+const sameComputer = { botId: "/arguments/botId", spaceId: "/result/call/spaceId" };
 
 const POLICY = {
   cadre_me: { effect: "read" },
@@ -66,27 +71,27 @@ const POLICY = {
     areas: ["billing"],
     target: bot,
     compensation: "none",
-    observe: { tool: "cadre_get_thread", arguments: sameBot },
+    observe: { tool: "cadre_get_thread", arguments: sameThread },
   },
   cadre_stop_task: {
     effect: "destructive",
     target: bot,
     compensation: "none",
-    observe: { tool: "cadre_get_thread", arguments: sameBot },
+    observe: { tool: "cadre_get_thread", arguments: sameThread },
   },
   // Allocates a paid machine; stopping it is the inverse.
   cadre_boot_computer: {
     effect: "external",
     areas: ["billing"],
     target: bot,
-    compensation: { tool: "cadre_stop_computer", arguments: sameBot },
-    observe: { tool: "cadre_computer_status", arguments: sameBot },
+    compensation: { tool: "cadre_stop_computer", arguments: sameComputer },
+    observe: { tool: "cadre_computer_status", arguments: sameComputer },
   },
   cadre_stop_computer: {
     effect: "destructive",
     target: bot,
     compensation: "none",
-    observe: { tool: "cadre_computer_status", arguments: sameBot },
+    observe: { tool: "cadre_computer_status", arguments: sameComputer },
   },
   cadre_agent_me: { effect: "read" },
   cadre_agent_messages: { effect: "read" },
