@@ -96,7 +96,6 @@ import {
   Clock,
   CommentAdd,
   Copy,
-  Cpu,
   Desktop,
   Dismiss,
   Gauge,
@@ -110,7 +109,6 @@ import {
   Search,
   Settings,
   SignOut,
-  Speaker,
   Square,
   ThumbLike,
 } from "@cadre/ui-web/jiggicons";
@@ -2944,21 +2942,6 @@ export function ShellPage() {
                     }}
                   />
                   <RailNavRow
-                    testId="rail-schedules"
-                    icon={Clock}
-                    label={t`Schedules`}
-                    active={panel === "schedules"}
-                    onSelect={() => {
-                      setMobileSidebarOpen(false);
-                      if (!active) {
-                        const target = bots[0];
-                        if (!target) return;
-                        openBot(target.id);
-                      }
-                      setPanel("schedules");
-                    }}
-                  />
-                  <RailNavRow
                     testId="rail-computers"
                     icon={Desktop}
                     label={t`Computers`}
@@ -3075,16 +3058,6 @@ export function ShellPage() {
                       >
                         <Trans>Settings</Trans>
                       </Button>
-                      <Button
-                        variant="ghost"
-                        className="w-full justify-start font-normal"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setPluginsOpen(true);
-                        }}
-                      >
-                        <Trans>Integrations</Trans>
-                      </Button>
                       {capabilities?.companyOsOrigin ? (
                         <Button
                           variant="ghost"
@@ -3097,40 +3070,6 @@ export function ShellPage() {
                           <Trans>Workforce</Trans>
                         </Button>
                       ) : null}
-                      {!capabilities?.hosted ? (
-                        <Button
-                          variant="ghost"
-                          className="w-full justify-start font-normal"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            setModelsOpen(true);
-                          }}
-                        >
-                          <Cpu size={16} className="text-muted-foreground" />
-                          <Trans>Models</Trans>
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="ghost"
-                        className="w-full justify-start font-normal"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setMemorySettingsOpen(true);
-                        }}
-                      >
-                        <Trans>Memory</Trans>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="w-full justify-start font-normal"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setVoiceOpen(true);
-                        }}
-                      >
-                        <Speaker size={16} className="text-muted-foreground" />
-                        <Trans>Voice</Trans>
-                      </Button>
                       <Button
                         variant="ghost"
                         className="w-full justify-start font-normal"
@@ -4095,6 +4034,10 @@ export function ShellPage() {
                 key={active.id}
                 bot={active}
                 memoryProviderConfigured={memoryProviderConfig != null}
+                onOpenIntegrations={() => setPluginsOpen(true)}
+                onOpenModels={capabilities?.hosted ? undefined : () => setModelsOpen(true)}
+                onOpenMemory={() => setMemorySettingsOpen(true)}
+                onOpenVoice={() => setVoiceOpen(true)}
                 onSave={async ({ computerMode, ...patch }) => {
                   if (computerMode !== active.computerMode) {
                     await rpc.bots.setComputer({

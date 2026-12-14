@@ -140,6 +140,21 @@ export async function openUserMenu(page: Page) {
   await page.getByTestId("user-menu-trigger").click();
 }
 
+/** The open agent's settings sheet: where its integrations, models, memory and voice open. */
+export async function openBotSettings(page: Page) {
+  const settings = page.getByTestId("bot-settings");
+  if (await settings.isVisible().catch(() => false)) return;
+  // Below md the navigation is a drawer over the conversation, whose header
+  // holds the trigger; close it first.
+  const width = page.viewportSize()?.width ?? 1280;
+  const closeNavigation = page
+    .getByRole("button", { name: "Close navigation", exact: true })
+    .filter({ visible: true });
+  if (width < 768 && (await closeNavigation.count()) > 0) await closeNavigation.first().click();
+  await page.getByTestId("bot-settings-trigger").click();
+  await settings.waitFor({ state: "visible", timeout: 15_000 });
+}
+
 export async function openNewBot(page: Page) {
   await openNavigation(page);
   await page.getByTestId("create-menu-trigger").click();

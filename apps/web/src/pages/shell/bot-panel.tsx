@@ -190,6 +190,10 @@ export function CreateBotForm({
 export function BotSettings({
   bot,
   memoryProviderConfigured,
+  onOpenIntegrations,
+  onOpenModels,
+  onOpenMemory,
+  onOpenVoice,
   onSave,
   onExport,
   onStartComputer,
@@ -197,6 +201,11 @@ export function BotSettings({
 }: {
   bot: Bot;
   memoryProviderConfigured: boolean;
+  onOpenIntegrations: () => void;
+  /** Absent where the space's models are managed for it (hosted). */
+  onOpenModels?: () => void;
+  onOpenMemory: () => void;
+  onOpenVoice: () => void;
   onSave: (patch: {
     name?: string;
     title?: string;
@@ -414,6 +423,32 @@ export function BotSettings({
           className="mt-2"
         />
       </label>
+      {/* What the agent works with. The connections themselves belong to the
+          account, so each opens the one place they are managed. */}
+      <div className="-mx-4 mt-5 flex flex-col" data-testid="bot-settings-connections">
+        <Button
+          variant="ghost"
+          className="w-full justify-start font-normal"
+          onClick={onOpenIntegrations}
+        >
+          <Trans>Integrations</Trans>
+        </Button>
+        {onOpenModels ? (
+          <Button
+            variant="ghost"
+            className="w-full justify-start font-normal"
+            onClick={onOpenModels}
+          >
+            <Trans>Models</Trans>
+          </Button>
+        ) : null}
+        <Button variant="ghost" className="w-full justify-start font-normal" onClick={onOpenMemory}>
+          <Trans>Memory</Trans>
+        </Button>
+        <Button variant="ghost" className="w-full justify-start font-normal" onClick={onOpenVoice}>
+          <Trans>Voice</Trans>
+        </Button>
+      </div>
       <Disclosure
         data-testid="bot-settings-advanced"
         className="group mt-5"

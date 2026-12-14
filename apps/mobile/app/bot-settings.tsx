@@ -7,8 +7,9 @@ import {
 } from "@cadre/contracts";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { ComputerModePicker } from "../components/computer-mode-picker";
+import { SettingsGroup, SettingsRow } from "../components/settings-list";
 import { type MobileBot, rpc } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useMobileTokens } from "../lib/native";
@@ -139,6 +140,15 @@ export default function BotSettingsScreen() {
             textAlignVertical: "top",
           }}
         />
+        {/* What the agent works with. The connections belong to the account, so
+            each row opens the one screen they are managed on. */}
+        <View style={{ marginTop: 24 }}>
+          <SettingsGroup>
+            <SettingsRow title={t("Plugins")} onPress={() => router.push("/plugins")} />
+            <SettingsRow title={t("Models")} onPress={() => router.push("/models")} />
+            <SettingsRow title={t("Voice")} onPress={() => router.push("/voice")} />
+          </SettingsGroup>
+        </View>
         <ComputerModePicker value={computerMode} onChange={setComputerMode} />
         {error ? <Text style={{ color: tokens.destructive, marginTop: 16 }}>{error}</Text> : null}
         <Pressable

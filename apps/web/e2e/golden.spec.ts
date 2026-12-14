@@ -3,8 +3,8 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
+  openBotSettings,
   openNavigation,
-  openUserMenu,
   realSandboxTimeout,
   rpc,
   signup,
@@ -161,7 +161,7 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   await expect(page.getByText("Monday briefing")).toBeVisible();
   await captureScreenshot(page, testInfo, "10-routine-created");
 
-  await openUserMenu(page);
+  await openBotSettings(page);
   await page.getByRole("button", { name: "Integrations", exact: true }).click();
   await expect(page.getByPlaceholder("Search apps")).toBeVisible();
   const featured = page.getByTestId("featured-connectors");

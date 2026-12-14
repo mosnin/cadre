@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
   completeOnboarding,
+  openBotSettings,
   openNavigation,
   openUserMenu,
   signup,
@@ -26,7 +27,8 @@ test("workspace surfaces retain charcoal hierarchy and reachable controls", asyn
     expect(c!.x + c!.width).toBeLessThanOrEqual(x!.x);
     await captureScreenshot(page, info, `navigator-${width}`);
     for (const name of ["Account settings", "Integrations", "Models", "Memory", "Voice"]) {
-      await openUserMenu(page);
+      if (name === "Account settings") await openUserMenu(page);
+      else await openBotSettings(page);
       await page.getByRole("button", { name, exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();

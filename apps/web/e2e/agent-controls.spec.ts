@@ -4,6 +4,7 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
+  openBotSettings,
   openNavigation,
   openUserMenu,
   rpc,
@@ -111,7 +112,7 @@ test("custom plugins survive catalog failure and install once without a refresh"
       body: JSON.stringify({ json: installed[0] }),
     });
   });
-  await openUserMenu(page);
+  await openBotSettings(page);
   await page.getByRole("button", { name: "Integrations", exact: true }).click();
   await page.getByRole("button", { name: "Custom plugins", exact: true }).click();
   await page.getByRole("button", { name: "Add MCP server", exact: true }).click();
@@ -124,8 +125,7 @@ test("custom plugins survive catalog failure and install once without a refresh"
   await expect(page.getByText("Could not install connector")).toHaveCount(0);
   await page.getByRole("button", { name: "Close integrations" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  await openUserMenu(page);
+  await openBotSettings(page);
   await page.getByRole("button", { name: "Integrations", exact: true }).click();
   await page.getByRole("button", { name: "Custom plugins", exact: true }).click();
   await expect(page.getByText("My tools", { exact: true })).toBeVisible();
