@@ -150,6 +150,13 @@ export const codexMcpTools = [
           maxLength: 200,
           description: "Group ID; use this or botId, never both",
         },
+        thread: {
+          type: "string",
+          minLength: 1,
+          maxLength: 210,
+          description:
+            "The thread a send or stop answered with (bot:<id> or group:<id>); use instead of botId or groupId",
+        },
         spaceId: {
           type: "string",
           minLength: 1,

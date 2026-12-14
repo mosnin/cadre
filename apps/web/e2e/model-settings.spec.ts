@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, openUserMenu, signup } from "./helpers";
+import { captureScreenshot, completeOnboarding, openSettingsSection, signup } from "./helpers";
 
 const LOCAL_MODEL_ID = "cadre-e2e-local";
 const LOCAL_MODEL_REPLY = "OpenAI-compatible endpoint verified end to end.";
@@ -64,8 +64,8 @@ test("connects, lists, and uses an OpenAI-compatible endpoint", async ({ page },
     await signup(page, `local-model-${stamp}@cadre.test`, "password12", userName);
     await completeOnboarding(page);
 
-    await openUserMenu(page);
-    await page.getByRole("button", { name: "Models", exact: true }).click();
+    const settings = await openSettingsSection(page, "plugins");
+    await settings.getByRole("button", { name: "Models", exact: true }).click();
     const providerSearch = page.getByPlaceholder("Search providers");
     await providerSearch.fill("openai-compatible");
     await page.getByRole("button", { name: /OpenAI-compatible/ }).click();
@@ -134,8 +134,8 @@ test("model settings connect, replace, and cancel provider authentication", asyn
   await expect(page.getByLabel("API key")).toHaveAttribute("autocomplete", "new-password");
   await completeOnboarding(page);
 
-  await openUserMenu(page);
-  await page.getByRole("button", { name: "Models", exact: true }).click();
+  const settings = await openSettingsSection(page, "plugins");
+  await settings.getByRole("button", { name: "Models", exact: true }).click();
   await expect(page.getByRole("button", { name: "Close model settings" })).toBeVisible();
 
   const providerSearch = page.getByPlaceholder("Search providers");

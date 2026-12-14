@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { completeOnboarding, openUserMenu, rpc, signup } from "./helpers";
+import { completeOnboarding, openSettingsSection, rpc, signup } from "./helpers";
 
 test("voice settings configure spoken replies without call mode", async ({ page }) => {
   const stamp = Date.now();
@@ -12,8 +12,8 @@ test("voice settings configure spoken replies without call mode", async ({ page 
   });
   expect(preparedOff.ready).toBe(false);
 
-  await openUserMenu(page);
-  await page.getByRole("button", { name: "Voice", exact: true }).click();
+  const settings = await openSettingsSection(page, "plugins");
+  await settings.getByRole("button", { name: "Voice", exact: true }).click();
   await expect(page.getByTestId("voice-settings")).toBeVisible();
   await page.getByRole("button", { name: /Scripted/ }).click();
   const apiKeyInput = page.getByPlaceholder(/Paste your API key/);

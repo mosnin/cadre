@@ -1,7 +1,7 @@
 import type { McpServer } from "@cadre/contracts";
 import { expect, type Route, test } from "@playwright/test";
 import { MCP_OAUTH_CHANNEL } from "../src/lib/mcp-connect";
-import { captureScreenshot, completeOnboarding, openUserMenu, signup } from "./helpers";
+import { captureScreenshot, completeOnboarding, openBotSettings, signup } from "./helpers";
 
 test("connects an MCP server through the OAuth popup callback", async ({ page }, testInfo) => {
   const stamp = Date.now();
@@ -83,8 +83,8 @@ test("connects an MCP server through the OAuth popup callback", async ({ page },
     });
   });
 
-  await openUserMenu(page);
-  await page.getByText("Integrations", { exact: true }).click();
+  await openBotSettings(page);
+  await page.getByRole("button", { name: "Integrations", exact: true }).click();
   await page.getByRole("button", { name: "Custom plugins", exact: true }).click();
   await page.getByRole("button", { name: "MCP servers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "MCP servers" })).toBeVisible();
@@ -92,9 +92,9 @@ test("connects an MCP server through the OAuth popup callback", async ({ page },
   await expect(page.getByLabel("Access token (optional)")).toBeHidden();
   await captureScreenshot(page, testInfo, "mcp-oauth-ready");
 
-  await page.getByText("Advanced", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Advanced", { exact: true }).click();
   await expect(page.getByLabel("Access token (optional)")).toBeVisible();
-  await page.getByText("Advanced", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Advanced", { exact: true }).click();
 
   const popupPromise = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Connect OAuth", exact: true }).click();

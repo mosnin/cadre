@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, openUserMenu, signup } from "./helpers";
+import { captureScreenshot, completeOnboarding, openSettingsSection, signup } from "./helpers";
 
 test("model dropdown search and provider group headers", async ({ page }, testInfo) => {
   const stamp = Date.now();
@@ -7,8 +7,8 @@ test("model dropdown search and provider group headers", async ({ page }, testIn
   await signup(page, `model-picker-${stamp}@cadre.test`, "password12", userName);
   await completeOnboarding(page);
 
-  await openUserMenu(page);
-  await page.getByRole("button", { name: "Models", exact: true }).click();
+  const settings = await openSettingsSection(page, "plugins");
+  await settings.getByRole("button", { name: "Models", exact: true }).click();
   await expect(page.getByRole("button", { name: "Close model settings" })).toBeVisible();
 
   // OpenRouter has many models so group headers and search are obvious.

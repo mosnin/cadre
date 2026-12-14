@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, createBotFromPicker, openUserMenu, signup } from "./helpers";
+import { captureScreenshot, createBotFromPicker, openSettingsSection, signup } from "./helpers";
 
 for (const width of [320, 375, 768]) {
   test(`hosted worker creation and draft handoff at ${width}px`, async ({ page }, testInfo) => {
@@ -47,9 +47,9 @@ for (const width of [320, 375, 768]) {
       await page.getByRole("button", { name: "Open navigation", exact: true }).click();
       await expect(page.locator("aside").first()).not.toHaveAttribute("inert", "");
     }
-    await openUserMenu(page);
-    await expect(page.getByRole("button", { name: "Models", exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Voice", exact: true }).click();
+    const settings = await openSettingsSection(page, "plugins");
+    await expect(settings.getByRole("button", { name: "Models", exact: true })).toHaveCount(0);
+    await settings.getByRole("button", { name: "Voice", exact: true }).click();
     await expect(page.getByTestId("voice-settings")).toBeVisible();
     await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Personal credential", { exact: true })).toHaveCount(0);

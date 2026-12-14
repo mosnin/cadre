@@ -94,6 +94,9 @@ export function AccountSettingsOverlay({
   onOpenMessaging,
   onOpenPlugins,
   onOpenLibrary,
+  onOpenModels,
+  onOpenMemory,
+  onOpenVoice,
   onOpenWorkforce,
   activeBot,
   computer,
@@ -114,6 +117,10 @@ export function AccountSettingsOverlay({
   onOpenMessaging?: () => void;
   onOpenPlugins?: () => void;
   onOpenLibrary?: () => void;
+  /** Absent where the space's models are managed for it (hosted). */
+  onOpenModels?: () => void;
+  onOpenMemory?: () => void;
+  onOpenVoice?: () => void;
   onOpenWorkforce?: () => void;
   activeBot?: { id: string; name: string } | null;
   computer?: ComputerStatus | null;
@@ -170,7 +177,11 @@ export function AccountSettingsOverlay({
 
   const sections: { id: SettingsSectionId; label: string; hidden?: boolean }[] = [
     { id: "account", label: t`Account` },
-    { id: "plugins", label: t`Plugins`, hidden: !onOpenPlugins && !onOpenLibrary },
+    {
+      id: "plugins",
+      label: t`Plugins`,
+      hidden: !onOpenPlugins && !onOpenLibrary && !onOpenModels && !onOpenMemory && !onOpenVoice,
+    },
     { id: "bot", label: t`Bot` },
     { id: "company", label: t`Company OS` },
     { id: "connections", label: t`Connections` },
@@ -319,6 +330,9 @@ export function AccountSettingsOverlay({
                       onClick={onOpenLibrary}
                     />
                   ) : null}
+                  {onOpenModels ? <SettingsRow label={t`Models`} onClick={onOpenModels} /> : null}
+                  {onOpenMemory ? <SettingsRow label={t`Memory`} onClick={onOpenMemory} /> : null}
+                  {onOpenVoice ? <SettingsRow label={t`Voice`} onClick={onOpenVoice} /> : null}
                 </div>
               ) : null}
               {active === "bot" ? (

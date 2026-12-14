@@ -24,7 +24,7 @@ import {
   Toggle,
 } from "@cadre/ui-web";
 import { Disclosure } from "@cadre/ui-web/components/ui/disclosure";
-import { Add, Dismiss } from "@cadre/ui-web/jiggicons";
+import { Add, ChevronRight, Dismiss } from "@cadre/ui-web/jiggicons";
 import { MagneticSlider } from "@cadre/ui-web/magnetic-slider";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -190,6 +190,7 @@ export function CreateBotForm({
 export function BotSettings({
   bot,
   memoryProviderConfigured,
+  onOpenIntegrations,
   onSave,
   onExport,
   onStartComputer,
@@ -197,6 +198,7 @@ export function BotSettings({
 }: {
   bot: Bot;
   memoryProviderConfigured: boolean;
+  onOpenIntegrations: () => void;
   onSave: (patch: {
     name?: string;
     title?: string;
@@ -414,6 +416,19 @@ export function BotSettings({
           className="mt-2"
         />
       </label>
+      {/* Which integrations this agent may use. Models, memory and voice are the
+          account's, so they live in Settings rather than in one agent's sheet. */}
+      <div className="-mx-4 mt-5">
+        <button
+          type="button"
+          data-testid="bot-settings-integrations"
+          onClick={onOpenIntegrations}
+          className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-4 text-left text-[14.5px] text-foreground hover:bg-muted"
+        >
+          <Trans>Integrations</Trans>
+          <ChevronRight animate="none" size={16} className="shrink-0 text-muted-foreground" />
+        </button>
+      </div>
       <Disclosure
         data-testid="bot-settings-advanced"
         className="group mt-5"
