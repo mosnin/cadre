@@ -27,7 +27,8 @@ test("workspace surfaces retain charcoal hierarchy and reachable controls", asyn
     const [c, x] = await Promise.all([create.boundingBox(), close.boundingBox()]);
     expect(c!.x + c!.width).toBeLessThanOrEqual(x!.x);
     await captureScreenshot(page, info, `navigator-${width}`);
-    for (const name of ["Account settings", "Integrations", "Models", "Memory", "Voice"]) {
+    // Integrations last: it opens from the agent's sheet, which stays open behind it.
+    for (const name of ["Account settings", "Models", "Memory", "Voice", "Integrations"]) {
       if (name === "Account settings") {
         await openUserMenu(page);
         await page.getByRole("button", { name, exact: true }).click();
