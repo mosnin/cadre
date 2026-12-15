@@ -1490,7 +1490,10 @@ model SandboxEnvironmentOperation {
   key       String
   done      Boolean  @default(false)
   result    Json?
+  /// Claimed or last renewed at: a claim not renewed for fifteen minutes may be taken over.
   createdAt DateTime @default(now())
+  /// Whose claim it is: only this token may renew, finish or abandon it, so a late finish of a taken-over claim changes nothing.
+  token     String?
 
   @@id([spaceId, botId, route, key])
   @@map("sandbox_environment_operations")

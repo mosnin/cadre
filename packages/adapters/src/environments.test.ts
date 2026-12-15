@@ -30,17 +30,19 @@ function setup(
     capabilities?: EnvironmentCapabilities;
     maxLive?: number;
     operationDeadlineMs?: number;
+    claimHeartbeatMs?: number;
   } = {},
 ) {
   const provider = new FakeEnvironmentSandbox(options.capabilities);
-  const store = new MemoryEnvironmentStore();
   let clock = new Date("2026-12-14T00:00:00Z");
+  const store = new MemoryEnvironmentStore(() => clock);
   const service = new EnvironmentService({
     provider,
     store,
     maxLive: options.maxLive,
     now: () => clock,
     operationDeadlineMs: options.operationDeadlineMs,
+    claimHeartbeatMs: options.claimHeartbeatMs,
   });
   return {
     provider,
@@ -530,6 +532,117 @@ describe("the environment service", () => {
       provider.create = FakeEnvironmentSandbox.prototype.create.bind(provider);
       expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
         200,
+      );
+    });
+
+    /** Holds the first create until `finish` or `fail`; later creates go straight through. */
+    function firstCreateHeld(provider: FakeEnvironmentSandbox) {
+      const create = provider.create.bind(provider);
+      let calls = 0;
+      let settle: (outcome: "succeed" | "fail") => void = () => {};
+      const held = new Promise<"succeed" | "fail">((resolve) => {
+        settle = resolve;
+      });
+      provider.create = async (request) => {
+        calls++;
+        if (calls === 1 && (await held) === "fail") throw new Error("the provider fell over");
+        return create(request, ctx());
+      };
+      return { calls: () => calls, settle };
+    }
+
+    for (const outcome of ["succeed", "fail"] as const) {
+      it(`keeps the replacement's result when a taken-over call ${outcome === "succeed" ? "succeeds" : "fails"} late`, async () => {
+        const { provider, service, advance } = setup({ operationDeadlineMs: 20 });
+        const first = firstCreateHeld(provider);
+        expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+          503,
+        );
+        // The first call stalls past the stale window, so a retry takes the key over.
+        advance(16 * 60_000);
+        const { environment: replacement } = await service.create(
+          ADA,
+          { spec: SPEC, idempotencyKey: "k" },
+          ctx(),
+        );
+        first.settle(outcome);
+        await settle();
+        expect(first.calls()).toBe(2);
+        // The key still answers with the replacement.
+        expect(
+          (await service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx())).environment,
+        ).toEqual(replacement);
+        // What the first call made, if anything, is the reaper's; the replacement is not.
+        expect(provider.trees.size).toBe(outcome === "succeed" ? 2 : 1);
+        expect(await service.reap(ctx())).toEqual({
+          reaped: outcome === "succeed" ? 1 : 0,
+          failed: 0,
+        });
+        expect(provider.trees.size).toBe(1);
+        expect(
+          await status(
+            service.exec(
+              ADA,
+              { environmentId: replacement.id, argv: ["true"], timeoutMs: 1_000 },
+              ctx(),
+            ),
+          ),
+        ).toBe(200);
+      });
+    }
+
+    it("renews the claim of a call still running, so a retry never starts it again", async () => {
+      const { provider, service, advance } = setup({
+        operationDeadlineMs: 20,
+        claimHeartbeatMs: 5,
+      });
+      const slow = slowCreates(provider);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        503,
+      );
+      advance(16 * 60_000);
+      await settle();
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        409,
+      );
+      expect(slow.calls()).toBe(1);
+      slow.finish();
+      await settle();
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        200,
+      );
+      expect(slow.calls()).toBe(1);
+    });
+
+    it("releases what a call made when its caller went away while it was being saved", async () => {
+      const { provider, store, service } = setup();
+      const insert = store.insert.bind(store);
+      let saving = false;
+      let save: () => void = () => {};
+      const saved = new Promise<void>((resolve) => {
+        save = resolve;
+      });
+      store.insert = async (...args) => {
+        saving = true;
+        await saved;
+        return insert(...args);
+      };
+      const caller = new AbortController();
+      const pending = service.create(
+        ADA,
+        { spec: SPEC, idempotencyKey: "k" },
+        { ...ctx(), signal: caller.signal },
+      );
+      await vi.waitFor(() => expect(saving).toBe(true));
+      caller.abort();
+      expect(await status(pending)).toBe(503);
+      save();
+      await settle();
+      expect(provider.trees.size).toBe(1);
+      expect(await service.reap(ctx())).toEqual({ reaped: 1, failed: 0 });
+      expect(provider.trees.size).toBe(0);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        409,
       );
     });
   });
