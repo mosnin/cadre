@@ -36,6 +36,8 @@ describePostgres("Admetos outbox store (PostgreSQL)", () => {
         data: { runId: "run" },
         occurredAt,
         nextAttemptAt: new Date(Date.now() - 1000),
+        traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+        spanId: "00f067aa0ba902b7",
       },
     });
     const store = prismaAdmetosOutbox(prisma);
@@ -52,6 +54,9 @@ describePostgres("Admetos outbox store (PostgreSQL)", () => {
         data: { runId: "run" },
         occurredAt,
         attempts: 0,
+        // The drain publishes in the trace that wrote the row.
+        traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
+        spanId: "00f067aa0ba902b7",
       },
     ]);
     // Leased: a second drain does not see it.

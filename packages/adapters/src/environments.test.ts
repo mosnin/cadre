@@ -645,5 +645,65 @@ describe("the environment service", () => {
         409,
       );
     });
+
+    it("keeps the room of a call still running, so another key cannot take it", async () => {
+      const { provider, service, advance } = setup({
+        maxLive: 1,
+        operationDeadlineMs: 20,
+        claimHeartbeatMs: 5,
+      });
+      const first = firstCreateHeld(provider);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "a" }, ctx()))).toBe(
+        503,
+      );
+      // Well past the hold the call started with; the heartbeat has kept it.
+      advance(15 * 60_000);
+      await settle();
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "b" }, ctx()))).toBe(
+        409,
+      );
+      first.settle("succeed");
+      await settle();
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "a" }, ctx()))).toBe(
+        200,
+      );
+      expect(provider.trees.size).toBe(1);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "c" }, ctx()))).toBe(
+        409,
+      );
+    });
+
+    it("releases what a late call made if saving it would pass the limit", async () => {
+      const { provider, store, service, advance } = setup({
+        maxLive: 1,
+        operationDeadlineMs: 20,
+        claimHeartbeatMs: 5,
+      });
+      // The hold lapses anyway, as if every renewal had failed.
+      store.renewReservation = async () => false;
+      const first = firstCreateHeld(provider);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "a" }, ctx()))).toBe(
+        503,
+      );
+      advance(15 * 60_000);
+      const { environment: other } = await service.create(
+        ADA,
+        { spec: SPEC, idempotencyKey: "b" },
+        ctx(),
+      );
+      first.settle("succeed");
+      await settle();
+      expect(provider.trees.size).toBe(2);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "a" }, ctx()))).toBe(
+        409,
+      );
+      expect(await service.reap(ctx())).toEqual({ reaped: 1, failed: 0 });
+      expect(provider.trees.size).toBe(1);
+      expect(
+        await status(
+          service.exec(ADA, { environmentId: other.id, argv: ["true"], timeoutMs: 1_000 }, ctx()),
+        ),
+      ).toBe(200);
+    });
   });
 });
