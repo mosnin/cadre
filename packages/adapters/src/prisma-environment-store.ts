@@ -160,26 +160,61 @@ export class PrismaEnvironmentStore implements EnvironmentStore {
     });
   }
 
+  async renewReservation(scope: EnvironmentScope, reservation: string, until: Date) {
+    const renewed = await this.prisma.sandboxEnvironmentReservation.updateMany({
+      where: { id: reservation, ...scope },
+      data: { expiresAt: until },
+    });
+    return renewed.count === 1;
+  }
+
   async release(scope: EnvironmentScope, reservation: string) {
     await this.prisma.sandboxEnvironmentReservation.deleteMany({
       where: { id: reservation, ...scope },
     });
   }
 
-  async insert(scope: EnvironmentScope, rows: EnvironmentRow[], reservation?: string) {
+  async insert(
+    scope: EnvironmentScope,
+    rows: EnvironmentRow[],
+    reservation?: string,
+    limit?: { max: number; now: Date },
+  ) {
     // The rows replace their hold in one transaction, so nobody sees both or neither.
-    await this.prisma.$transaction([
-      this.prisma.sandboxEnvironment.createMany({
-        data: rows.map((row) => ({ ...row, ...scope })),
-      }),
-      ...(reservation
-        ? [
-            this.prisma.sandboxEnvironmentReservation.deleteMany({
-              where: { id: reservation, ...scope },
-            }),
-          ]
-        : []),
-    ]);
+    return this.prisma.$transaction(async (tx) => {
+      let fits = true;
+      if (limit) {
+        // Counted again under reserve's lock, so a hold that lapsed cannot take the agent past its limit.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`cadre-environments:${scope.spaceId}:${scope.botId}`}, 0))`;
+        const live = await tx.sandboxEnvironment.count({
+          where: { ...scope, kind: "environment", expiresAt: { gt: limit.now }, reapedAt: null },
+        });
+        const held = await tx.sandboxEnvironmentReservation.aggregate({
+          where: {
+            ...scope,
+            expiresAt: { gt: limit.now },
+            ...(reservation ? { id: { not: reservation } } : {}),
+          },
+          _sum: { count: true },
+        });
+        const adding = rows.filter(
+          (row) => row.kind === "environment" && row.expiresAt > limit.now,
+        ).length;
+        fits = live + (held._sum.count ?? 0) + adding <= limit.max;
+      }
+      await tx.sandboxEnvironment.createMany({
+        data: rows.map((row) => ({
+          ...row,
+          ...(fits || !limit ? {} : { expiresAt: limit.now }),
+          ...scope,
+        })),
+      });
+      if (reservation)
+        await tx.sandboxEnvironmentReservation.deleteMany({
+          where: { id: reservation, ...scope },
+        });
+      return fits;
+    });
   }
 
   async get(scope: EnvironmentScope, kind: EnvironmentRow["kind"], id: string) {

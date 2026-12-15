@@ -103,5 +103,7 @@ snapshot or fork that outlives its deadline keeps running and keeps its key: a
 retry answers with what it made once it finishes, and never makes more.
 Environments and snapshots expire after an hour, or when their agent is
 deleted, and the API releases expired ones at the provider every minute. An
-agent holds at most 64 at once. `network: "none"`
+agent holds at most 64 at once, counting calls still running; if a late
+result would pass that, what it made is released and its key answers 409.
+`network: "none"`
 runs with no network; `egress` allows outbound connections only.

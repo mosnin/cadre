@@ -243,9 +243,22 @@ export interface EnvironmentStore {
     now: Date,
     until: Date,
   ): Promise<string | null>;
+  /** Keeps a hold for work still running until `until`. False when the hold is gone. */
+  renewReservation(scope: EnvironmentScope, reservation: string, until: Date): Promise<boolean>;
   release(scope: EnvironmentScope, reservation: string): Promise<void>;
-  /** Saves rows and, in the same write, gives up the hold they were made under. */
-  insert(scope: EnvironmentScope, rows: EnvironmentRow[], reservation?: string): Promise<void>;
+  /**
+   * Saves rows and, in the same write, gives up the hold they were made under.
+   * With `limit`, the count is checked again atomically for the scope: if the
+   * live environments, the other holds and these rows would pass `max`, the
+   * rows are saved already expired at `now`, so the reaper releases them, and
+   * the answer is false.
+   */
+  insert(
+    scope: EnvironmentScope,
+    rows: EnvironmentRow[],
+    reservation?: string,
+    limit?: { max: number; now: Date },
+  ): Promise<boolean>;
   /** A row of the scope whether or not it has expired. */
   get(
     scope: EnvironmentScope,
@@ -357,14 +370,52 @@ export class MemoryEnvironmentStore implements EnvironmentStore {
     this.holds.set(id, { ...scope, count, until });
     return id;
   }
+  async renewReservation(scope: EnvironmentScope, reservation: string, until: Date) {
+    const hold = this.holds.get(reservation);
+    if (!hold || !this.same(hold, scope)) return false;
+    hold.until = until;
+    return true;
+  }
   async release(scope: EnvironmentScope, reservation: string) {
     const hold = this.holds.get(reservation);
     if (hold && this.same(hold, scope)) this.holds.delete(reservation);
   }
-  async insert(scope: EnvironmentScope, rows: EnvironmentRow[], reservation?: string) {
+  async insert(
+    scope: EnvironmentScope,
+    rows: EnvironmentRow[],
+    reservation?: string,
+    limit?: { max: number; now: Date },
+  ) {
+    // No await between the count and the write, as in reserve.
+    let fits = true;
+    if (limit) {
+      let held = 0;
+      for (const row of this.rows.values())
+        if (
+          this.same(row, scope) &&
+          row.kind === "environment" &&
+          row.expiresAt > limit.now &&
+          !row.reapedAt
+        )
+          held++;
+      for (const [id, hold] of this.holds)
+        if (id !== reservation && this.same(hold, scope) && hold.until > limit.now)
+          held += hold.count;
+      const adding = rows.filter(
+        (row) => row.kind === "environment" && row.expiresAt > limit.now,
+      ).length;
+      fits = held + adding <= limit.max;
+    }
     for (const row of rows)
-      this.rows.set(row.id, { ...row, ...scope, lines: [], leasedUntil: null });
+      this.rows.set(row.id, {
+        ...row,
+        ...(fits || !limit ? {} : { expiresAt: limit.now }),
+        ...scope,
+        lines: [],
+        leasedUntil: null,
+      });
     if (reservation) await this.release(scope, reservation);
+    return fits;
   }
   async get(scope: EnvironmentScope, kind: EnvironmentRow["kind"], id: string) {
     const row = this.owned(scope, id);
@@ -486,6 +537,8 @@ class StillRunning extends EnvironmentRouteError {
 
 /** The result a key keeps when its caller went away before the work finished. */
 const CANCELLED = "__environmentsCancelled";
+/** The result a key keeps when what it made would have passed the agent's limit. */
+const OVER_CAPACITY = "__environmentsOverCapacity";
 
 /** Maps an adapter's refusal to the route's status; anything else is the provider failing. */
 function routeError(error: unknown): EnvironmentRouteError {
@@ -537,6 +590,8 @@ export class EnvironmentService {
           409,
           `environments/${route} with this key was cancelled, and what it made was released. Use a new key.`,
         );
+      if ((claim.result as Record<string, unknown> | null)?.[OVER_CAPACITY])
+        throw this.overCapacity(route);
       return claim.result as T;
     }
     if (claim.state === "pending")
@@ -574,8 +629,12 @@ export class EnvironmentService {
     claim: { key: string; token: string },
     context: AdapterContext,
     start: (context: AdapterContext) => Promise<T>,
-    record: (made: T, release: boolean) => Promise<{ result: R; ids: string[] }>,
+    record: (
+      made: T,
+      release: boolean,
+    ) => Promise<{ result: R; ids: string[]; overCapacity?: boolean }>,
     failed: () => Promise<void>,
+    reservation?: string,
   ): Promise<R> {
     const { key, token } = claim;
     const store = this.options.store;
@@ -585,14 +644,17 @@ export class EnvironmentService {
       throw new EnvironmentRouteError(503, "The deadline passed before the call started.");
     }
     let gaveUp: { cancelled: boolean } | null = null;
+    // The claim and the room it holds stay ours while the work runs.
     const heartbeat = setInterval(() => {
       store.renew(scope, route, key, token).catch(() => undefined);
+      if (reservation)
+        store.renewReservation(scope, reservation, this.holdUntil()).catch(() => undefined);
     }, this.heartbeatMs);
     heartbeat.unref?.();
     const settled = start({ ...context, signal })
       .then(
         async (made) => {
-          let recorded: { result: R; ids: string[] };
+          let recorded: { result: R; ids: string[]; overCapacity?: boolean };
           try {
             recorded = await record(made, gaveUp?.cancelled ?? false);
           } catch (error) {
@@ -606,7 +668,11 @@ export class EnvironmentService {
             route,
             key,
             token,
-            cancelled ? { [CANCELLED]: true } : recorded.result,
+            cancelled
+              ? { [CANCELLED]: true }
+              : recorded.overCapacity
+                ? { [OVER_CAPACITY]: true }
+                : recorded.result,
           );
           if (cancelled || !ours) await store.expire(scope, recorded.ids, this.now());
           if (!ours)
@@ -614,6 +680,7 @@ export class EnvironmentService {
               409,
               `environments/${route} with this key was started again; this attempt was released.`,
             );
+          if (recorded.overCapacity) throw this.overCapacity(route);
           return recorded.result;
         },
         async (error: unknown) => {
@@ -669,15 +736,26 @@ export class EnvironmentService {
     };
   }
 
+  /** When a hold taken or renewed now lapses: past the deadline and the next heartbeat. */
+  private holdUntil() {
+    return new Date(this.now().getTime() + Math.max(this.deadlineMs, this.heartbeatMs) + 60_000);
+  }
+
+  private overCapacity(route: string) {
+    return new EnvironmentRouteError(
+      409,
+      `environments/${route} would pass this agent's limit of ${this.maxLive} environments; what it made was released.`,
+    );
+  }
+
   /** Holds room for `count` more environments, or refuses: the store decides atomically. */
   private async reserve(scope: EnvironmentScope, count: number) {
-    const now = this.now();
     const reservation = await this.options.store.reserve(
       scope,
       count,
       this.maxLive,
-      now,
-      new Date(now.getTime() + this.deadlineMs + 60_000),
+      this.now(),
+      this.holdUntil(),
     );
     if (!reservation)
       throw new EnvironmentRouteError(
@@ -732,15 +810,16 @@ export class EnvironmentService {
             createdAt: now,
             reapedAt: null,
           };
-          await this.saveOrRelease(scope, [row], reservation);
+          const fits = await this.saveOrRelease(scope, [row], reservation);
           await this.options.store.appendLog(
             scope,
             row.id,
             `created ${digest} at ${spec.repository.commit}`,
           );
-          return { result: this.dto(row), ids: [row.id] };
+          return { result: this.dto(row), ids: [row.id], overCapacity: !fits };
         },
         () => this.options.store.release(scope, reservation),
+        reservation,
       );
     });
     return { environment };
@@ -843,12 +922,17 @@ export class EnvironmentService {
               reapedAt: null,
             }),
           );
-          await this.saveOrRelease(scope, rows, reservation);
+          const fits = await this.saveOrRelease(scope, rows, reservation);
           for (const row of rows)
             await this.options.store.appendLog(scope, row.id, `forked from ${snapshot.id}`);
-          return { result: rows.map((row) => this.dto(row)), ids: rows.map((row) => row.id) };
+          return {
+            result: rows.map((row) => this.dto(row)),
+            ids: rows.map((row) => row.id),
+            overCapacity: !fits,
+          };
         },
         () => this.options.store.release(scope, reservation),
+        reservation,
       );
     });
     return { environments };
@@ -1045,7 +1129,10 @@ export class EnvironmentService {
     reservation: string,
   ) {
     try {
-      await this.options.store.insert(scope, rows, reservation);
+      return await this.options.store.insert(scope, rows, reservation, {
+        max: this.maxLive,
+        now: this.now(),
+      });
     } catch (error) {
       const context = this.cleanupContext({
         operationId: "environments-cleanup",
