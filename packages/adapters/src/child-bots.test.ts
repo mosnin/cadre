@@ -195,6 +195,7 @@ describe("destroyBot", () => {
     const removeArtifact = vi.fn().mockResolvedValue(undefined);
     const findArtifacts = vi.fn().mockResolvedValue([{ storageKey: "stored-artifact" }]);
     const deleteArtifacts = vi.fn().mockResolvedValue({ count: 1 });
+    const releaseEnvironments = vi.fn().mockResolvedValue({ count: 2 });
     const transaction = vi.fn(async (callback: (tx: unknown) => Promise<void>) =>
       callback({
         $queryRaw: vi.fn().mockResolvedValue([]),
@@ -209,6 +210,7 @@ describe("destroyBot", () => {
         computer: { updateMany: releaseComputers },
         $executeRaw: executeRaw,
         botDeletion: { create: createDeletion },
+        sandboxEnvironment: { updateMany: releaseEnvironments },
         bot: { delete: deleteBot },
       }),
     );
@@ -270,6 +272,15 @@ describe("destroyBot", () => {
       },
     });
     expect(deleteBot).toHaveBeenCalledWith({ where: { id: "bot-1" } });
+    // Its environments and snapshots are marked for the reaper in the same transaction,
+    // before the delete, so they outlive the bot until they are released at the provider.
+    expect(releaseEnvironments).toHaveBeenCalledWith({
+      where: { botId: "bot-1", reapedAt: null, expiresAt: { gt: expect.any(Date) } },
+      data: { expiresAt: expect.any(Date) },
+    });
+    expect(releaseEnvironments.mock.invocationCallOrder[0]).toBeLessThan(
+      deleteBot.mock.invocationCallOrder[0]!,
+    );
     expect(findArtifacts).toHaveBeenCalledWith({
       where: { botId: "bot-1", groupId: null, spaceId: "workspace-1" },
       select: { storageKey: true },
@@ -361,6 +372,7 @@ describe("destroyBot", () => {
         computer: { updateMany: clearExecution },
         $executeRaw: vi.fn(),
         botDeletion: { create: vi.fn() },
+        sandboxEnvironment: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
         bot: { delete: vi.fn() },
       }),
     );

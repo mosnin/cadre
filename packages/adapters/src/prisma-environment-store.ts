@@ -1,20 +1,19 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient } from "@cadre/db";
-import type {
-  EnvironmentOperation,
-  EnvironmentRow,
-  EnvironmentScope,
-  EnvironmentStore,
+import {
+  type EnvironmentOperation,
+  type EnvironmentRow,
+  type EnvironmentScope,
+  type EnvironmentStore,
+  STALE_CLAIM_MS,
 } from "./environments.js";
 
-/** A claim this old belongs to a process that died holding it; the key may be tried again. */
-const STALE_CLAIM_MS = 15 * 60_000;
 const MAX_LOG_LINES = 200;
 
 type StoredRow = {
   id: string;
   spaceId: string;
-  botId: string;
+  botId: string | null;
   kind: string;
   providerRef: string;
   digest: string;
@@ -45,6 +44,23 @@ function isUniqueViolation(error: unknown) {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "P2002");
 }
 
+/**
+ * Marks an agent's environments and snapshots for the reaper, in the
+ * transaction that deletes the agent. The rows outlive the agent (its id is
+ * set to null), so a provider that is down cannot block the deletion or lose
+ * what the agent held: the next reaper pass releases them.
+ */
+export async function releaseAgentEnvironments(
+  tx: Pick<PrismaClient, "sandboxEnvironment">,
+  botId: string,
+  now: Date,
+) {
+  await tx.sandboxEnvironment.updateMany({
+    where: { botId, reapedAt: null, expiresAt: { gt: now } },
+    data: { expiresAt: now },
+  });
+}
+
 /** Environments in Postgres. Every query names the space and the agent. */
 export class PrismaEnvironmentStore implements EnvironmentStore {
   constructor(
@@ -57,11 +73,19 @@ export class PrismaEnvironmentStore implements EnvironmentStore {
   }
 
   async begin(scope: EnvironmentScope, route: string, key: string): Promise<EnvironmentOperation> {
+    const token = randomUUID();
     try {
       await this.prisma.sandboxEnvironmentOperation.create({
-        data: { spaceId: scope.spaceId, botId: scope.botId, route, key },
+        data: {
+          spaceId: scope.spaceId,
+          botId: scope.botId,
+          route,
+          key,
+          token,
+          createdAt: this.now(),
+        },
       });
-      return { state: "new" };
+      return { state: "new", token };
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
     }
@@ -73,23 +97,46 @@ export class PrismaEnvironmentStore implements EnvironmentStore {
     const stale = existing.createdAt.getTime() < this.now().getTime() - STALE_CLAIM_MS;
     if (!stale) return { state: "pending" };
     // Taken over only by the one caller whose update still sees the stale claim.
+    // A fresh token fences the old claim out: its late finish or abandon no longer matches.
     const taken = await this.prisma.sandboxEnvironmentOperation.updateMany({
       where: { ...scope, route, key, done: false, createdAt: existing.createdAt },
+      data: { createdAt: this.now(), token },
+    });
+    return taken.count === 1 ? { state: "new", token } : { state: "pending" };
+  }
+
+  async renew(scope: EnvironmentScope, route: string, key: string, token: string) {
+    const renewed = await this.prisma.sandboxEnvironmentOperation.updateMany({
+      where: { ...scope, route, key, token, done: false },
       data: { createdAt: this.now() },
     });
-    return taken.count === 1 ? { state: "new" } : { state: "pending" };
+    return renewed.count === 1;
   }
 
-  async finish(scope: EnvironmentScope, route: string, key: string, result: unknown) {
-    await this.prisma.sandboxEnvironmentOperation.update({
-      where: this.where(scope, route, key),
+  async finish(
+    scope: EnvironmentScope,
+    route: string,
+    key: string,
+    token: string,
+    result: unknown,
+  ) {
+    const finished = await this.prisma.sandboxEnvironmentOperation.updateMany({
+      where: { ...scope, route, key, token, done: false },
       data: { done: true, result: result as Prisma.InputJsonValue },
+    });
+    return finished.count === 1;
+  }
+
+  async abandon(scope: EnvironmentScope, route: string, key: string, token: string) {
+    await this.prisma.sandboxEnvironmentOperation.deleteMany({
+      where: { ...scope, route, key, token, done: false },
     });
   }
 
-  async abandon(scope: EnvironmentScope, route: string, key: string) {
-    await this.prisma.sandboxEnvironmentOperation.deleteMany({
-      where: { ...scope, route, key, done: false },
+  async expire(scope: EnvironmentScope, ids: string[], at: Date) {
+    await this.prisma.sandboxEnvironment.updateMany({
+      where: { id: { in: ids }, ...scope, reapedAt: null, expiresAt: { gt: at } },
+      data: { expiresAt: at },
     });
   }
 
@@ -163,7 +210,7 @@ export class PrismaEnvironmentStore implements EnvironmentStore {
       )
       RETURNING "id", "spaceId", "botId", "kind", "providerRef", "digest", "network",
         "parentId", "keeps", "expiresAt", "createdAt", "reapedAt"`;
-    return rows.map((row) => ({ ...toRow(row), spaceId: row.spaceId, botId: row.botId }));
+    return rows.map((row) => ({ ...toRow(row), spaceId: row.spaceId, botId: row.botId ?? "" }));
   }
 
   async markReaped(id: string, at: Date) {

@@ -86,7 +86,7 @@ export interface VercelEnvironmentBox {
   };
   updateNetworkPolicy(policy: "allow-all" | "deny-all"): Promise<unknown>;
   snapshot(): Promise<{ snapshotId: string }>;
-  delete(): Promise<void>;
+  delete(opts?: { signal?: AbortSignal }): Promise<void>;
 }
 
 export type VercelCredentials =
@@ -104,7 +104,8 @@ export const vercelEnvironmentSdk: VercelEnvironmentSdk = {
   create: (params) => Sandbox.create(params as never) as unknown as Promise<VercelEnvironmentBox>,
   get: (params) => Sandbox.get(params as never) as unknown as Promise<VercelEnvironmentBox>,
   deleteSnapshot: async (params) => {
-    await (await Snapshot.get(params as never)).delete();
+    const signal = params.signal as AbortSignal | undefined;
+    await (await Snapshot.get(params as never)).delete({ signal });
   },
 };
 
@@ -154,10 +155,19 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     return this.options.credentials ?? {};
   }
 
-  private async box(handle: string): Promise<{ box: VercelEnvironmentBox; root: string }> {
+  /**
+   * Calls that only reach what exists take the caller's signal. Calls that make
+   * something (create, snapshot, fork) do not: an aborted request can still
+   * make it at the provider, and then nothing would know its id. The service
+   * keeps such a call in flight past its deadline and records what it made.
+   */
+  private async box(
+    handle: string,
+    signal?: AbortSignal,
+  ): Promise<{ box: VercelEnvironmentBox; root: string }> {
     const { id, root } = parseHandle(handle);
     try {
-      return { box: await this.sdk.get({ ...this.credentials, name: id }), root };
+      return { box: await this.sdk.get({ ...this.credentials, name: id, signal }), root };
     } catch (error) {
       throw translate(error, "The environment");
     }
@@ -201,8 +211,8 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     }
   }
 
-  async snapshot(environment: string, _context: AdapterContext) {
-    const { box, root } = await this.box(environment);
+  async snapshot(environment: string, context: AdapterContext) {
+    const { box, root } = await this.box(environment, context.signal);
     try {
       const snapshot = await box.snapshot();
       return {
@@ -248,11 +258,15 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     return children.map((child) => `${child.name}/${directoryOf(source.root)}`);
   }
 
-  async deleteSnapshot(snapshot: string, _context: AdapterContext) {
+  async deleteSnapshot(snapshot: string, context: AdapterContext) {
     const slash = snapshot.lastIndexOf("/");
     if (slash <= 0) return;
     try {
-      await this.sdk.deleteSnapshot({ ...this.credentials, snapshotId: snapshot.slice(0, slash) });
+      await this.sdk.deleteSnapshot({
+        ...this.credentials,
+        snapshotId: snapshot.slice(0, slash),
+        signal: context.signal,
+      });
     } catch (error) {
       const translated = translate(error, "The snapshot");
       if (translated.code !== "not_found") throw translated;
@@ -262,9 +276,9 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
   async exec(
     environment: string,
     request: EnvironmentExecRequest,
-    _context: AdapterContext,
+    context: AdapterContext,
   ): Promise<EnvironmentExecResult> {
-    const { box, root } = await this.box(environment);
+    const { box, root } = await this.box(environment, context.signal);
     const signal = AbortSignal.timeout(request.timeoutMs);
     const started = Date.now();
     const [cmd, ...args] = request.argv;
@@ -305,9 +319,9 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
   async listFiles(
     environment: string,
     path: string,
-    _context: AdapterContext,
+    context: AdapterContext,
   ): Promise<EnvironmentFileEntry[]> {
-    const { box, root } = await this.box(environment);
+    const { box, root } = await this.box(environment, context.signal);
     const dir = [root, path].filter(Boolean).join("/");
     try {
       const entries = await box.fs.readdir(dir, { withFileTypes: true });
@@ -331,10 +345,10 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
   async readFile(
     environment: string,
     path: string,
-    _context: AdapterContext,
+    context: AdapterContext,
     options: { maxBytes: number },
   ) {
-    const { box, root } = await this.box(environment);
+    const { box, root } = await this.box(environment, context.signal);
     const full = `${root}/${path}`;
     try {
       const info = await box.fs.lstat(full);
@@ -353,13 +367,8 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     }
   }
 
-  async writeFile(
-    environment: string,
-    path: string,
-    content: Uint8Array,
-    _context: AdapterContext,
-  ) {
-    const { box, root } = await this.box(environment);
+  async writeFile(environment: string, path: string, content: Uint8Array, context: AdapterContext) {
+    const { box, root } = await this.box(environment, context.signal);
     try {
       await box.writeFiles([{ path: `${root}/${path}`, content: Buffer.from(content) }]);
     } catch (error) {
@@ -367,9 +376,9 @@ export class VercelEnvironmentSandbox implements EnvironmentSandboxProvider {
     }
   }
 
-  async destroy(environment: string, _context: AdapterContext) {
+  async destroy(environment: string, context: AdapterContext) {
     try {
-      await (await this.box(environment)).box.delete();
+      await (await this.box(environment, context.signal)).box.delete({ signal: context.signal });
     } catch (error) {
       const translated = translate(error, "The environment");
       if (translated.code !== "not_found") throw translated;

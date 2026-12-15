@@ -197,16 +197,39 @@ export interface EnvironmentRow {
 }
 
 export type EnvironmentOperation =
-  | { state: "new" }
+  | { state: "new"; token: string }
   | { state: "pending" }
   | { state: "done"; result: unknown };
 
+/**
+ * A claim not renewed for this long belongs to a process that died holding
+ * it, and the key may be tried again. Work still running renews its claim
+ * well inside this.
+ */
+export const STALE_CLAIM_MS = 15 * 60_000;
+const CLAIM_HEARTBEAT_MS = 5 * 60_000;
+
 export interface EnvironmentStore {
-  /** Claims `(scope, route, key)`. A finished claim answers with its result; a running one with pending. */
+  /**
+   * Claims `(scope, route, key)`. A finished claim answers with its result; a
+   * live one with pending. A new or taken-over claim carries a fresh token,
+   * and only that token may renew, finish or abandon it.
+   */
   begin(scope: EnvironmentScope, route: string, key: string): Promise<EnvironmentOperation>;
-  finish(scope: EnvironmentScope, route: string, key: string, result: unknown): Promise<void>;
-  /** Releases a claim whose work failed, so the same key can be tried again. */
-  abandon(scope: EnvironmentScope, route: string, key: string): Promise<void>;
+  /** Keeps a claim from going stale while its work runs. False if it was taken over. */
+  renew(scope: EnvironmentScope, route: string, key: string, token: string): Promise<boolean>;
+  /** False if the claim was taken over: the result is then not the key's. */
+  finish(
+    scope: EnvironmentScope,
+    route: string,
+    key: string,
+    token: string,
+    result: unknown,
+  ): Promise<boolean>;
+  /** Releases a claim whose work failed, so the same key can be tried again. Only the claim's own. */
+  abandon(scope: EnvironmentScope, route: string, key: string, token: string): Promise<void>;
+  /** Expires rows of the scope now, so the reaper releases them at the provider. */
+  expire(scope: EnvironmentScope, ids: string[], at: Date): Promise<void>;
   /**
    * Holds room for `count` environments, atomically for the scope: live
    * environments and unexpired holds together stay at or under `max`. Null
@@ -248,7 +271,12 @@ const MAX_LOG_LINES = 200;
 
 /** In memory, for tests and a single process. Its rules are the database's. */
 export class MemoryEnvironmentStore implements EnvironmentStore {
-  private readonly operations = new Map<string, { done: boolean; result: unknown }>();
+  constructor(private readonly now: () => Date = () => new Date()) {}
+
+  private readonly operations = new Map<
+    string,
+    { done: boolean; result: unknown; token: string; claimedAt: Date }
+  >();
   private readonly rows = new Map<
     string,
     EnvironmentRow & EnvironmentScope & { lines: string[]; leasedUntil: Date | null }
@@ -270,23 +298,46 @@ export class MemoryEnvironmentStore implements EnvironmentStore {
   }
 
   async begin(scope: EnvironmentScope, route: string, key: string): Promise<EnvironmentOperation> {
+    const id = this.opKey(scope, route, key);
+    const existing = this.operations.get(id);
+    if (existing?.done) return { state: "done", result: structuredClone(existing.result) };
+    const now = this.now();
+    if (existing && existing.claimedAt.getTime() > now.getTime() - STALE_CLAIM_MS)
+      return { state: "pending" };
+    const token = randomUUID();
+    this.operations.set(id, { done: false, result: null, token, claimedAt: now });
+    return { state: "new", token };
+  }
+  private claim(scope: EnvironmentScope, route: string, key: string, token: string) {
     const existing = this.operations.get(this.opKey(scope, route, key));
-    if (!existing) {
-      this.operations.set(this.opKey(scope, route, key), { done: false, result: null });
-      return { state: "new" };
+    return existing && !existing.done && existing.token === token ? existing : null;
+  }
+  async renew(scope: EnvironmentScope, route: string, key: string, token: string) {
+    const claim = this.claim(scope, route, key, token);
+    if (claim) claim.claimedAt = this.now();
+    return Boolean(claim);
+  }
+  async finish(
+    scope: EnvironmentScope,
+    route: string,
+    key: string,
+    token: string,
+    result: unknown,
+  ) {
+    const claim = this.claim(scope, route, key, token);
+    if (!claim) return false;
+    claim.done = true;
+    claim.result = structuredClone(result);
+    return true;
+  }
+  async abandon(scope: EnvironmentScope, route: string, key: string, token: string) {
+    if (this.claim(scope, route, key, token)) this.operations.delete(this.opKey(scope, route, key));
+  }
+  async expire(scope: EnvironmentScope, ids: string[], at: Date) {
+    for (const id of ids) {
+      const row = this.owned(scope, id);
+      if (row && !row.reapedAt && row.expiresAt > at) row.expiresAt = at;
     }
-    return existing.done
-      ? { state: "done", result: structuredClone(existing.result) }
-      : { state: "pending" };
-  }
-  async finish(scope: EnvironmentScope, route: string, key: string, result: unknown) {
-    this.operations.set(this.opKey(scope, route, key), {
-      done: true,
-      result: structuredClone(result),
-    });
-  }
-  async abandon(scope: EnvironmentScope, route: string, key: string) {
-    this.operations.delete(this.opKey(scope, route, key));
   }
   async reserve(scope: EnvironmentScope, count: number, max: number, now: Date, until: Date) {
     // No await between the count and the hold: one caller at a time sees the room.
@@ -361,6 +412,10 @@ export interface EnvironmentServiceOptions {
   maxLive?: number;
   now?: () => Date;
   newId?: (kind: EnvironmentRow["kind"]) => string;
+  /** How long a call that makes something may take before the route answers. Default ten minutes. */
+  operationDeadlineMs?: number;
+  /** How often running work renews its claim. Default five minutes, well inside the stale window. */
+  claimHeartbeatMs?: number;
 }
 
 export interface EnvironmentDto {
@@ -415,6 +470,23 @@ async function readWithRetry<T>(
   }
 }
 
+/**
+ * Thrown when provider work that makes something outlives the route's
+ * deadline. The work carries on and records what it made; the key stays
+ * claimed, so a retry with it answers with that result and makes nothing.
+ */
+class StillRunning extends EnvironmentRouteError {
+  constructor() {
+    super(
+      503,
+      "The sandbox provider is still working on this. Retry with the same key for its result.",
+    );
+  }
+}
+
+/** The result a key keeps when its caller went away before the work finished. */
+const CANCELLED = "__environmentsCancelled";
+
 /** Maps an adapter's refusal to the route's status; anything else is the provider failing. */
 function routeError(error: unknown): EnvironmentRouteError {
   if (error instanceof EnvironmentRouteError) return error;
@@ -432,8 +504,12 @@ export class EnvironmentService {
   private readonly maxLive: number;
   private readonly now: () => Date;
   private readonly newId: (kind: EnvironmentRow["kind"]) => string;
+  private readonly deadlineMs: number;
+  private readonly heartbeatMs: number;
 
   constructor(private readonly options: EnvironmentServiceOptions) {
+    this.deadlineMs = options.operationDeadlineMs ?? OPERATION_DEADLINE_MS;
+    this.heartbeatMs = options.claimHeartbeatMs ?? CLAIM_HEARTBEAT_MS;
     this.ttlMs = options.ttlMs ?? 60 * 60_000;
     this.maxLive = options.maxLive ?? 64;
     this.now = options.now ?? (() => new Date());
@@ -451,20 +527,120 @@ export class EnvironmentService {
     scope: EnvironmentScope,
     route: string,
     key: unknown,
-    work: () => Promise<T>,
+    work: (claim: { key: string; token: string }) => Promise<T>,
   ): Promise<T> {
     if (typeof key !== "string" || !key || key.length > 512) invalid("idempotencyKey is required.");
     const claim = await this.options.store.begin(scope, route, key);
-    if (claim.state === "done") return claim.result as T;
+    if (claim.state === "done") {
+      if ((claim.result as Record<string, unknown> | null)?.[CANCELLED])
+        throw new EnvironmentRouteError(
+          409,
+          `environments/${route} with this key was cancelled, and what it made was released. Use a new key.`,
+        );
+      return claim.result as T;
+    }
     if (claim.state === "pending")
       throw new EnvironmentRouteError(409, `environments/${route} with this key is still running.`);
     try {
-      const result = await work();
-      await this.options.store.finish(scope, route, key, result);
+      const result = await work({ key, token: claim.token });
+      // Provisioning work has finished its own claim; for the rest this is the finish.
+      await this.options.store.finish(scope, route, key, claim.token, result);
       return result;
     } catch (error) {
-      await this.options.store.abandon(scope, route, key).catch(() => undefined);
+      // Work still running keeps its key: it records its own result when it finishes.
+      if (!(error instanceof StillRunning))
+        await this.options.store.abandon(scope, route, key, claim.token).catch(() => undefined);
       throw routeError(error);
+    }
+  }
+
+  /**
+   * Provider work that makes something. `record` saves what it made and
+   * names the rows; `failed` gives back what was held for it.
+   *
+   * If the deadline passes or the caller goes away first, the work is not
+   * abandoned: its claim is renewed while it runs, and when it finishes what
+   * it made is recorded and the key is finished with the result, so nothing
+   * is lost and a retry with the key makes nothing. If the caller went away,
+   * before or while it was recorded, the rows are expired for the reaper and
+   * the key answers that it was cancelled. If the claim was taken over (it
+   * went stale, so a retry started again), the late result is not the key's:
+   * its rows are expired for the reaper and the replacement's claim is left
+   * alone.
+   */
+  private async provision<T, R>(
+    scope: EnvironmentScope,
+    route: string,
+    claim: { key: string; token: string },
+    context: AdapterContext,
+    start: (context: AdapterContext) => Promise<T>,
+    record: (made: T, release: boolean) => Promise<{ result: R; ids: string[] }>,
+    failed: () => Promise<void>,
+  ): Promise<R> {
+    const { key, token } = claim;
+    const store = this.options.store;
+    const signal = AbortSignal.any([context.signal, AbortSignal.timeout(this.deadlineMs)]);
+    if (signal.aborted) {
+      await failed().catch(() => undefined);
+      throw new EnvironmentRouteError(503, "The deadline passed before the call started.");
+    }
+    let gaveUp: { cancelled: boolean } | null = null;
+    const heartbeat = setInterval(() => {
+      store.renew(scope, route, key, token).catch(() => undefined);
+    }, this.heartbeatMs);
+    heartbeat.unref?.();
+    const settled = start({ ...context, signal })
+      .then(
+        async (made) => {
+          let recorded: { result: R; ids: string[] };
+          try {
+            recorded = await record(made, gaveUp?.cancelled ?? false);
+          } catch (error) {
+            await store.abandon(scope, route, key, token).catch(() => undefined);
+            throw error;
+          }
+          // Read after recording: the caller may have gone away while the rows were written.
+          const cancelled = (gaveUp as { cancelled: boolean } | null)?.cancelled ?? false;
+          const ours = await store.finish(
+            scope,
+            route,
+            key,
+            token,
+            cancelled ? { [CANCELLED]: true } : recorded.result,
+          );
+          if (cancelled || !ours) await store.expire(scope, recorded.ids, this.now());
+          if (!ours)
+            throw new EnvironmentRouteError(
+              409,
+              `environments/${route} with this key was started again; this attempt was released.`,
+            );
+          return recorded.result;
+        },
+        async (error: unknown) => {
+          await failed().catch(() => undefined);
+          await store.abandon(scope, route, key, token).catch(() => undefined);
+          throw error;
+        },
+      )
+      .finally(() => clearInterval(heartbeat));
+    let onAbort: () => void = () => {};
+    const deadline = new Promise<never>((_, reject) => {
+      onAbort = () => {
+        gaveUp = { cancelled: context.signal.aborted };
+        reject(new StillRunning());
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+      return await Promise.race([settled, deadline]);
+    } catch (error) {
+      if (error instanceof StillRunning)
+        settled.catch(() =>
+          getLogger().warn("environments.late_work_failed", { "environments.route": route }),
+        );
+      throw error;
+    } finally {
+      signal.removeEventListener("abort", onAbort);
     }
   }
 
@@ -501,7 +677,7 @@ export class EnvironmentService {
       count,
       this.maxLive,
       now,
-      new Date(now.getTime() + OPERATION_DEADLINE_MS + 60_000),
+      new Date(now.getTime() + this.deadlineMs + 60_000),
     );
     if (!reservation)
       throw new EnvironmentRouteError(
@@ -525,10 +701,14 @@ export class EnvironmentService {
     if (spec.network === "none" && !capabilities.networkIsolation)
       throw new EnvironmentRouteError(501, "This sandbox provider cannot run without the network.");
     const digest = environmentDigest(spec);
-    const environment = await this.keyed(scope, "create", input.idempotencyKey, async () => {
+    const environment = await this.keyed(scope, "create", input.idempotencyKey, async (claim) => {
       const reservation = await this.reserve(scope, 1);
-      const providerRef = await this.holding(scope, reservation, () =>
-        withDeadline(context, OPERATION_DEADLINE_MS, (c) =>
+      return this.provision(
+        scope,
+        "create",
+        claim,
+        context,
+        (c) =>
           this.options.provider.create(
             {
               image: { ref: spec.image.ref, digest: spec.image.digest as string },
@@ -538,28 +718,30 @@ export class EnvironmentService {
             },
             c,
           ),
-        ),
+        async (providerRef, release) => {
+          const now = this.now();
+          const row: EnvironmentRow = {
+            id: this.newId("environment"),
+            kind: "environment",
+            providerRef,
+            digest,
+            network: spec.network,
+            parentId: null,
+            keeps: null,
+            expiresAt: release ? now : new Date(now.getTime() + this.ttlMs),
+            createdAt: now,
+            reapedAt: null,
+          };
+          await this.saveOrRelease(scope, [row], reservation);
+          await this.options.store.appendLog(
+            scope,
+            row.id,
+            `created ${digest} at ${spec.repository.commit}`,
+          );
+          return { result: this.dto(row), ids: [row.id] };
+        },
+        () => this.options.store.release(scope, reservation),
       );
-      const now = this.now();
-      const row: EnvironmentRow = {
-        id: this.newId("environment"),
-        kind: "environment",
-        providerRef,
-        digest,
-        network: spec.network,
-        parentId: null,
-        keeps: null,
-        expiresAt: new Date(now.getTime() + this.ttlMs),
-        createdAt: now,
-        reapedAt: null,
-      };
-      await this.saveOrRelease(scope, [row], context, reservation);
-      await this.options.store.appendLog(
-        scope,
-        row.id,
-        `created ${digest} at ${spec.repository.commit}`,
-      );
-      return this.dto(row);
     });
     return { environment };
   }
@@ -572,32 +754,44 @@ export class EnvironmentService {
     if (this.options.provider.describe().capabilities.snapshot === "none")
       throw new EnvironmentRouteError(501, "This sandbox provider cannot snapshot an environment.");
     // A replay answers even after the source is gone: the snapshot it took is the answer.
-    const snapshot = await this.keyed(scope, "snapshot", input.idempotencyKey, async () => {
+    const snapshot = await this.keyed(scope, "snapshot", input.idempotencyKey, async (claim) => {
       const source = await this.live(scope, "environment", input.environmentId);
-      const taken = await withDeadline(context, OPERATION_DEADLINE_MS, (c) =>
-        this.options.provider.snapshot(source.providerRef, c),
+      return this.provision(
+        scope,
+        "snapshot",
+        claim,
+        context,
+        (c) => this.options.provider.snapshot(source.providerRef, c),
+        async (taken, release) => {
+          const now = this.now();
+          const row: EnvironmentRow = {
+            id: this.newId("snapshot"),
+            kind: "snapshot",
+            providerRef: taken.providerRef,
+            digest: source.digest,
+            network: source.network,
+            parentId: source.id,
+            keeps: taken.keeps,
+            expiresAt: release ? now : new Date(now.getTime() + this.ttlMs),
+            createdAt: now,
+            reapedAt: null,
+          };
+          try {
+            await this.options.store.insert(scope, [row]);
+          } catch (error) {
+            await this.options.provider
+              .deleteSnapshot(row.providerRef, this.cleanupContext(context))
+              .catch(() => undefined);
+            throw error;
+          }
+          await this.options.store.appendLog(scope, source.id, `snapshot ${row.id}`);
+          return {
+            result: { id: row.id, keeps: taken.keeps, createdAt: now.toISOString() },
+            ids: [row.id],
+          };
+        },
+        async () => {},
       );
-      const now = this.now();
-      const row: EnvironmentRow = {
-        id: this.newId("snapshot"),
-        kind: "snapshot",
-        providerRef: taken.providerRef,
-        digest: source.digest,
-        network: source.network,
-        parentId: source.id,
-        keeps: taken.keeps,
-        expiresAt: new Date(now.getTime() + this.ttlMs),
-        createdAt: now,
-        reapedAt: null,
-      };
-      try {
-        await this.options.store.insert(scope, [row]);
-      } catch (error) {
-        await this.options.provider.deleteSnapshot(row.providerRef, context).catch(() => undefined);
-        throw error;
-      }
-      await this.options.store.appendLog(scope, source.id, `snapshot ${row.id}`);
-      return { id: row.id, keeps: taken.keeps, createdAt: now.toISOString() };
     });
     return { snapshot };
   }
@@ -619,37 +813,43 @@ export class EnvironmentService {
     )
       invalid(`Fork 1 to ${capabilities.fork.maxChildren} children.`);
     // A replay answers even after the snapshot is gone: the children it made are the answer.
-    const environments = await this.keyed(scope, "fork", input.idempotencyKey, async () => {
+    const environments = await this.keyed(scope, "fork", input.idempotencyKey, async (claim) => {
       const snapshot = await this.live(scope, "snapshot", input.snapshotId);
       const reservation = await this.reserve(scope, count);
-      const refs = await this.holding(scope, reservation, () =>
-        withDeadline(context, OPERATION_DEADLINE_MS, (c) =>
+      return this.provision(
+        scope,
+        "fork",
+        claim,
+        context,
+        (c) =>
           this.options.provider.fork(
             snapshot.providerRef,
             { count, network: snapshot.network, ttlMs: this.ttlMs },
             c,
           ),
-        ),
+        async (refs, release) => {
+          const now = this.now();
+          const rows = refs.map(
+            (providerRef): EnvironmentRow => ({
+              id: this.newId("environment"),
+              kind: "environment",
+              providerRef,
+              digest: snapshot.digest,
+              network: snapshot.network,
+              parentId: snapshot.id,
+              keeps: null,
+              expiresAt: release ? now : new Date(now.getTime() + this.ttlMs),
+              createdAt: now,
+              reapedAt: null,
+            }),
+          );
+          await this.saveOrRelease(scope, rows, reservation);
+          for (const row of rows)
+            await this.options.store.appendLog(scope, row.id, `forked from ${snapshot.id}`);
+          return { result: rows.map((row) => this.dto(row)), ids: rows.map((row) => row.id) };
+        },
+        () => this.options.store.release(scope, reservation),
       );
-      const now = this.now();
-      const rows = refs.map(
-        (providerRef): EnvironmentRow => ({
-          id: this.newId("environment"),
-          kind: "environment",
-          providerRef,
-          digest: snapshot.digest,
-          network: snapshot.network,
-          parentId: snapshot.id,
-          keeps: null,
-          expiresAt: new Date(now.getTime() + this.ttlMs),
-          createdAt: now,
-          reapedAt: null,
-        }),
-      );
-      await this.saveOrRelease(scope, rows, context, reservation);
-      for (const row of rows)
-        await this.options.store.appendLog(scope, row.id, `forked from ${snapshot.id}`);
-      return rows.map((row) => this.dto(row));
     });
     return { environments };
   }
@@ -833,30 +1033,27 @@ export class EnvironmentService {
     return { lines: await this.options.store.logs(scope, environment.id) };
   }
 
-  /** Runs provider work under a hold, giving the hold back if the work fails. */
-  private async holding<T>(
-    scope: EnvironmentScope,
-    reservation: string,
-    work: () => Promise<T>,
-  ): Promise<T> {
-    try {
-      return await work();
-    } catch (error) {
-      await this.options.store.release(scope, reservation).catch(() => undefined);
-      throw error;
-    }
+  /** A context for cleaning up after work the caller may have given up on: its own deadline. */
+  private cleanupContext(context: AdapterContext): AdapterContext {
+    return { ...context, signal: AbortSignal.timeout(OPERATION_DEADLINE_MS) };
   }
 
   /** Rows that cannot be saved must not leave sandboxes nobody can name, or hold room. */
   private async saveOrRelease(
     scope: EnvironmentScope,
     rows: EnvironmentRow[],
-    context: AdapterContext,
     reservation: string,
   ) {
     try {
       await this.options.store.insert(scope, rows, reservation);
     } catch (error) {
+      const context = this.cleanupContext({
+        operationId: "environments-cleanup",
+        traceId: "environments-cleanup",
+        spaceId: scope.spaceId,
+        userId: "",
+        signal: AbortSignal.timeout(OPERATION_DEADLINE_MS),
+      });
       for (const row of rows)
         await this.options.provider.destroy(row.providerRef, context).catch(() => undefined);
       await this.options.store.release(scope, reservation).catch(() => undefined);
