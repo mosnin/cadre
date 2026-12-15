@@ -24,6 +24,7 @@ import { toComputerRef } from "./computer-support.js";
 import { checkpointBeforeComputerStop } from "./computer-workspace.js";
 import { isSandboxGoneError } from "./e2b-sandbox.js";
 import { resolveAgentHomePath } from "./home.js";
+import { releaseAgentEnvironments } from "./prisma-environment-store.js";
 
 export function confirmSpawnedBotName(confirmName: string, botName: string) {
   if (confirmName !== botName) {
@@ -538,6 +539,7 @@ async function destroyClaimedBot(
             memoriesPreserved: !options.deleteMemories,
           },
         });
+        await releaseAgentEnvironments(tx, bot.id, new Date());
         await tx.bot.delete({ where: { id: bot.id } });
         if (webhookSecretId) {
           await tx.secret.deleteMany({

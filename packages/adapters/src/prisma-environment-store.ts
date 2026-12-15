@@ -14,7 +14,7 @@ const MAX_LOG_LINES = 200;
 type StoredRow = {
   id: string;
   spaceId: string;
-  botId: string;
+  botId: string | null;
   kind: string;
   providerRef: string;
   digest: string;
@@ -43,6 +43,23 @@ function toRow(row: StoredRow): EnvironmentRow {
 
 function isUniqueViolation(error: unknown) {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "P2002");
+}
+
+/**
+ * Marks an agent's environments and snapshots for the reaper, in the
+ * transaction that deletes the agent. The rows outlive the agent (its id is
+ * set to null), so a provider that is down cannot block the deletion or lose
+ * what the agent held: the next reaper pass releases them.
+ */
+export async function releaseAgentEnvironments(
+  tx: Pick<PrismaClient, "sandboxEnvironment">,
+  botId: string,
+  now: Date,
+) {
+  await tx.sandboxEnvironment.updateMany({
+    where: { botId, reapedAt: null, expiresAt: { gt: now } },
+    data: { expiresAt: now },
+  });
 }
 
 /** Environments in Postgres. Every query names the space and the agent. */
@@ -163,7 +180,7 @@ export class PrismaEnvironmentStore implements EnvironmentStore {
       )
       RETURNING "id", "spaceId", "botId", "kind", "providerRef", "digest", "network",
         "parentId", "keeps", "expiresAt", "createdAt", "reapedAt"`;
-    return rows.map((row) => ({ ...toRow(row), spaceId: row.spaceId, botId: row.botId }));
+    return rows.map((row) => ({ ...toRow(row), spaceId: row.spaceId, botId: row.botId ?? "" }));
   }
 
   async markReaped(id: string, at: Date) {

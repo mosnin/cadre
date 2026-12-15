@@ -1445,8 +1445,9 @@ model AdmetosInboundEvent {
 model SandboxEnvironment {
   id          String   @id
   spaceId     String
-  botId       String
-  bot         Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  /// Null once the agent is deleted: the row outlives it until the reaper releases it at the provider.
+  botId       String?
+  bot         Bot?     @relation(fields: [botId], references: [id], onDelete: SetNull)
   kind        String
   providerRef String
   digest      String

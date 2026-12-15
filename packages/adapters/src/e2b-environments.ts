@@ -73,10 +73,10 @@ export interface E2BEnvironmentSdk {
       network: { allowPublicTraffic: boolean };
     },
   ): Promise<E2BEnvironmentBox>;
-  connect(id: string, opts: { apiKey: string }): Promise<E2BEnvironmentBox>;
+  connect(id: string, opts: { apiKey: string; signal?: AbortSignal }): Promise<E2BEnvironmentBox>;
   createSnapshot(id: string, opts: { apiKey: string }): Promise<{ snapshotId: string }>;
-  deleteSnapshot(id: string, opts: { apiKey: string }): Promise<boolean>;
-  kill(id: string, opts: { apiKey: string }): Promise<boolean>;
+  deleteSnapshot(id: string, opts: { apiKey: string; signal?: AbortSignal }): Promise<boolean>;
+  kill(id: string, opts: { apiKey: string; signal?: AbortSignal }): Promise<boolean>;
 }
 
 export const e2bEnvironmentSdk: E2BEnvironmentSdk = {
@@ -139,9 +139,15 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
     return { apiKey: this.options.apiKey };
   }
 
-  private async box(ref: string): Promise<E2BEnvironmentBox> {
+  /**
+   * Calls that only reach what exists take the caller's signal. Calls that make
+   * something (create, snapshot, fork) do not: an aborted request can still
+   * make it at the provider, and then nothing would know its id. The service
+   * keeps such a call in flight past its deadline and records what it made.
+   */
+  private async box(ref: string, signal?: AbortSignal): Promise<E2BEnvironmentBox> {
     try {
-      return await this.sdk.connect(ref, this.key);
+      return await this.sdk.connect(ref, { ...this.key, signal });
     } catch (error) {
       throw translate(error, "The environment");
     }
@@ -239,20 +245,22 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
     }
   }
 
-  async deleteSnapshot(snapshot: string, _context: AdapterContext) {
+  async deleteSnapshot(snapshot: string, context: AdapterContext) {
     // False means it was already gone, which is what deleting asks for.
-    await this.sdk.deleteSnapshot(snapshot, this.key).catch((error: unknown) => {
-      const translated = translate(error, "The snapshot");
-      if (translated.code !== "not_found") throw translated;
-    });
+    await this.sdk
+      .deleteSnapshot(snapshot, { ...this.key, signal: context.signal })
+      .catch((error: unknown) => {
+        const translated = translate(error, "The snapshot");
+        if (translated.code !== "not_found") throw translated;
+      });
   }
 
   async exec(
     environment: string,
     request: EnvironmentExecRequest,
-    _context: AdapterContext,
+    context: AdapterContext,
   ): Promise<EnvironmentExecResult> {
-    const box = await this.box(environment);
+    const box = await this.box(environment, context.signal);
     const output: EnvironmentExecResult["output"] = [];
     let printed = 0;
     const take = (type: "stdout" | "stderr") => (data: string) => {
@@ -298,9 +306,9 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
   async listFiles(
     environment: string,
     path: string,
-    _context: AdapterContext,
+    context: AdapterContext,
   ): Promise<EnvironmentFileEntry[]> {
-    const box = await this.box(environment);
+    const box = await this.box(environment, context.signal);
     try {
       const entries = await box.files.list([WORKSPACE, path].filter(Boolean).join("/"));
       return entries.map((entry) => ({
@@ -320,10 +328,10 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
   async readFile(
     environment: string,
     path: string,
-    _context: AdapterContext,
+    context: AdapterContext,
     options: { maxBytes: number },
   ) {
-    const box = await this.box(environment);
+    const box = await this.box(environment, context.signal);
     const full = `${WORKSPACE}/${path}`;
     try {
       const info = await box.files.getInfo(full);
@@ -340,13 +348,8 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
     }
   }
 
-  async writeFile(
-    environment: string,
-    path: string,
-    content: Uint8Array,
-    _context: AdapterContext,
-  ) {
-    const box = await this.box(environment);
+  async writeFile(environment: string, path: string, content: Uint8Array, context: AdapterContext) {
+    const box = await this.box(environment, context.signal);
     try {
       await box.files.write(`${WORKSPACE}/${path}`, content.slice().buffer as ArrayBuffer);
     } catch (error) {
@@ -354,10 +357,12 @@ export class E2BEnvironmentSandbox implements EnvironmentSandboxProvider {
     }
   }
 
-  async destroy(environment: string, _context: AdapterContext) {
-    await this.sdk.kill(environment, this.key).catch((error: unknown) => {
-      const translated = translate(error, "The environment");
-      if (translated.code !== "not_found") throw translated;
-    });
+  async destroy(environment: string, context: AdapterContext) {
+    await this.sdk
+      .kill(environment, { ...this.key, signal: context.signal })
+      .catch((error: unknown) => {
+        const translated = translate(error, "The environment");
+        if (translated.code !== "not_found") throw translated;
+      });
   }
 }

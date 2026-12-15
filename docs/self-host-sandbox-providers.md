@@ -98,7 +98,10 @@ until `CADRE_ENVIRONMENT_PROVIDER` names a provider; off, every call answers 501
 | `fake` | nothing | In memory, for development and tests; refused in production. |
 
 Each environment belongs to one agent in one space. Changing calls take an
-idempotency key, so a retried call answers with its first result. Environments
-and snapshots expire after an hour, and the API releases expired ones at the
-provider every minute. An agent holds at most 64 at once. `network: "none"`
+idempotency key, so a retried call answers with its first result. A create,
+snapshot or fork that outlives its deadline keeps running and keeps its key: a
+retry answers with what it made once it finishes, and never makes more.
+Environments and snapshots expire after an hour, or when their agent is
+deleted, and the API releases expired ones at the provider every minute. An
+agent holds at most 64 at once. `network: "none"`
 runs with no network; `egress` allows outbound connections only.

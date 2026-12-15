@@ -494,6 +494,43 @@ conformance("Vercel Sandbox (offline SDK)", () => {
 });
 
 describe("E2B environments", () => {
+  it("passes the caller's signal to calls that reach what exists, never to calls that make something", async () => {
+    const cloud = fakeE2B();
+    const seen: Array<[string, AbortSignal | undefined]> = [];
+    const sdk = {
+      ...cloud.sdk,
+      create: (template: string, opts: Parameters<typeof cloud.sdk.create>[1]) => {
+        seen.push(["create", (opts as { signal?: AbortSignal }).signal]);
+        return cloud.sdk.create(template, opts);
+      },
+      connect: (id: string, opts: Parameters<typeof cloud.sdk.connect>[1]) => {
+        seen.push(["connect", opts.signal]);
+        return cloud.sdk.connect(id, opts);
+      },
+      kill: (id: string, opts: Parameters<typeof cloud.sdk.kill>[1]) => {
+        seen.push(["kill", opts.signal]);
+        return cloud.sdk.kill(id, opts);
+      },
+    };
+    const provider = new E2BEnvironmentSandbox({
+      apiKey: "e2b-test",
+      templates: { [`${IMAGE.ref}@${IMAGE.digest}`]: "toolchain-template" },
+      sdk,
+    });
+    const context = ctx();
+    const env = await provider.create(
+      { image: IMAGE, repository: REPO, network: "egress", ttlMs: 60_000 },
+      context,
+    );
+    await provider.readFile(env, "README.md", context, { maxBytes: 100 });
+    await provider.destroy(env, context);
+    expect(seen.filter(([call]) => call === "create").every(([, s]) => s === undefined)).toBe(true);
+    expect(seen.filter(([call]) => call !== "create").map(([, s]) => s)).toEqual(
+      expect.arrayContaining([context.signal]),
+    );
+    expect(seen.find(([call]) => call === "kill")?.[1]).toBe(context.signal);
+  });
+
   it("refuses an image the deployment has no template for, and starts nothing", async () => {
     const cloud = fakeE2B();
     const provider = new E2BEnvironmentSandbox({

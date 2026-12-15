@@ -25,7 +25,13 @@ const ctx = (): AdapterContext => ({
 const base64 = (value: string) => Buffer.from(value).toString("base64");
 const text = (value: string) => Buffer.from(value, "base64").toString();
 
-function setup(options: { capabilities?: EnvironmentCapabilities; maxLive?: number } = {}) {
+function setup(
+  options: {
+    capabilities?: EnvironmentCapabilities;
+    maxLive?: number;
+    operationDeadlineMs?: number;
+  } = {},
+) {
   const provider = new FakeEnvironmentSandbox(options.capabilities);
   const store = new MemoryEnvironmentStore();
   let clock = new Date("2026-12-14T00:00:00Z");
@@ -34,6 +40,7 @@ function setup(options: { capabilities?: EnvironmentCapabilities; maxLive?: numb
     store,
     maxLive: options.maxLive,
     now: () => clock,
+    operationDeadlineMs: options.operationDeadlineMs,
   });
   return {
     provider,
@@ -434,5 +441,96 @@ describe("the environment service", () => {
     expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "over" }, ctx()))).toBe(
       409,
     );
+  });
+
+  describe("a call that makes something and outlives its deadline", () => {
+    /** Holds the provider's create until `finish` is called, whatever the signal says, as an SDK may. */
+    function slowCreates(provider: FakeEnvironmentSandbox) {
+      const create = provider.create.bind(provider);
+      let calls = 0;
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      // The sandbox is made at the provider even though the caller's signal fired.
+      provider.create = async (request) => {
+        calls++;
+        await gate;
+        return create(request, ctx());
+      };
+      return { calls: () => calls, finish: () => release() };
+    }
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    it("records what the late work made, and answers a retry with it without making more", async () => {
+      const { provider, service, advance } = setup({ operationDeadlineMs: 20 });
+      const slow = slowCreates(provider);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        503,
+      );
+      // Still running: the retry neither waits forever nor makes another.
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        409,
+      );
+      slow.finish();
+      await settle();
+      const { environment } = await service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx());
+      expect(slow.calls()).toBe(1);
+      expect(provider.trees.size).toBe(1);
+      expect(
+        await status(
+          service.exec(
+            ADA,
+            { environmentId: environment.id, argv: ["true"], timeoutMs: 1_000 },
+            ctx(),
+          ),
+        ),
+      ).toBe(200);
+      // Tracked, so it is released when it expires.
+      advance(61 * 60_000);
+      expect(await service.reap(ctx())).toEqual({ reaped: 1, failed: 0 });
+      expect(provider.trees.size).toBe(0);
+    });
+
+    it("releases what a cancelled call made, and refuses its key", async () => {
+      const { provider, service } = setup();
+      const slow = slowCreates(provider);
+      const caller = new AbortController();
+      const pending = service.create(
+        ADA,
+        { spec: SPEC, idempotencyKey: "k" },
+        { ...ctx(), signal: caller.signal },
+      );
+      await vi.waitFor(() => expect(slow.calls()).toBe(1));
+      caller.abort();
+      expect(await status(pending)).toBe(503);
+      slow.finish();
+      await settle();
+      expect(provider.trees.size).toBe(1);
+      expect(await service.reap(ctx())).toEqual({ reaped: 1, failed: 0 });
+      expect(provider.trees.size).toBe(0);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        409,
+      );
+      expect(slow.calls()).toBe(1);
+    });
+
+    it("frees the key and the room when the late work fails", async () => {
+      const { provider, service } = setup({ operationDeadlineMs: 20, maxLive: 1 });
+      let fail: (error: Error) => void = () => {};
+      provider.create = () =>
+        new Promise<string>((_, reject) => {
+          fail = reject;
+        });
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        503,
+      );
+      fail(new Error("the provider fell over"));
+      await settle();
+      provider.create = FakeEnvironmentSandbox.prototype.create.bind(provider);
+      expect(await status(service.create(ADA, { spec: SPEC, idempotencyKey: "k" }, ctx()))).toBe(
+        200,
+      );
+    });
   });
 });
