@@ -1471,6 +1471,8 @@ model AdmetosOrgEnd {
   orgId   String
   reason  String
   endedAt DateTime @default(now()) @db.Timestamptz
+  /// The Cadre organizations it unlinked, so a later deletion still finds the memberships it granted.
+  organizationIds String[] @default([])
 
   @@id([issuer, orgId])
   @@map("admetos_org_ends")

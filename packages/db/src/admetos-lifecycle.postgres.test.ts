@@ -234,6 +234,25 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     expect(await refusal(externalAgentBot(prisma, agent))).toBe("elsewhere");
     expect(await prisma.session.count({ where: { userId: { in: [owner.id, ada.id] } } })).toBe(0);
     expect(await prisma.member.count({ where: { userId: ada.id } })).toBe(2);
+    // Deleted afterwards: the memberships it granted still end, though its links are already gone.
+    expect(
+      await applyExternalOrgEnd(prisma, event("com.admetos.accounts.organization.deleted"), {
+        issuer,
+        orgId,
+        kind: "organization_deleted",
+      }),
+    ).toBe("applied");
+    expect(
+      (
+        await prisma.member.findMany({
+          where: { userId: ada.id },
+          select: { organizationId: true },
+        })
+      ).map((m) => m.organizationId),
+    ).toEqual([ada.id]);
+    expect(
+      await prisma.member.count({ where: { userId: owner.id, organizationId: owner.id } }),
+    ).toBe(1);
     // A workspace Cadre holds nothing in asks nothing.
     expect(
       await applyExternalOrgEnd(prisma, event("com.admetos.accounts.installation.removed"), {

@@ -15,6 +15,7 @@ CREATE TABLE "admetos_org_ends" (
     "orgId" TEXT NOT NULL,
     "reason" TEXT NOT NULL,
     "endedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "organizationIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
 
     CONSTRAINT "admetos_org_ends_pkey" PRIMARY KEY ("issuer","orgId")
 );

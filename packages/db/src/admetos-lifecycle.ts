@@ -69,18 +69,28 @@ export async function applyExternalOrgEnd(
     if (!(await recordInboundEvent(tx, { orgId: change.orgId, ...event }))) return "duplicate";
     // Kept even when nothing is linked yet: a sign-in already under way must not link it afterwards.
     await lockOrgLink(tx, change);
-    await tx.admetosOrgEnd.upsert({
-      where: { issuer_orgId: { issuer: change.issuer, orgId: change.orgId } },
-      create: { issuer: change.issuer, orgId: change.orgId, reason: change.kind },
-      update: { reason: change.kind, endedAt: new Date() },
+    const key = { issuer_orgId: { issuer: change.issuer, orgId: change.orgId } };
+    // An earlier end (Cadre removed, then the workspace deleted) already unlinked its
+    // organizations; they are still this workspace's unless they linked elsewhere since.
+    const earlier = await tx.admetosOrgEnd.findUnique({
+      where: key,
+      select: { organizationIds: true },
     });
     const linked = { admetosIssuer: change.issuer, admetosOrgId: change.orgId };
     const organizations = await tx.organization.findMany({
-      where: linked,
+      where: {
+        OR: [linked, { id: { in: earlier?.organizationIds ?? [] }, admetosOrgId: null }],
+      },
       select: { id: true, members: { select: { userId: true } } },
     });
-    if (!organizations.length) return "nothing_linked";
     const organizationIds = organizations.map((org) => org.id);
+    const remembered = [...new Set([...(earlier?.organizationIds ?? []), ...organizationIds])];
+    await tx.admetosOrgEnd.upsert({
+      where: key,
+      create: { ...key.issuer_orgId, reason: change.kind, organizationIds: remembered },
+      update: { reason: change.kind, endedAt: new Date(), organizationIds: remembered },
+    });
+    if (!organizations.length) return "nothing_linked";
     const userIds = [...new Set(organizations.flatMap((org) => org.members.map((m) => m.userId)))];
     const bots = await tx.bot.findMany({
       where: {
