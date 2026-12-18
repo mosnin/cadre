@@ -1476,6 +1476,17 @@ model AdmetosOrgEnd {
   @@map("admetos_org_ends")
 }
 
+/// A person who deleted their Admetos account, kept even when Cadre held no copy of them yet,
+/// so a sign-in already under way is refused and its copy erased.
+model AdmetosErasedAccount {
+  providerId String
+  accountId  String
+  erasedAt   DateTime @default(now()) @db.Timestamptz
+
+  @@id([providerId, accountId])
+  @@map("admetos_erased_accounts")
+}
+
 /// Disposable, forkable environments an agent runs on the deployment's hosted
 /// sandbox provider (environments and their snapshots), for search across forks.
 model SandboxEnvironment {

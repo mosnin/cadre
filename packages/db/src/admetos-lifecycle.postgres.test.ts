@@ -6,6 +6,7 @@ import {
   resolveExternalPerson,
 } from "./admetos-agents.js";
 import {
+  admitAccountSignIn,
   admitOrgSignIn,
   applyExternalOrgEnd,
   applyExternalPersonErasure,
@@ -43,6 +44,7 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     await prisma.admetosRetiredSigningKey.deleteMany({ where: { kid: `kid-${suffix}` } });
     await prisma.admetosOrgEnd.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.admetosAgentBlock.deleteMany({ where: { orgId: { in: orgIds } } });
+    await prisma.admetosErasedAccount.deleteMany({ where: { accountId: { contains: suffix } } });
     await prisma.adminAudit.deleteMany({
       where: { requestId: { startsWith: "admetos:" }, reason: { contains: String(process.pid) } },
     });
@@ -352,6 +354,37 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     expect(
       (await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } })).admetosPauseReason,
     ).toBe("revoked");
+  });
+
+  it("a sign-in already under way when the person was erased opens nothing and keeps no copy", async () => {
+    const orgId = orgs.erased;
+    const late = { issuer, orgId, providerId: "admetos", accountId: `sub-late-${suffix}` };
+    const erased = event("com.admetos.accounts.person.erased");
+    expect(await applyExternalPersonErasure(prisma, erased, late)).toBe("no_person");
+    // The callback finishes afterwards and creates the person's copy.
+    const { id } = await person("late", orgId);
+    const admit = (accountId: string) =>
+      prisma.$transaction((tx) => admitAccountSignIn(tx, { providerId: "admetos", accountId }));
+    expect(await admit(late.accountId)).toBe(false);
+    expect(
+      await prisma.user.findUniqueOrThrow({
+        where: { id },
+        select: { name: true, email: true, suspendedAt: true },
+      }),
+    ).toEqual({
+      name: ERASED_PERSON_NAME,
+      email: `erased-${id}@erased.invalid`,
+      suspendedAt: expect.any(Date),
+    });
+    expect(
+      await prisma.account.findFirstOrThrow({
+        where: { userId: id },
+        select: { idToken: true, refreshToken: true },
+      }),
+    ).toEqual({ idToken: null, refreshToken: null });
+    // Anyone else signs in as usual.
+    const other = await person("not-erased", orgId);
+    expect(await admit(other.external.accountId)).toBe(true);
   });
 
   it("a retired signing key is refused from the first delivery on", async () => {

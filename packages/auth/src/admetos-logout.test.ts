@@ -230,6 +230,7 @@ function fixture() {
         db.marks.set(markKey(args.where.issuer_orgId_accountId), args.update.version);
       },
     },
+    admetosErasedAccount: { findUnique: async () => null },
     // admetos_org_ends, keyed "issuer orgId".
     orgEnds: new Map<string, Date>(),
     admetosOrgEnd: {

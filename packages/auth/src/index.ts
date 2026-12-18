@@ -1,6 +1,7 @@
 import type { TransactionalEmail, TransactionalEmailProvider } from "@cadre/adapter-kit";
 import { emailAllowed, parseAllowlist, signupPolicyFromEnv } from "@cadre/core";
 import {
+  admitAccountSignIn,
   admitMembershipChange,
   admitOrgSignIn,
   bootstrapUserSpace,
@@ -317,6 +318,15 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               const orgId = admetosOrgId(account?.idToken);
               const issuer = env.admetosOAuth.issuer;
               const admitted = await prisma.$transaction(async (tx) => {
+                // A person Admetos erased opens nothing; a copy this sign-in made is erased.
+                if (
+                  account &&
+                  !(await admitAccountSignIn(tx, {
+                    providerId: ADMETOS_PROVIDER_ID,
+                    accountId: account.accountId,
+                  }))
+                )
+                  return "erased";
                 // A token issued before the org was deleted or removed Cadre links nothing.
                 if (
                   orgId &&
@@ -349,6 +359,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 });
                 return true;
               });
+              if (admitted === "erased")
+                throw new APIError("FORBIDDEN", { message: "This account is suspended." });
               if (!admitted)
                 throw new APIError("FORBIDDEN", {
                   message: "Your organization membership changed. Sign in again.",

@@ -161,67 +161,120 @@ export async function applyExternalPersonErasure(
 ): Promise<AppliedLifecycleEvent> {
   return prisma.$transaction(async (tx) => {
     if (!(await recordInboundEvent(tx, { orgId: person.orgId, ...event }))) return "duplicate";
-    const account = await tx.account.findFirst({
-      where: { providerId: person.providerId, accountId: person.accountId },
-      select: { userId: true, user: { select: { email: true } } },
+    // Kept even when there is no copy yet: a sign-in already under way is refused and erased.
+    await lockAccount(tx, person);
+    await tx.admetosErasedAccount.createMany({
+      data: { providerId: person.providerId, accountId: person.accountId },
+      skipDuplicates: true,
     });
-    if (!account) return "no_person";
-    const { userId } = account;
-    const email = account.user.email;
-    const linked = { admetosIssuer: person.issuer, admetosOrgId: person.orgId };
-    const memberships = await tx.member.deleteMany({
-      where: { userId, role: { not: "owner" }, organization: linked },
+    const erased = await erasePerson(tx, person, {
+      admetosIssuer: person.issuer,
+      admetosOrgId: person.orgId,
     });
+    if (!erased) return "no_person";
+    await audit(tx, {
+      action: "external.person.erased",
+      targetId: erased.userId,
+      orgId: person.orgId,
+      eventId: event.eventId,
+      reason: `${event.type} for ${person.orgId}: ${erased.counts}`,
+    });
+    return "applied";
+  });
+}
+
+/**
+ * Whether a sign-in through the provider may open a session for this account:
+ * not once the provider erased the person. A copy the sign-in created after
+ * the erasure is erased here. The same lock as applyExternalPersonErasure
+ * orders the two. Call inside a transaction, after the account exists.
+ */
+export async function admitAccountSignIn(
+  tx: Prisma.TransactionClient,
+  account: { providerId: string; accountId: string },
+): Promise<boolean> {
+  await lockAccount(tx, account);
+  const erased = await tx.admetosErasedAccount.findUnique({
+    where: { providerId_accountId: account },
+    select: { erasedAt: true },
+  });
+  if (!erased) return true;
+  await erasePerson(tx, account, null);
+  return false;
+}
+
+async function lockAccount(
+  tx: Prisma.TransactionClient,
+  account: { providerId: string; accountId: string },
+) {
+  const lock = JSON.stringify(["account", account.providerId, account.accountId]);
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))) AS locked`;
+}
+
+/** Erase Cadre's copy of a person; null when there is none. `linked` names the provider org whose grants end. */
+async function erasePerson(
+  tx: Prisma.TransactionClient,
+  person: { providerId: string; accountId: string },
+  linked: { admetosIssuer: string; admetosOrgId: string } | null,
+): Promise<{ userId: string; counts: string } | null> {
+  const account = await tx.account.findFirst({
+    where: { providerId: person.providerId, accountId: person.accountId },
+    select: { userId: true, user: { select: { email: true } } },
+  });
+  if (!account) return null;
+  const { userId } = account;
+  const email = account.user.email;
+  const memberships = linked
+    ? await tx.member.deleteMany({
+        where: { userId, role: { not: "owner" }, organization: linked },
+      })
+    : { count: 0 };
+  if (linked)
     await tx.organization.updateMany({
       where: { ...linked, members: { some: { userId, role: "owner" } } },
       data: { admetosIssuer: null, admetosOrgId: null, admetosOrgRole: null },
     });
-    const invitations = await tx.invitation.deleteMany({
-      where: { email: { equals: email, mode: "insensitive" } },
-    });
-    await tx.verification.deleteMany({ where: { identifier: { contains: email } } });
-    const sessions = await tx.session.deleteMany({ where: { userId } });
-    // Every other way in goes. The provider's link stays, emptied of what it held,
-    // so the next org's event finds them and a late token resolves to a suspended account.
-    const accounts = await tx.account.deleteMany({
-      where: { userId, NOT: { providerId: person.providerId, accountId: person.accountId } },
-    });
-    await tx.account.updateMany({
-      where: { userId, providerId: person.providerId, accountId: person.accountId },
-      data: {
-        idToken: null,
-        accessToken: null,
-        refreshToken: null,
-        accessTokenExpiresAt: null,
-        refreshTokenExpiresAt: null,
-        scope: null,
-        password: null,
-      },
-    });
-    const user = await tx.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { suspendedAt: true },
-    });
-    await tx.user.update({
-      where: { id: userId },
-      data: {
-        name: ERASED_PERSON_NAME,
-        // Unique and undeliverable (RFC 2606), so nothing reaches them or collides.
-        email: `erased-${userId}@erased.invalid`,
-        emailVerified: false,
-        image: null,
-        suspendedAt: user.suspendedAt ?? new Date(),
-      },
-    });
-    await audit(tx, {
-      action: "external.person.erased",
-      targetId: userId,
-      orgId: person.orgId,
-      eventId: event.eventId,
-      reason: `${event.type} for ${person.orgId}: other accounts ${accounts.count}, sessions ${sessions.count}, memberships ${memberships.count}, invitations ${invitations.count}`,
-    });
-    return "applied";
+  const invitations = await tx.invitation.deleteMany({
+    where: { email: { equals: email, mode: "insensitive" } },
   });
+  await tx.verification.deleteMany({ where: { identifier: { contains: email } } });
+  const sessions = await tx.session.deleteMany({ where: { userId } });
+  // Every other way in goes. The provider's link stays, emptied of what it held,
+  // so the next org's event finds them and a late token resolves to a suspended account.
+  const accounts = await tx.account.deleteMany({
+    where: { userId, NOT: { providerId: person.providerId, accountId: person.accountId } },
+  });
+  await tx.account.updateMany({
+    where: { userId, providerId: person.providerId, accountId: person.accountId },
+    data: {
+      idToken: null,
+      accessToken: null,
+      refreshToken: null,
+      accessTokenExpiresAt: null,
+      refreshTokenExpiresAt: null,
+      scope: null,
+      password: null,
+    },
+  });
+  const user = await tx.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { suspendedAt: true },
+  });
+  await tx.user.update({
+    where: { id: userId },
+    data: {
+      name: ERASED_PERSON_NAME,
+      // Unique and undeliverable (RFC 2606), so nothing reaches them or collides.
+      email: `erased-${userId}@erased.invalid`,
+      emailVerified: false,
+      image: null,
+      suspendedAt: user.suspendedAt ?? new Date(),
+    },
+  });
+  return {
+    userId,
+    counts: `other accounts ${accounts.count}, sessions ${sessions.count}, memberships ${memberships.count}, invitations ${invitations.count}`,
+  };
 }
 
 /**
