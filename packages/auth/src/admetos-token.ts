@@ -117,7 +117,9 @@ export function createAdmetosTokenVerifier(
     } catch {
       throw invalid();
     }
-    if (typeof kid === "string" && (await isRetired(kid))) throw invalid();
+    // Every Admetos key has an id. A token without one could be checked against a retired key
+    // the cached set still holds, so it is refused rather than matched by algorithm alone.
+    if (typeof kid !== "string" || kid.length === 0 || (await isRetired(kid))) throw invalid();
     const payload = await verify(token, false);
     if (
       typeof payload.exp !== "number" ||

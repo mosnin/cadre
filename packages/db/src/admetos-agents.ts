@@ -109,6 +109,8 @@ export async function externalAgentBot(
 ): Promise<ExternalAgentBot> {
   const existing = await findAgentBot(prisma, agent);
   if (existing) return existing;
+  // A deleted or revoked agent is never provisioned, whatever order the event and its token arrive in.
+  if (await isAgentBlocked(prisma, agent)) throw removedInAdmetos();
   const home = await prisma.organization.findFirst({
     where: { ...linkedTo(agent.issuer, agent.orgId), admetosOrgRole: "owner" },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -148,7 +150,32 @@ export async function externalAgentBot(
   }
   const created = await findAgentBot(prisma, agent);
   if (!created) throw new Error("Agent bot was not provisioned");
+  // The event may have landed between the check above and the bot's creation.
+  if (await isAgentBlocked(prisma, agent)) {
+    await prisma.$transaction(async (tx) => {
+      await tx.bot.update({
+        where: { id: created.botId },
+        data: { admetosPausedAt: new Date(), admetosPauseReason: "revoked" },
+      });
+      await cancelBotRuns(tx, created.botId);
+    });
+    throw removedInAdmetos();
+  }
   return provisioned ? { ...created, provisioned } : created;
+}
+
+async function isAgentBlocked(prisma: PrismaClient, agent: ExternalAgent): Promise<boolean> {
+  const block = await prisma.admetosAgentBlock.findUnique({
+    where: {
+      issuer_agentId_orgId: { issuer: agent.issuer, agentId: agent.agentId, orgId: agent.orgId },
+    },
+    select: { reason: true },
+  });
+  return block !== null;
+}
+
+function removedInAdmetos() {
+  return new ExternalAgentRefusal("removed", "This agent was removed in Admetos.");
 }
 
 async function findAgentBot(
@@ -214,7 +241,8 @@ export type AppliedAgentEvent = "applied" | "duplicate" | "no_bot";
  * delivery is recorded in the same transaction, so a redelivery is a no-op.
  * Stopped or deleted, the bot is paused and its active runs are cancelled at
  * once. A deleted or revoked agent stays paused for good (its reason is not
- * downgraded).
+ * downgraded), and is recorded even when no bot exists yet, so it is never
+ * provisioned afterwards.
  * Reactivation is not an event here: Cadre may have reasons of its own, so a
  * person resumes the bot.
  */
@@ -226,6 +254,16 @@ export async function applyExternalAgentEvent(
   return prisma.$transaction(async (tx) => {
     if (!(await recordInboundEvent(tx, event))) return "duplicate";
     if (!change) return "no_bot";
+    if (LASTING_PAUSES.includes(change.kind))
+      await tx.admetosAgentBlock.createMany({
+        data: {
+          issuer: event.issuer,
+          agentId: change.agentId,
+          orgId: event.orgId,
+          reason: change.kind,
+        },
+        skipDuplicates: true,
+      });
     const bot = await tx.bot.findFirst({
       where: {
         admetosIssuer: event.issuer,

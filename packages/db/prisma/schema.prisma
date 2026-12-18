@@ -1451,6 +1451,19 @@ model AdmetosRetiredSigningKey {
   @@map("admetos_retired_signing_keys")
 }
 
+/// An agent its authority deleted or revoked in an Admetos org, kept even when no bot was
+/// provisioned yet, so a token issued before the event cannot provision one afterwards.
+model AdmetosAgentBlock {
+  issuer    String
+  agentId   String
+  orgId     String
+  reason    String
+  blockedAt DateTime @default(now()) @db.Timestamptz
+
+  @@id([issuer, agentId, orgId])
+  @@map("admetos_agent_blocks")
+}
+
 /// Disposable, forkable environments an agent runs on the deployment's hosted
 /// sandbox provider (environments and their snapshots), for search across forks.
 model SandboxEnvironment {
