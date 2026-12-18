@@ -67,6 +67,26 @@ describe("Admetos app manifest", () => {
           filter: "com.admetos.accounts.member.role_changed",
           endpoint: "https://cadre.example.com/api/admetos/events",
         },
+        {
+          filter: "com.admetos.accounts.organization.deleted",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+        {
+          filter: "com.admetos.accounts.installation.removed",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+        {
+          filter: "com.admetos.accounts.agent.revoked",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+        {
+          filter: "com.admetos.accounts.person.erased",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
+        {
+          filter: "com.admetos.accounts.signing_key.retired",
+          endpoint: "https://cadre.example.com/api/admetos/events",
+        },
       ],
     });
     expect(manifest.objects.map((o) => [o.kind, o.is, o.url])).toEqual([

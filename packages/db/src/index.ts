@@ -1,4 +1,5 @@
 export * from "./admetos-agents.js";
+export * from "./admetos-lifecycle.js";
 export * from "./admetos-members.js";
 export * from "./admetos-objects.js";
 export * from "./admetos-outbox.js";

@@ -1,7 +1,9 @@
 import type { TransactionalEmail, TransactionalEmailProvider } from "@cadre/adapter-kit";
 import { emailAllowed, parseAllowlist, signupPolicyFromEnv } from "@cadre/core";
 import {
+  admitAccountSignIn,
   admitMembershipChange,
+  admitOrgSignIn,
   bootstrapUserSpace,
   type PrismaClient,
   personalOrganizationSlug,
@@ -20,6 +22,8 @@ import {
 } from "./admetos.js";
 import {
   admetosBackchannelLogout,
+  admetosIssuedAt,
+  admetosKeyTrusted,
   admetosOrgId,
   admetosOrgMembershipVersion,
   admetosOrgRole,
@@ -294,27 +298,60 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       session: {
         create: {
           before: async (session, ctx) => {
+            const admetosCallback = Boolean(
+              env.admetosOAuth &&
+                ctx?.path?.startsWith("/callback/") &&
+                ctx.params?.id === ADMETOS_PROVIDER_ID,
+            );
+            // The callback stored this sign-in's verified ID token just before opening the session.
+            const account = admetosCallback
+              ? await prisma.account.findFirst({
+                  where: { userId: session.userId, providerId: ADMETOS_PROVIDER_ID },
+                  select: { idToken: true, accountId: true },
+                })
+              : null;
+            // A callback that finished after the person was erased has just written fresh
+            // tokens onto the emptied link. Erase them before refusing, whatever else holds.
+            if (
+              account &&
+              !(await prisma.$transaction((tx) =>
+                admitAccountSignIn(tx, {
+                  providerId: ADMETOS_PROVIDER_ID,
+                  accountId: account.accountId,
+                }),
+              ))
+            )
+              throw new APIError("FORBIDDEN", { message: "This account is suspended." });
             const user = await prisma.user.findUnique({
               where: { id: session.userId },
               select: { suspendedAt: true },
             });
             if (!user || user.suspendedAt)
               throw new APIError("FORBIDDEN", { message: "This account is suspended." });
-            if (
-              env.admetosOAuth &&
-              ctx?.path?.startsWith("/callback/") &&
-              ctx.params?.id === ADMETOS_PROVIDER_ID
-            ) {
-              // The callback stored this sign-in's verified ID token just before opening the session.
-              const account = await prisma.account.findFirst({
-                where: { userId: session.userId, providerId: ADMETOS_PROVIDER_ID },
-                select: { idToken: true, accountId: true },
-              });
+            if (env.admetosOAuth && admetosCallback) {
+              // An ID token signed by a key Accounts retired opens nothing.
+              if (!(await admetosKeyTrusted(prisma, env.admetosOAuth, account?.idToken)))
+                throw new APIError("FORBIDDEN", { message: "Sign in again." });
               // Link the account's personal organization to the Admetos org this sign-in chose,
               // so its events publish there when the event bus is configured.
               const orgId = admetosOrgId(account?.idToken);
               const issuer = env.admetosOAuth.issuer;
               const admitted = await prisma.$transaction(async (tx) => {
+                // A person Admetos erased opens nothing; a copy this sign-in made is erased.
+                if (
+                  account &&
+                  !(await admitAccountSignIn(tx, {
+                    providerId: ADMETOS_PROVIDER_ID,
+                    accountId: account.accountId,
+                  }))
+                )
+                  return "erased";
+                // A token issued before the org was deleted or removed Cadre links nothing.
+                if (
+                  orgId &&
+                  !(await admitOrgSignIn(tx, { issuer, orgId }, admetosIssuedAt(account?.idToken)))
+                )
+                  return false;
                 // A token issued before the newest membership change Cadre applied
                 // (a removal, a demotion) links nothing and opens no session.
                 if (
@@ -341,6 +378,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 });
                 return true;
               });
+              if (admitted === "erased")
+                throw new APIError("FORBIDDEN", { message: "This account is suspended." });
               if (!admitted)
                 throw new APIError("FORBIDDEN", {
                   message: "Your organization membership changed. Sign in again.",

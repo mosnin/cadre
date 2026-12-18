@@ -2,8 +2,14 @@ import { membershipChangeApplies, readMembershipVersion } from "@cadre/adapter-k
 import { describe, expect, it, vi } from "vitest";
 import { AdmetosTokenCache } from "./admetos-bus.js";
 import {
+  ACCOUNTS_AGENT_REVOKED,
+  ACCOUNTS_INSTALLATION_REMOVED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_ORGANIZATION_DELETED,
+  ACCOUNTS_PERSON_ERASED,
+  ACCOUNTS_SIGNING_KEY_RETIRED,
+  ADMETOS_CONSUMED_EVENTS,
   type AdmetosConsumerConfig,
   type AdmetosInboundEnvelope,
   type AdmetosSubscriptionStore,
@@ -169,15 +175,24 @@ describe("one delivery", () => {
     });
     const apply = vi.fn().mockResolvedValue("applied");
     const applyMember = vi.fn().mockResolvedValue("applied");
+    const applyOrgEnd = vi.fn().mockResolvedValue("applied");
+    const applyErasure = vi.fn().mockResolvedValue("applied");
+    const applyKeyRetired = vi.fn().mockResolvedValue("applied");
     return {
       store,
       apply,
       applyMember,
+      applyOrgEnd,
+      applyErasure,
+      applyKeyRetired,
       deps: {
         config,
         store,
         applyAgent: apply,
         applyMember,
+        applyOrgEnd,
+        applyErasure,
+        applyKeyRetired,
         personAccount: (subject: string) => ({
           providerId: "admetos",
           accountId: `hash-${subject}`,
@@ -310,6 +325,133 @@ describe("one delivery", () => {
     for (const bad of [0, -1, 1.5, "7", null, Number.MAX_SAFE_INTEGER + 1])
       expect(await at(bad)).not.toHaveProperty("membershipVersion");
   });
+  const signed = async (deps: Parameters<typeof handleAdmetosDelivery>[2], body: string) =>
+    handleAdmetosDelivery(body, signAdmetosDelivery("whsec_1", body, 1000), deps);
+  it("ends a deleted workspace's access, and Cadre's own removal from it", async () => {
+    const { deps, applyOrgEnd, apply, applyMember } = setup();
+    const deleted = envelope({
+      id: "evt_d1",
+      type: ACCOUNTS_ORGANIZATION_DELETED,
+      subject: "urn:admetos:accounts:organization:org_1",
+      data: { org: "org_1", by: "usr_owner" },
+    });
+    expect(await signed(deps, deleted)).toEqual({ status: 200, result: "applied" });
+    expect(applyOrgEnd).toHaveBeenLastCalledWith(
+      { eventId: "evt_d1", type: ACCOUNTS_ORGANIZATION_DELETED },
+      { issuer: config.issuer, orgId: "org_1", kind: "organization_deleted" },
+    );
+    const uninstalled = envelope({
+      id: "evt_u1",
+      type: ACCOUNTS_INSTALLATION_REMOVED,
+      data: { org: "org_1", appId: "cadre", installationId: "ins_1", by: "usr_owner" },
+    });
+    expect(await signed(deps, uninstalled)).toEqual({ status: 200, result: "applied" });
+    expect(applyOrgEnd).toHaveBeenLastCalledWith(
+      { eventId: "evt_u1", type: ACCOUNTS_INSTALLATION_REMOVED },
+      { issuer: config.issuer, orgId: "org_1", kind: "installation_removed" },
+    );
+    expect(apply).not.toHaveBeenCalled();
+    expect(applyMember).not.toHaveBeenCalled();
+  });
+  it("ignores another app's removal and a workspace event naming another org", async () => {
+    const { deps, applyOrgEnd } = setup();
+    for (const body of [
+      envelope({
+        type: ACCOUNTS_INSTALLATION_REMOVED,
+        data: { org: "org_1", appId: "cadre-legacy", installationId: "ins_1", by: "usr_owner" },
+      }),
+      envelope({
+        type: ACCOUNTS_INSTALLATION_REMOVED,
+        data: { org: "org_1", appId: "podium", installationId: "ins_1", by: "usr_owner" },
+      }),
+      envelope({
+        type: ACCOUNTS_INSTALLATION_REMOVED,
+        data: { org: "org_2", appId: "cadre", installationId: "ins_1", by: "usr_owner" },
+      }),
+      envelope({ type: ACCOUNTS_ORGANIZATION_DELETED, data: { org: "org_2", by: "usr_owner" } }),
+    ])
+      expect(await signed(deps, body)).toEqual({ status: 200, result: "ignored" });
+    expect(applyOrgEnd).not.toHaveBeenCalled();
+  });
+  it("pauses an agent Accounts revoked, and only that agent in this org", async () => {
+    const { deps, apply } = setup();
+    const revoked = envelope({
+      id: "evt_r1",
+      type: ACCOUNTS_AGENT_REVOKED,
+      subject: "urn:admetos:accounts:agent:agt_abcdefgh12",
+      data: { org: "org_1", agentId: "agt_abcdefgh12", by: "usr_operator" },
+    });
+    expect(await signed(deps, revoked)).toEqual({ status: 200, result: "applied" });
+    expect(apply).toHaveBeenCalledWith(
+      { issuer: config.issuer, orgId: "org_1", eventId: "evt_r1", type: ACCOUNTS_AGENT_REVOKED },
+      { agentId: "agt_abcdefgh12", kind: "revoked" },
+    );
+    apply.mockClear();
+    for (const data of [
+      { org: "org_2", agentId: "agt_abcdefgh12", by: "usr_operator" },
+      { org: "org_1", agentId: "did:web:x", by: "usr_operator" },
+    ])
+      expect(await signed(deps, envelope({ type: ACCOUNTS_AGENT_REVOKED, data }))).toEqual({
+        status: 200,
+        result: "ignored",
+      });
+    const otherSubject = envelope({
+      type: ACCOUNTS_AGENT_REVOKED,
+      subject: "urn:admetos:accounts:agent:agt_someoneelse1",
+      data: { org: "org_1", agentId: "agt_abcdefgh12", by: "usr_operator" },
+    });
+    expect(await signed(deps, otherSubject)).toEqual({ status: 200, result: "ignored" });
+    expect(apply).not.toHaveBeenCalled();
+  });
+  it("erases a person Accounts erased, as the account linked at sign-in", async () => {
+    const { deps, applyErasure } = setup();
+    const erased = envelope({
+      id: "evt_e1",
+      type: ACCOUNTS_PERSON_ERASED,
+      subject: "urn:admetos:accounts:person:usr_ada",
+      data: { org: "org_1", userId: "usr_ada", by: "usr_ada", membershipVersion: 3 },
+    });
+    expect(await signed(deps, erased)).toEqual({ status: 200, result: "applied" });
+    expect(applyErasure).toHaveBeenCalledWith(
+      { eventId: "evt_e1", type: ACCOUNTS_PERSON_ERASED },
+      { issuer: config.issuer, orgId: "org_1", providerId: "admetos", accountId: "hash-usr_ada" },
+    );
+    applyErasure.mockClear();
+    for (const over of [
+      { data: { org: "org_2", userId: "usr_ada", by: "usr_ada" } },
+      { data: { org: "org_1", userId: "../x", by: "usr_ada" } },
+      {
+        subject: "urn:admetos:accounts:person:usr_other",
+        data: { org: "org_1", userId: "usr_ada", by: "usr_ada" },
+      },
+    ])
+      expect(await signed(deps, envelope({ type: ACCOUNTS_PERSON_ERASED, ...over }))).toEqual({
+        status: 200,
+        result: "ignored",
+      });
+    expect(applyErasure).not.toHaveBeenCalled();
+  });
+  it("records a retired signing key for the issuer", async () => {
+    const { deps, applyKeyRetired } = setup();
+    const retired = envelope({
+      id: "evt_k1",
+      type: ACCOUNTS_SIGNING_KEY_RETIRED,
+      subject: "urn:admetos:accounts:signing_key:key_1",
+      data: { kid: "key_1" },
+    });
+    expect(await signed(deps, retired)).toEqual({ status: 200, result: "applied" });
+    expect(applyKeyRetired).toHaveBeenCalledWith(
+      { orgId: "org_1", eventId: "evt_k1", type: ACCOUNTS_SIGNING_KEY_RETIRED },
+      { issuer: config.issuer, kid: "key_1" },
+    );
+    applyKeyRetired.mockClear();
+    for (const data of [{}, { kid: "" }, { kid: "has space" }, { kid: 7 }])
+      expect(await signed(deps, envelope({ type: ACCOUNTS_SIGNING_KEY_RETIRED, data }))).toEqual({
+        status: 200,
+        result: "ignored",
+      });
+    expect(applyKeyRetired).not.toHaveBeenCalled();
+  });
   it("acknowledges a verified event it does not consume", async () => {
     const { deps, apply } = setup();
     const body = envelope({ type: "com.admetos.govern.policy.changed" });
@@ -353,15 +495,10 @@ describe("subscription reconciliation", () => {
     expect(result).toEqual({
       ok: true,
       kept: [],
-      created: ["sub_new1", "sub_new2", "sub_new3", "sub_new4"],
+      created: ADMETOS_CONSUMED_EVENTS.map((_, i) => `sub_new${i + 1}`),
       removed: [],
     });
-    expect(store.rows.map((r) => r.filter)).toEqual([
-      GOVERN_AGENT_STATUS_CHANGED,
-      GOVERN_AGENT_DELETED,
-      ACCOUNTS_MEMBER_REMOVED,
-      ACCOUNTS_MEMBER_ROLE_CHANGED,
-    ]);
+    expect(store.rows.map((r) => r.filter)).toEqual([...ADMETOS_CONSUMED_EVENTS]);
     expect(
       openAdmetosSecret(key, store.rows[0]!.sealedSecret, admetosSecretAad("org_1", "sub_new1")),
     ).toBe("whsec_sub_new1");
@@ -371,7 +508,7 @@ describe("subscription reconciliation", () => {
     // A second pass changes nothing.
     expect(await ensureAdmetosSubscriptions("org_1", config, store, network.deps)).toEqual({
       ok: true,
-      kept: ["sub_new1", "sub_new2", "sub_new3", "sub_new4"],
+      kept: ADMETOS_CONSUMED_EVENTS.map((_, i) => `sub_new${i + 1}`),
       created: [],
       removed: [],
     });
@@ -386,7 +523,7 @@ describe("subscription reconciliation", () => {
     expect(network.calls.some((c) => c.method === "DELETE" && c.url.endsWith("/sub_lost"))).toBe(
       true,
     );
-    expect(store.rows).toHaveLength(4);
+    expect(store.rows).toHaveLength(ADMETOS_CONSUMED_EVENTS.length);
   });
   it("reports a refused installation without subscribing", async () => {
     const store = memoryStore();

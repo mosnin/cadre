@@ -31,6 +31,9 @@ describePostgres("Admetos agents and people (PostgreSQL)", () => {
     if (!prisma) return;
     await prisma.admetosEventOutbox.deleteMany({ where: { spaceId: { in: [home, elsewhere] } } });
     await prisma.admetosInboundEvent.deleteMany({ where: { orgId } });
+    await prisma.admetosAgentBlock.deleteMany({
+      where: { issuer, orgId: { in: [orgId, "org_other"] } },
+    });
     await prisma.organization.deleteMany({ where: { id: { in: [home, elsewhere] } } });
     await prisma.user.deleteMany({ where: { id: { in: [owner, member] } } });
     await close();
@@ -186,5 +189,39 @@ describePostgres("Admetos agents and people (PostgreSQL)", () => {
     expect(
       (await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } })).admetosPauseReason,
     ).toBe("deleted");
+  });
+
+  it("never provisions an agent revoked before its first call, and only its own org can revoke it", async () => {
+    const early = { ...agent, agentId: `agt_${process.pid}early` };
+    const event = {
+      issuer,
+      orgId,
+      eventId: `evt-early-${suffix}`,
+      type: "com.admetos.accounts.agent.revoked",
+    };
+    const revoked = { agentId: early.agentId, kind: "revoked" as const };
+    expect(await applyExternalAgentEvent(prisma, event, revoked)).toBe("no_bot");
+    await expect(externalAgentBot(prisma, early)).rejects.toMatchObject({ reason: "removed" });
+    expect(await prisma.bot.count({ where: { admetosAgentId: early.agentId } })).toBe(0);
+
+    // A revocation in another org does not stop this org's agent of the same id.
+    const other = { ...agent, agentId: `agt_${process.pid}other` };
+    await applyExternalAgentEvent(
+      prisma,
+      { ...event, orgId: "org_other", eventId: `evt-other-early-${suffix}` },
+      { agentId: other.agentId, kind: "revoked" },
+    );
+    const provisioned = await externalAgentBot(prisma, other);
+    expect(provisioned).toMatchObject({ provisioned: true });
+
+    // Revoked once its bot exists: refused, and the owner resuming the bot does not lift it.
+    await applyExternalAgentEvent(
+      prisma,
+      { ...event, eventId: `evt-other-own-${suffix}` },
+      { agentId: other.agentId, kind: "revoked" },
+    );
+    const ownerActor = { spaceId: home, userId: owner, email: "", isDeploymentOwner: false };
+    expect(await resumeExternalAgentBot(prisma, ownerActor, provisioned.botId)).toBe(false);
+    await expect(externalAgentBot(prisma, other)).rejects.toMatchObject({ reason: "removed" });
   });
 });

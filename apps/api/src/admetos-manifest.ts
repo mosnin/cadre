@@ -27,7 +27,7 @@ export const ADMETOS_MANIFEST_PATH = "/.well-known/admetos-app.json";
  * the MCP endpoint (which takes person and agent tokens for Cadre's audience)
  * with what each of its tools does (admetos-tool-policy.ts),
  * the agent scopes (read only), the events it publishes, the Govern agent and
- * Accounts membership events it consumes, and the records its events name, each opened through
+ * Accounts membership and lifecycle events it consumes, and the records its events name, each opened through
  * /api/admetos/o on the auth origin.
  * Returns null when any origin is not HTTPS, which the manifest requires.
  */

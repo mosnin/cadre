@@ -128,6 +128,31 @@ describe("Admetos agent tokens", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("refuses a token signed by a retired key at once, though the cached keys still hold it", async () => {
+    const retired = new Set<string>();
+    const isRetired = vi.fn(async (kid: string) => retired.has(kid));
+    const verify = createAdmetosTokenVerifier(config, issuer(), isRetired);
+    const token = await sign();
+    await expect(verify(token)).resolves.toMatchObject({ kind: "agent" });
+    retired.add("k1");
+    await expect(verify(token)).rejects.toMatchObject({ status: 401, message: "Invalid token" });
+    expect(isRetired).toHaveBeenLastCalledWith("k1");
+  });
+
+  it("refuses a token without a key id, so a retired key cannot sign around the check", async () => {
+    const verify = createAdmetosTokenVerifier(config, issuer());
+    const iat = Math.floor(Date.now() / 1000);
+    const token = await new SignJWT({ jti: "jti-12345678", ...agentClaims })
+      .setProtectedHeader({ alg: "ES256", typ: "at+jwt" })
+      .setIssuer(config.issuer)
+      .setAudience(ADMETOS_APP_AUDIENCE)
+      .setSubject("agent:agt_0123456789")
+      .setIssuedAt(iat)
+      .setExpirationTime(iat + 300)
+      .sign(key);
+    await expect(verify(token)).rejects.toMatchObject({ status: 401, message: "Invalid token" });
+  });
+
   it("answers 503 when the issuer is unreachable, then recovers", async () => {
     const fetcher = issuer();
     fetcher.mockResolvedValueOnce(new Response("down", { status: 502 }));

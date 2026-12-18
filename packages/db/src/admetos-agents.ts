@@ -107,6 +107,9 @@ export async function externalAgentBot(
   prisma: PrismaClient,
   agent: ExternalAgent,
 ): Promise<ExternalAgentBot> {
+  // A deleted or revoked agent is never served or provisioned, whatever order the event and its
+  // token arrive in, and a person resuming its bot does not bring it back.
+  if (await isAgentBlocked(prisma, agent)) throw removedInAdmetos();
   const existing = await findAgentBot(prisma, agent);
   if (existing) return existing;
   const home = await prisma.organization.findFirst({
@@ -138,7 +141,7 @@ export async function externalAgentBot(
       description: "",
       instructions: "",
       notifyOnFinish: false,
-      admetos: { issuer: agent.issuer, agentId: agent.agentId },
+      admetos: { issuer: agent.issuer, agentId: agent.agentId, orgId: agent.orgId },
     });
     provisioned = true;
   } catch (error) {
@@ -146,9 +149,35 @@ export async function externalAgentBot(
     if (!(error && typeof error === "object" && "code" in error && error.code === "P2002"))
       throw error;
   }
+  if (provisioned) await pauseIfWorkspaceEnded(prisma, agent);
   const created = await findAgentBot(prisma, agent);
   if (!created) throw new Error("Agent bot was not provisioned");
+  // The event may have landed between the check above and the bot's creation.
+  if (await isAgentBlocked(prisma, agent)) {
+    await prisma.$transaction(async (tx) => {
+      await tx.bot.update({
+        where: { id: created.botId },
+        data: { admetosPausedAt: new Date(), admetosPauseReason: "revoked" },
+      });
+      await cancelBotRuns(tx, created.botId);
+    });
+    throw removedInAdmetos();
+  }
   return provisioned ? { ...created, provisioned } : created;
+}
+
+async function isAgentBlocked(prisma: PrismaClient, agent: ExternalAgent): Promise<boolean> {
+  const block = await prisma.admetosAgentBlock.findUnique({
+    where: {
+      issuer_agentId_orgId: { issuer: agent.issuer, agentId: agent.agentId, orgId: agent.orgId },
+    },
+    select: { reason: true },
+  });
+  return block !== null;
+}
+
+function removedInAdmetos() {
+  return new ExternalAgentRefusal("removed", "This agent was removed in Admetos.");
 }
 
 async function findAgentBot(
@@ -187,6 +216,57 @@ async function findAgentBot(
 const ACTIVE_RUN_STATUSES = ["queued", "leased", "running", "waiting_input", "waiting_takeover"];
 
 /** Cancel a bot's active runs durably; the fenced worker releases provider work. */
+/**
+ * Serializes linking a Cadre organization to a provider org, ending that org,
+ * and provisioning an agent's bot in it. Call inside a transaction.
+ */
+export async function lockOrgLink(
+  tx: Prisma.TransactionClient,
+  org: { issuer: string; orgId: string },
+) {
+  const lock = JSON.stringify(["org-link", org.issuer, org.orgId]);
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))) AS locked`;
+}
+
+/**
+ * A workspace end that ran while this agent's bot was being provisioned read
+ * its bots before the new one existed. Under the end's lock, pause the bot as
+ * the end would have when its organization was unlinked by one. Nothing when
+ * the organization is still linked to the agent's org.
+ */
+export async function pauseIfWorkspaceEnded(prisma: PrismaClient, agent: ExternalAgent) {
+  await prisma.$transaction(async (tx) => {
+    await lockOrgLink(tx, agent);
+    const bot = await tx.bot.findFirst({
+      where: { admetosIssuer: agent.issuer, admetosAgentId: agent.agentId },
+      select: {
+        id: true,
+        admetosPausedAt: true,
+        admetosPauseReason: true,
+        space: {
+          select: { organization: { select: { admetosIssuer: true, admetosOrgId: true } } },
+        },
+      },
+    });
+    if (!bot) return;
+    const org = bot.space.organization;
+    if (org.admetosIssuer === agent.issuer && org.admetosOrgId === agent.orgId) return;
+    const ended = await tx.admetosOrgEnd.findUnique({
+      where: { issuer_orgId: { issuer: agent.issuer, orgId: agent.orgId } },
+      select: { reason: true },
+    });
+    if (!ended) return;
+    await tx.bot.update({
+      where: { id: bot.id },
+      data: {
+        admetosPausedAt: bot.admetosPausedAt ?? new Date(),
+        admetosPauseReason: nextPauseReason(bot.admetosPauseReason, ended.reason),
+      },
+    });
+    await cancelBotRuns(tx, bot.id);
+  });
+}
+
 export async function cancelBotRuns(tx: Prisma.TransactionClient, botId: string) {
   const active = { botId, status: { in: ACTIVE_RUN_STATUSES } };
   await tx.task.updateMany({ where: { runs: { some: active } }, data: { status: "cancelled" } });
@@ -201,7 +281,16 @@ export async function cancelBotRuns(tx: Prisma.TransactionClient, botId: string)
   });
 }
 
-export type ExternalAgentChange = "stopped" | "deleted";
+/** Stopped or deleted by the agent's authority (Govern); revoked by the identity provider's kill switch. */
+export type ExternalAgentChange = "stopped" | "deleted" | "revoked";
+
+/** A pause the agent's authority reporting it active again must not soften. */
+const LASTING_PAUSES: readonly string[] = ["deleted", "revoked"];
+
+/** The reason a bot is paused for after a new pause: a lasting one is never replaced. */
+export function nextPauseReason(current: string | null, next: string): string {
+  return current && LASTING_PAUSES.includes(current) ? current : next;
+}
 
 export type AppliedAgentEvent = "applied" | "duplicate" | "no_bot";
 
@@ -209,7 +298,9 @@ export type AppliedAgentEvent = "applied" | "duplicate" | "no_bot";
  * Apply an agent lifecycle event from the agent's authority, once: the
  * delivery is recorded in the same transaction, so a redelivery is a no-op.
  * Stopped or deleted, the bot is paused and its active runs are cancelled at
- * once. A deleted agent stays paused for good (its reason is not downgraded).
+ * once. A deleted or revoked agent stays paused for good (its reason is not
+ * downgraded), and is recorded even when no bot exists yet, so it is never
+ * provisioned afterwards.
  * Reactivation is not an event here: Cadre may have reasons of its own, so a
  * person resumes the bot.
  */
@@ -221,11 +312,32 @@ export async function applyExternalAgentEvent(
   return prisma.$transaction(async (tx) => {
     if (!(await recordInboundEvent(tx, event))) return "duplicate";
     if (!change) return "no_bot";
+    if (LASTING_PAUSES.includes(change.kind))
+      await tx.admetosAgentBlock.createMany({
+        data: {
+          issuer: event.issuer,
+          agentId: change.agentId,
+          orgId: event.orgId,
+          reason: change.kind,
+        },
+        skipDuplicates: true,
+      });
     const bot = await tx.bot.findFirst({
       where: {
         admetosIssuer: event.issuer,
         admetosAgentId: change.agentId,
-        space: { organization: linkedTo(event.issuer, event.orgId) },
+        OR: [
+          // The org the agent was provisioned for, whatever its organization links to now.
+          { admetosOrgId: event.orgId },
+          // A bot from before that was recorded: its organization's link, or none, since a
+          // workspace end unlinks the organization and keeps its agents' bots.
+          {
+            admetosOrgId: null,
+            space: {
+              organization: { OR: [linkedTo(event.issuer, event.orgId), { admetosOrgId: null }] },
+            },
+          },
+        ],
       },
       select: { id: true, admetosPausedAt: true, admetosPauseReason: true },
     });
@@ -234,7 +346,7 @@ export async function applyExternalAgentEvent(
       where: { id: bot.id },
       data: {
         admetosPausedAt: bot.admetosPausedAt ?? new Date(),
-        admetosPauseReason: bot.admetosPauseReason === "deleted" ? "deleted" : change.kind,
+        admetosPauseReason: nextPauseReason(bot.admetosPauseReason, change.kind),
       },
     });
     await cancelBotRuns(tx, bot.id);
@@ -260,16 +372,35 @@ export async function resumeExternalAgentBot(
   actor: Actor,
   botId: string,
 ): Promise<boolean> {
-  const resumed = await prisma.bot.updateMany({
-    where: {
-      id: botId,
-      spaceId: actor.spaceId,
-      userId: actor.userId,
-      admetosPausedAt: { not: null },
-    },
-    data: { admetosPausedAt: null, admetosPauseReason: null },
+  return prisma.$transaction(async (tx) => {
+    const bot = await tx.bot.findFirst({
+      where: { id: botId, spaceId: actor.spaceId, userId: actor.userId },
+      select: { admetosIssuer: true, admetosAgentId: true },
+    });
+    if (!bot) return false;
+    // An agent its authority deleted or revoked stays paused, whichever pause its bot holds.
+    if (
+      bot.admetosIssuer &&
+      bot.admetosAgentId &&
+      (await tx.admetosAgentBlock.findFirst({
+        where: { issuer: bot.admetosIssuer, agentId: bot.admetosAgentId },
+        select: { reason: true },
+      }))
+    )
+      return false;
+    const resumed = await tx.bot.updateMany({
+      where: {
+        id: botId,
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        admetosPausedAt: { not: null },
+        // A deletion or revocation by the agent's authority is not a pause a person can lift.
+        OR: [{ admetosPauseReason: null }, { admetosPauseReason: { notIn: [...LASTING_PAUSES] } }],
+      },
+      data: { admetosPausedAt: null, admetosPauseReason: null },
+    });
+    return resumed.count === 1;
   });
-  return resumed.count === 1;
 }
 
 /** Delivered events older than this are forgotten; the bus never redelivers that late. */
