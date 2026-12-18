@@ -274,7 +274,11 @@ export async function applyExternalAgentEvent(
       where: {
         admetosIssuer: event.issuer,
         admetosAgentId: change.agentId,
-        space: { organization: linkedTo(event.issuer, event.orgId) },
+        // A workspace end unlinks the organization and keeps its agents' bots: a later
+        // revocation still has to reach them.
+        space: {
+          organization: { OR: [linkedTo(event.issuer, event.orgId), { admetosOrgId: null }] },
+        },
       },
       select: { id: true, admetosPausedAt: true, admetosPauseReason: true },
     });
@@ -309,18 +313,35 @@ export async function resumeExternalAgentBot(
   actor: Actor,
   botId: string,
 ): Promise<boolean> {
-  const resumed = await prisma.bot.updateMany({
-    where: {
-      id: botId,
-      spaceId: actor.spaceId,
-      userId: actor.userId,
-      admetosPausedAt: { not: null },
-      // A deletion or revocation by the agent's authority is not a pause a person can lift.
-      OR: [{ admetosPauseReason: null }, { admetosPauseReason: { notIn: [...LASTING_PAUSES] } }],
-    },
-    data: { admetosPausedAt: null, admetosPauseReason: null },
+  return prisma.$transaction(async (tx) => {
+    const bot = await tx.bot.findFirst({
+      where: { id: botId, spaceId: actor.spaceId, userId: actor.userId },
+      select: { admetosIssuer: true, admetosAgentId: true },
+    });
+    if (!bot) return false;
+    // An agent its authority deleted or revoked stays paused, whichever pause its bot holds.
+    if (
+      bot.admetosIssuer &&
+      bot.admetosAgentId &&
+      (await tx.admetosAgentBlock.findFirst({
+        where: { issuer: bot.admetosIssuer, agentId: bot.admetosAgentId },
+        select: { reason: true },
+      }))
+    )
+      return false;
+    const resumed = await tx.bot.updateMany({
+      where: {
+        id: botId,
+        spaceId: actor.spaceId,
+        userId: actor.userId,
+        admetosPausedAt: { not: null },
+        // A deletion or revocation by the agent's authority is not a pause a person can lift.
+        OR: [{ admetosPauseReason: null }, { admetosPauseReason: { notIn: [...LASTING_PAUSES] } }],
+      },
+      data: { admetosPausedAt: null, admetosPauseReason: null },
+    });
+    return resumed.count === 1;
   });
-  return resumed.count === 1;
 }
 
 /** Delivered events older than this are forgotten; the bus never redelivers that late. */

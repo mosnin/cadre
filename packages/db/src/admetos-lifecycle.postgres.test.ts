@@ -31,6 +31,7 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     erasedToo: `org_erasedtoo${process.pid}`,
     agents: `org_revoked${process.pid}`,
     revokedEnded: `org_revokedended${process.pid}`,
+    endedRevoked: `org_endedrevoked${process.pid}`,
   };
   const users: string[] = [];
   const organizations: string[] = [];
@@ -408,6 +409,38 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     expect(
       (await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } })).admetosPausedAt,
     ).toEqual(expect.any(Date));
+  });
+
+  it("a revocation after its workspace was removed still pauses the bot for good", async () => {
+    const orgId = orgs.endedRevoked;
+    const owner = await person("endrev-owner", orgId);
+    const agent = { issuer, orgId, agentId: `agt_${process.pid}endrev`, name: "Scout" };
+    const bot = await externalAgentBot(prisma, agent);
+    await applyExternalOrgEnd(prisma, event("com.admetos.accounts.installation.removed"), {
+      issuer,
+      orgId,
+      kind: "installation_removed",
+    });
+    // The owner resumes it once the workspace is gone, before the revocation arrives.
+    const ownerActor = { spaceId: owner.id, userId: owner.id, email: "", isDeploymentOwner: false };
+    expect(await resumeExternalAgentBot(prisma, ownerActor, bot.botId)).toBe(true);
+    expect(
+      await applyExternalAgentEvent(
+        prisma,
+        { issuer, orgId, ...event("com.admetos.accounts.agent.revoked") },
+        { agentId: agent.agentId, kind: "revoked" },
+      ),
+    ).toBe("applied");
+    const after = await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } });
+    expect(after.admetosPauseReason).toBe("revoked");
+    expect(after.admetosPausedAt).toEqual(expect.any(Date));
+    expect(await resumeExternalAgentBot(prisma, ownerActor, bot.botId)).toBe(false);
+    // Even a pause a person could otherwise lift stays while the block holds.
+    await prisma.bot.update({
+      where: { id: bot.botId },
+      data: { admetosPauseReason: "installation_removed" },
+    });
+    expect(await resumeExternalAgentBot(prisma, ownerActor, bot.botId)).toBe(false);
   });
 
   it("a sign-in already under way when the person was erased opens nothing and keeps no copy", async () => {
