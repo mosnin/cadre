@@ -12,15 +12,21 @@ import {
 } from "@cadre/adapter-kit";
 import {
   type AppliedAgentEvent,
+  type AppliedLifecycleEvent,
   type AppliedMemberEvent,
   applyExternalAgentEvent,
   applyExternalMembershipEvent,
+  applyExternalOrgEnd,
+  applyExternalPersonErasure,
+  applySigningKeyRetired,
   type ExternalAgentChange,
+  type ExternalOrgEnd,
   type PrismaClient,
   pruneAdmetosInboundEvents,
 } from "@cadre/db";
 import { getLogger } from "@cadre/logging";
 import {
+  ADMETOS_APP_ID,
   type AdmetosBusConfig,
   type AdmetosBusDeps,
   AdmetosTokenCache,
@@ -30,11 +36,14 @@ import {
 } from "./admetos-bus.js";
 
 /**
- * Consuming two kinds of Admetos events from the event bus, so Cadre acts at
- * once rather than when a five-minute token expires: Govern's agent lifecycle
- * (an agent Govern stops or deletes is paused) and Accounts' membership
- * changes (a person removed from an org loses access to the organizations
- * linked to it; a role change updates the mirrored role).
+ * Consuming Admetos events from the event bus, so Cadre acts at once rather
+ * than when a five-minute token expires: Govern's agent lifecycle (an agent
+ * Govern stops or deletes is paused), Accounts' membership changes (a person
+ * removed from an org loses access to the organizations linked to it; a role
+ * change updates the mirrored role) and Accounts' lifecycle (a workspace
+ * deleted or Cadre removed from it ends its access, an agent Accounts revokes
+ * is paused, a person who deleted their account is erased, and a signing key
+ * retired because it may be stolen is refused from then on).
  *
  * The bus delivers only to subscriptions created through its API
  * (`POST /v1/subscriptions`, scope `events:subscribe`) per org, and returns
@@ -53,11 +62,21 @@ export const GOVERN_AGENT_STATUS_CHANGED = "com.admetos.govern.agent.status_chan
 export const GOVERN_AGENT_DELETED = "com.admetos.govern.agent.deleted";
 export const ACCOUNTS_MEMBER_REMOVED = "com.admetos.accounts.member.removed";
 export const ACCOUNTS_MEMBER_ROLE_CHANGED = "com.admetos.accounts.member.role_changed";
+export const ACCOUNTS_ORGANIZATION_DELETED = "com.admetos.accounts.organization.deleted";
+export const ACCOUNTS_INSTALLATION_REMOVED = "com.admetos.accounts.installation.removed";
+export const ACCOUNTS_AGENT_REVOKED = "com.admetos.accounts.agent.revoked";
+export const ACCOUNTS_PERSON_ERASED = "com.admetos.accounts.person.erased";
+export const ACCOUNTS_SIGNING_KEY_RETIRED = "com.admetos.accounts.signing_key.retired";
 export const ADMETOS_CONSUMED_EVENTS = [
   GOVERN_AGENT_STATUS_CHANGED,
   GOVERN_AGENT_DELETED,
   ACCOUNTS_MEMBER_REMOVED,
   ACCOUNTS_MEMBER_ROLE_CHANGED,
+  ACCOUNTS_ORGANIZATION_DELETED,
+  ACCOUNTS_INSTALLATION_REMOVED,
+  ACCOUNTS_AGENT_REVOKED,
+  ACCOUNTS_PERSON_ERASED,
+  ACCOUNTS_SIGNING_KEY_RETIRED,
 ] as const;
 
 export const ADMETOS_EVENTS_WEBHOOK_PATH = "/api/admetos/events";
@@ -222,6 +241,8 @@ export function governAgentChange(
 
 const ORG_ROLES: readonly string[] = ["owner", "admin", "member"];
 const ACCOUNTS_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** A JWS `kid`: any visible ASCII, as the contracts bound it. */
+const KEY_ID = /^[\x21-\x7e]{1,128}$/;
 
 /**
  * What an Accounts membership event asks of Cadre, as the shared contract
@@ -249,6 +270,47 @@ export function accountsMemberChange(
   if (e.type === ACCOUNTS_MEMBER_REMOVED) return { ...person, kind: "removed" };
   if (typeof role !== "string" || !ORG_ROLES.includes(role)) return null;
   return { ...person, kind: "role_changed", role: role as ExternalOrgRole };
+}
+
+/** Which workspace ending an Accounts event asks of Cadre: its org deleted, or Cadre's own installation removed. */
+export function accountsOrgEnd(e: AdmetosInboundEnvelope): ExternalOrgEnd | null {
+  if (e.data.org !== e.orgid) return null;
+  if (e.type === ACCOUNTS_ORGANIZATION_DELETED) return "organization_deleted";
+  // Another app's removal is about that app, an id that merely starts with Cadre's included.
+  if (e.type === ACCOUNTS_INSTALLATION_REMOVED && e.data.appId === ADMETOS_APP_ID)
+    return "installation_removed";
+  return null;
+}
+
+/** The agent Accounts revoked, by its `agt_` id, in the envelope's own org. */
+export function accountsAgentRevoked(e: AdmetosInboundEnvelope): string | null {
+  if (e.type !== ACCOUNTS_AGENT_REVOKED || e.data.org !== e.orgid) return null;
+  const id = e.data.agentId;
+  if (typeof id !== "string" || !GOVERN_AGENT_ID.test(id)) return null;
+  if (e.subject && e.subject !== `urn:admetos:accounts:agent:${id}`) return null;
+  return id;
+}
+
+/** The person Accounts erased, as the account Cadre linked at sign-in, in the envelope's own org. */
+export function accountsPersonErased(
+  e: AdmetosInboundEnvelope,
+  issuer: string,
+  personAccount: (subject: string) => { providerId: string; accountId: string },
+): { issuer: string; orgId: string; providerId: string; accountId: string } | null {
+  if (e.type !== ACCOUNTS_PERSON_ERASED || e.data.org !== e.orgid) return null;
+  const { userId } = e.data;
+  if (typeof userId !== "string" || !ACCOUNTS_ID.test(userId)) return null;
+  if (e.subject && e.subject !== `urn:admetos:accounts:person:${userId}`) return null;
+  return { issuer, orgId: e.orgid, ...personAccount(userId) };
+}
+
+/** The signing key Accounts retired. The key is the issuer's, so it names no org. */
+export function accountsSigningKeyRetired(e: AdmetosInboundEnvelope): string | null {
+  if (e.type !== ACCOUNTS_SIGNING_KEY_RETIRED) return null;
+  const { kid } = e.data;
+  if (typeof kid !== "string" || !KEY_ID.test(kid)) return null;
+  if (e.subject && e.subject !== `urn:admetos:accounts:signing_key:${kid}`) return null;
+  return kid;
 }
 
 // ── Delivery ────────────────────────────────────────────────────────────────
@@ -307,6 +369,18 @@ export interface AdmetosDeliveryDeps {
     event: { eventId: string; type: string },
     change: ExternalMembershipChange,
   ) => Promise<AppliedMemberEvent>;
+  applyOrgEnd: (
+    event: { eventId: string; type: string },
+    change: { issuer: string; orgId: string; kind: ExternalOrgEnd },
+  ) => Promise<AppliedLifecycleEvent>;
+  applyErasure: (
+    event: { eventId: string; type: string },
+    person: { issuer: string; orgId: string; providerId: string; accountId: string },
+  ) => Promise<AppliedLifecycleEvent>;
+  applyKeyRetired: (
+    event: { orgId: string; eventId: string; type: string },
+    key: { issuer: string; kid: string },
+  ) => Promise<"applied" | "duplicate">;
   personAccount: (subject: string) => { providerId: string; accountId: string };
   nowSeconds: () => number;
 }
@@ -320,7 +394,10 @@ export async function handleAdmetosDelivery(
   body: string,
   signature: string | null | undefined,
   deps: AdmetosDeliveryDeps,
-): Promise<{ status: 200 | 401; result?: AppliedAgentEvent | AppliedMemberEvent | "ignored" }> {
+): Promise<{
+  status: 200 | 401;
+  result?: AppliedAgentEvent | AppliedMemberEvent | AppliedLifecycleEvent | "ignored";
+}> {
   const envelope = parseAdmetosEnvelope(body);
   if (!envelope) return { status: 401 };
   const rows = await deps.store.secretsFor(envelope.orgid);
@@ -345,15 +422,40 @@ export async function handleAdmetosDelivery(
       result: await deps.applyMember({ eventId: envelope.id, type: envelope.type }, change),
     };
   }
-  const result = await deps.applyAgent(
-    {
-      issuer: deps.config.issuer,
-      orgId: envelope.orgid,
-      eventId: envelope.id,
-      type: envelope.type,
-    },
-    governAgentChange(envelope),
-  );
+  const event = { eventId: envelope.id, type: envelope.type };
+  const { issuer } = deps.config;
+  // Malformed or about someone else (another org, another app): acknowledged, never applied.
+  if (
+    envelope.type === ACCOUNTS_ORGANIZATION_DELETED ||
+    envelope.type === ACCOUNTS_INSTALLATION_REMOVED
+  ) {
+    const kind = accountsOrgEnd(envelope);
+    if (!kind) return { status: 200, result: "ignored" };
+    return {
+      status: 200,
+      result: await deps.applyOrgEnd(event, { issuer, orgId: envelope.orgid, kind }),
+    };
+  }
+  if (envelope.type === ACCOUNTS_PERSON_ERASED) {
+    const person = accountsPersonErased(envelope, issuer, deps.personAccount);
+    if (!person) return { status: 200, result: "ignored" };
+    return { status: 200, result: await deps.applyErasure(event, person) };
+  }
+  if (envelope.type === ACCOUNTS_SIGNING_KEY_RETIRED) {
+    const kid = accountsSigningKeyRetired(envelope);
+    if (!kid) return { status: 200, result: "ignored" };
+    return {
+      status: 200,
+      result: await deps.applyKeyRetired({ ...event, orgId: envelope.orgid }, { issuer, kid }),
+    };
+  }
+  const agentEvent = { issuer, orgId: envelope.orgid, ...event };
+  if (envelope.type === ACCOUNTS_AGENT_REVOKED) {
+    const agentId = accountsAgentRevoked(envelope);
+    if (!agentId) return { status: 200, result: "ignored" };
+    return { status: 200, result: await deps.applyAgent(agentEvent, { agentId, kind: "revoked" }) };
+  }
+  const result = await deps.applyAgent(agentEvent, governAgentChange(envelope));
   return { status: 200, result };
 }
 
@@ -477,6 +579,9 @@ export function startAdmetosEventConsumer(
     store,
     applyAgent: (event, change) => applyExternalAgentEvent(prisma, event, change),
     applyMember: (event, change) => applyExternalMembershipEvent(prisma, event, change),
+    applyOrgEnd: (event, change) => applyExternalOrgEnd(prisma, event, change),
+    applyErasure: (event, person) => applyExternalPersonErasure(prisma, event, person),
+    applyKeyRetired: (event, key) => applySigningKeyRetired(prisma, event, key),
     personAccount: options.personAccount,
     nowSeconds: () => Math.floor(Date.now() / 1000),
   };

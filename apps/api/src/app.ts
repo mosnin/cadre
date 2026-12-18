@@ -84,6 +84,7 @@ import { signupPolicyFromEnv } from "@cadre/core";
 import {
   createDb,
   createThreadEvents,
+  isSigningKeyRetired,
   type PrismaClient,
   provisionMessagingIdentity,
   requireMembership,
@@ -602,7 +603,13 @@ export async function createApp(
     env.apiUrl,
     admetosOAuth
       ? {
-          ...externalMcpAccess(prisma, createAdmetosTokenVerifier(admetosOAuth), admetosEvents),
+          ...externalMcpAccess(
+            prisma,
+            createAdmetosTokenVerifier(admetosOAuth, fetch, (kid) =>
+              isSigningKeyRetired(prisma, admetosOAuth.issuer, kid),
+            ),
+            admetosEvents,
+          ),
           // Admetos principals see the policy the gateway was told, and may name a bot by its URN.
           listing: (tool) => admetosToolListing(tool.name, tool.annotations?.idempotentHint),
           callArguments: targetArguments,

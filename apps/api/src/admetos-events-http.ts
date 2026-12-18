@@ -10,7 +10,7 @@ import type { Hono } from "hono";
 import { readBoundedBody } from "./http-body.js";
 
 /**
- * The Admetos event bus delivers Govern agent and Accounts membership events here. Without the
+ * The Admetos event bus delivers Govern agent and Accounts membership and lifecycle events here. Without the
  * consumer configured the route does not exist (404). Every refusal is 401.
  */
 export function mountAdmetosEvents(app: Hono, deps: AdmetosDeliveryDeps | null) {

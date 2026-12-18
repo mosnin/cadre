@@ -413,6 +413,9 @@ model Bot {
   /// A bot that is an outside agent's profile: the issuer and agent id that vouch for it (Govern's agt_ id).
   admetosIssuer     String?
   admetosAgentId    String?
+  /// The Admetos org the agent belongs to, recorded when its bot is provisioned. The organization
+  /// it lives in can link to another workspace later; this does not change.
+  admetosOrgId      String?
   /// Set when the agent's authority stops it ("stopped") or deletes it ("deleted"). Only a person clears it.
   admetosPausedAt   DateTime?
   admetosPauseReason String?
@@ -1438,6 +1441,55 @@ model AdmetosInboundEvent {
   @@id([orgId, eventId])
   @@index([receivedAt])
   @@map("admetos_inbound_events")
+}
+
+/// Signing keys the issuer retired at once because they may be stolen. A token
+/// whose `kid` is here is refused whatever the cached key set still holds.
+model AdmetosRetiredSigningKey {
+  issuer    String
+  kid       String
+  retiredAt DateTime @default(now()) @db.Timestamptz
+
+  @@id([issuer, kid])
+  @@map("admetos_retired_signing_keys")
+}
+
+/// An agent its authority deleted or revoked in an Admetos org, kept even when no bot was
+/// provisioned yet, so a token issued before the event cannot provision one afterwards.
+model AdmetosAgentBlock {
+  issuer    String
+  agentId   String
+  orgId     String
+  reason    String
+  blockedAt DateTime @default(now()) @db.Timestamptz
+
+  @@id([issuer, agentId, orgId])
+  @@map("admetos_agent_blocks")
+}
+
+/// An Admetos workspace that was deleted or removed Cadre: an ID token issued before
+/// `endedAt` cannot link a Cadre organization to it again.
+model AdmetosOrgEnd {
+  issuer  String
+  orgId   String
+  reason  String
+  endedAt DateTime @default(now()) @db.Timestamptz
+  /// The Cadre organizations it unlinked, so a later deletion still finds the memberships it granted.
+  organizationIds String[] @default([])
+
+  @@id([issuer, orgId])
+  @@map("admetos_org_ends")
+}
+
+/// A person who deleted their Admetos account, kept even when Cadre held no copy of them yet,
+/// so a sign-in already under way is refused and its copy erased.
+model AdmetosErasedAccount {
+  providerId String
+  accountId  String
+  erasedAt   DateTime @default(now()) @db.Timestamptz
+
+  @@id([providerId, accountId])
+  @@map("admetos_erased_accounts")
 }
 
 /// Fixed-window counters for rate limits, keyed by rule and subject (a client
