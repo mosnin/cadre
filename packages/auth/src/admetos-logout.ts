@@ -1,7 +1,7 @@
 import { readMembershipVersion } from "@cadre/adapter-kit";
-import type { PrismaClient } from "@cadre/db";
+import { isSigningKeyRetired, type PrismaClient } from "@cadre/db";
 import type { BetterAuthPlugin } from "better-auth";
-import { decodeJwt, jwtVerify } from "jose";
+import { decodeJwt, decodeProtectedHeader, jwtVerify } from "jose";
 import {
   ADMETOS_PROVIDER_ID,
   type AdmetosOAuthConfig,
@@ -47,6 +47,31 @@ export function admetosIssuedAt(idToken: string | null | undefined) {
   } catch {
     return undefined;
   }
+}
+
+/** The id of the key that signed a token, or null when it names none or is malformed. */
+export function admetosKeyId(token: string | null | undefined) {
+  if (!token) return null;
+  try {
+    const { kid } = decodeProtectedHeader(token);
+    return typeof kid === "string" && kid ? kid : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a token was signed by a key the issuer still stands behind: it names
+ * one (every Admetos key has an id, so a kid-less token could match a retired
+ * key a cached set still holds) and Accounts has not retired it.
+ */
+export async function admetosKeyTrusted(
+  prisma: PrismaClient,
+  config: AdmetosOAuthConfig,
+  token: string | null | undefined,
+) {
+  const kid = admetosKeyId(token);
+  return kid !== null && !(await isSigningKeyRetired(prisma, config.issuer, kid));
 }
 
 /** The `sid` of a verified ID token Better Auth stored, or null. */
@@ -194,6 +219,8 @@ export function admetosBackchannelLogout(
       if (!token) return { response: refuse() };
       let logout: AdmetosLogout;
       try {
+        // A key Accounts retired may be stolen: what it signed ends nothing.
+        if (!(await admetosKeyTrusted(prisma, config, token))) return { response: refuse() };
         logout = await verifyAdmetosLogoutToken(config, token);
       } catch {
         return { response: refuse() };

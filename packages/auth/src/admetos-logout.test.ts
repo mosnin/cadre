@@ -105,6 +105,7 @@ function matches(row: Row, where: Row = {}): boolean {
   return Object.entries(where).every(([key, condition]) => {
     if (key === "AND") return (condition as Row[]).every((c) => matches(row, c));
     if (key === "OR") return (condition as Row[]).some((c) => matches(row, c));
+    if (key === "NOT") return !matches(row, condition as Row);
     const value = row[key];
     if (condition && typeof condition === "object" && !(condition instanceof Date)) {
       const c = condition as Row;
@@ -231,6 +232,14 @@ function fixture() {
       },
     },
     admetosErasedAccount: { findUnique: async () => null },
+    // admetos_retired_signing_keys, keyed "issuer kid".
+    retiredKeys: new Set<string>(),
+    admetosRetiredSigningKey: {
+      findUnique: async ({ where }: { where: { issuer_kid: { issuer: string; kid: string } } }) =>
+        db.retiredKeys.has(`${where.issuer_kid.issuer} ${where.issuer_kid.kid}`)
+          ? { kid: where.issuer_kid.kid }
+          : null,
+    },
     // admetos_org_ends, keyed "issuer orgId".
     orgEnds: new Map<string, Date>(),
     admetosOrgEnd: {
@@ -338,6 +347,25 @@ describe("Admetos back-channel logout", () => {
       .setIssuedAt()
       .sign(new Uint8Array(32));
     await expect(verifyAdmetosLogoutToken(config, hs, issuerFetch())).rejects.toThrow();
+  });
+
+  it("refuses a token signed by a key Accounts retired, or naming no key", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { db, post, sessions } = fixture();
+    const kidless = await new SignJWT({
+      iss: config.issuer,
+      aud: config.clientId,
+      iat: Math.floor(Date.now() / 1000),
+      jti: crypto.randomUUID(),
+      sub: "usr_one",
+      events: { [EVENT]: {} },
+    })
+      .setProtectedHeader({ alg: "ES256", typ: "logout+jwt" })
+      .sign(privateKey);
+    expect((await post(`logout_token=${kidless}`)).status).toBe(400);
+    db.retiredKeys.add(`${config.issuer} k1`);
+    expect((await post(`logout_token=${await logoutToken({ sid: undefined })}`)).status).toBe(400);
+    expect(sessions()).toHaveLength(4);
   });
 
   it("refuses a request without a logout token", async () => {
@@ -469,6 +497,94 @@ describe("Admetos sessions", () => {
     expect(await signIn({ ...org, membershipVersion: 6 }, "sid_v6")).toBe(true);
     expect(db.organization.linked).toHaveLength(1);
     expect(db.marks.get(markKey(ada))).toBe(6n);
+  });
+
+  it("refuses a sign-in whose ID token a retired key signed, and links nothing", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { auth, db } = fixture();
+    db.retiredKeys.add(`${config.issuer} k1`);
+    const start = await auth.handler(
+      new Request(`${baseURL}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { origin: webOrigin, "content-type": "application/json" },
+        body: JSON.stringify({ provider: "admetos", callbackURL: `${webOrigin}/app` }),
+      }),
+    );
+    const authorize = new URL(((await start.json()) as { url: string }).url);
+    tokenClaims = {
+      nonce: authorize.searchParams.get("nonce"),
+      sid: "sid_retired",
+      org: { id: "org_signin01", slug: "acme", name: "Acme", role: "member" },
+    };
+    const cookie = start.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const callback = new URL(`${baseURL}/api/auth/oauth2/callback/admetos`);
+    callback.searchParams.set("code", "code");
+    callback.searchParams.set("state", authorize.searchParams.get("state")!);
+    callback.searchParams.set("iss", config.issuer);
+    await auth.handler(new Request(callback, { headers: { cookie } }));
+    expect(db.session.rows.some((r) => r.admetosSid === "sid_retired")).toBe(false);
+    expect(db.organization.linked).toEqual([]);
+  });
+
+  it("erases the tokens a sign-in stored after the person was erased, then refuses it", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { auth, db } = fixture();
+    // Accounts erased Ada: her copy is suspended and its link emptied.
+    const ada = db.user.rows.find((r) => r.id === "ada")!;
+    ada.suspendedAt = new Date();
+    Object.assign(db.account.rows.find((r) => r.id === "acct-ada")!, { idToken: null });
+    const erasedAccounts = new Set([admetosSubject(config, "usr_one")]);
+    const tx = db as unknown as Record<string, unknown>;
+    tx.admetosErasedAccount = {
+      findUnique: async ({ where }: { where: { providerId_accountId: { accountId: string } } }) =>
+        erasedAccounts.has(where.providerId_accountId.accountId) ? { erasedAt: new Date() } : null,
+    };
+    tx.invitation = table([]);
+    const accounts = db.account as unknown as Record<string, unknown>;
+    const findFirst = db.account.findFirst;
+    accounts.findFirst = async (args: { where?: Row }) => {
+      const row = await findFirst(args);
+      const user = row && db.user.rows.find((u) => u.id === row.userId);
+      return row && user ? { ...row, user: { email: user.email } } : row;
+    };
+    accounts.updateMany = async ({ where, data }: { where: Row; data: Row }) => {
+      const rows = db.account.rows.filter((r) => matches(r, where));
+      for (const row of rows) Object.assign(row, data);
+      return { count: rows.length };
+    };
+    (db.user as unknown as Record<string, unknown>).findUniqueOrThrow = db.user.findUnique;
+
+    const start = await auth.handler(
+      new Request(`${baseURL}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { origin: webOrigin, "content-type": "application/json" },
+        body: JSON.stringify({ provider: "admetos", callbackURL: `${webOrigin}/app` }),
+      }),
+    );
+    const authorize = new URL(((await start.json()) as { url: string }).url);
+    tokenClaims = { nonce: authorize.searchParams.get("nonce"), sid: "sid_late" };
+    const cookie = start.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
+    const callback = new URL(`${baseURL}/api/auth/oauth2/callback/admetos`);
+    callback.searchParams.set("code", "code");
+    callback.searchParams.set("state", authorize.searchParams.get("state")!);
+    callback.searchParams.set("iss", config.issuer);
+    await auth.handler(new Request(callback, { headers: { cookie } }));
+
+    expect(db.session.rows.some((r) => r.admetosSid === "sid_late")).toBe(false);
+    expect(db.session.rows.some((r) => r.userId === "ada")).toBe(false);
+    const link = db.account.rows.find((r) => r.id === "acct-ada")!;
+    expect({
+      idToken: link.idToken ?? null,
+      accessToken: link.accessToken ?? null,
+      refreshToken: link.refreshToken ?? null,
+    }).toEqual({ idToken: null, accessToken: null, refreshToken: null });
+    expect(db.user.rows.find((r) => r.id === "ada")).toMatchObject({ name: "Former member" });
   });
 
   it("reads the org of a verified ID token, and nothing from a malformed one", () => {

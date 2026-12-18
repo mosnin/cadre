@@ -4,6 +4,7 @@ import {
   ExternalAgentRefusal,
   externalAgentBot,
   resolveExternalPerson,
+  resumeExternalAgentBot,
 } from "./admetos-agents.js";
 import {
   admitAccountSignIn,
@@ -29,6 +30,7 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     erased: `org_erased${process.pid}`,
     erasedToo: `org_erasedtoo${process.pid}`,
     agents: `org_revoked${process.pid}`,
+    revokedEnded: `org_revokedended${process.pid}`,
   };
   const users: string[] = [];
   const organizations: string[] = [];
@@ -45,6 +47,7 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     await prisma.admetosOrgEnd.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.admetosAgentBlock.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.admetosErasedAccount.deleteMany({ where: { accountId: { contains: suffix } } });
+    await prisma.verification.deleteMany({ where: { identifier: { contains: suffix } } });
     await prisma.adminAudit.deleteMany({
       where: { requestId: { startsWith: "admetos:" }, reason: { contains: String(process.pid) } },
     });
@@ -274,6 +277,16 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
       },
     });
     const email = `${ada.id}@cadre.test`;
+    const verification = (identifier: string, value: string) =>
+      prisma.verification.create({
+        data: { id: identifier, identifier, value, expiresAt: new Date(Date.now() + 3600_000) },
+      });
+    // Ada's own reset token and one-time code go; codes for addresses that merely contain hers stay.
+    await verification(`reset-password:tok-${suffix}`, ada.id);
+    await verification(`sign-in-otp-${email}`, "123456");
+    await verification(`sign-in-otp-x${email}`, "234567");
+    await verification(`sign-in-otp-${email}.other`, "345678");
+    await verification(`reset-password:other-${suffix}`, other.id);
 
     const erased = event("com.admetos.accounts.person.erased");
     expect(await applyExternalPersonErasure(prisma, erased, ada.external)).toBe("applied");
@@ -296,6 +309,21 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
       }),
     ).toEqual([{ providerId: "admetos", idToken: null, refreshToken: null, password: null }]);
     expect(await prisma.invitation.count({ where: { email: { contains: ada.id } } })).toBe(0);
+    expect(
+      (
+        await prisma.verification.findMany({
+          where: { identifier: { contains: suffix } },
+          select: { identifier: true },
+          orderBy: { identifier: "asc" },
+        })
+      ).map((v) => v.identifier),
+    ).toEqual(
+      [
+        `reset-password:other-${suffix}`,
+        `sign-in-otp-${email}.other`,
+        `sign-in-otp-x${email}`,
+      ].sort(),
+    );
     expect(await resolveExternalPerson(prisma, ada.external)).toBeNull();
     // The membership this workspace granted ends; another workspace's waits for its own event.
     expect(
@@ -356,6 +384,32 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     ).toBe("revoked");
   });
 
+  it("a revoked agent stays revoked when its workspace ends, so no person can resume it", async () => {
+    const orgId = orgs.revokedEnded;
+    const owner = await person("revended-owner", orgId);
+    const agent = { issuer, orgId, agentId: `agt_${process.pid}revended`, name: "Scout" };
+    const bot = await externalAgentBot(prisma, agent);
+    await applyExternalAgentEvent(
+      prisma,
+      { issuer, orgId, ...event("com.admetos.accounts.agent.revoked") },
+      { agentId: agent.agentId, kind: "revoked" },
+    );
+    expect(
+      await applyExternalOrgEnd(prisma, event("com.admetos.accounts.organization.deleted"), {
+        issuer,
+        orgId,
+        kind: "organization_deleted",
+      }),
+    ).toBe("applied");
+    const after = await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } });
+    expect(after.admetosPauseReason).toBe("revoked");
+    const ownerActor = { spaceId: owner.id, userId: owner.id, email: "", isDeploymentOwner: false };
+    expect(await resumeExternalAgentBot(prisma, ownerActor, bot.botId)).toBe(false);
+    expect(
+      (await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } })).admetosPausedAt,
+    ).toEqual(expect.any(Date));
+  });
+
   it("a sign-in already under way when the person was erased opens nothing and keeps no copy", async () => {
     const orgId = orgs.erased;
     const late = { issuer, orgId, providerId: "admetos", accountId: `sub-late-${suffix}` };
@@ -382,6 +436,19 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
         select: { idToken: true, refreshToken: true },
       }),
     ).toEqual({ idToken: null, refreshToken: null });
+    // A callback that fetched tokens before the erasure stores them on the emptied link afterwards;
+    // the next admission erases them again.
+    await prisma.account.updateMany({
+      where: { userId: id, providerId: "admetos" },
+      data: { idToken: "eyJ.late.token", accessToken: "late-access", refreshToken: "late-refresh" },
+    });
+    expect(await admit(late.accountId)).toBe(false);
+    expect(
+      await prisma.account.findFirstOrThrow({
+        where: { userId: id },
+        select: { idToken: true, accessToken: true, refreshToken: true },
+      }),
+    ).toEqual({ idToken: null, accessToken: null, refreshToken: null });
     // Anyone else signs in as usual.
     const other = await person("not-erased", orgId);
     expect(await admit(other.external.accountId)).toBe(true);

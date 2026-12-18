@@ -235,6 +235,11 @@ export type ExternalAgentChange = "stopped" | "deleted" | "revoked";
 /** A pause the agent's authority reporting it active again must not soften. */
 const LASTING_PAUSES: readonly string[] = ["deleted", "revoked"];
 
+/** The reason a bot is paused for after a new pause: a lasting one is never replaced. */
+export function nextPauseReason(current: string | null, next: string): string {
+  return current && LASTING_PAUSES.includes(current) ? current : next;
+}
+
 export type AppliedAgentEvent = "applied" | "duplicate" | "no_bot";
 
 /**
@@ -278,10 +283,7 @@ export async function applyExternalAgentEvent(
       where: { id: bot.id },
       data: {
         admetosPausedAt: bot.admetosPausedAt ?? new Date(),
-        admetosPauseReason:
-          bot.admetosPauseReason && LASTING_PAUSES.includes(bot.admetosPauseReason)
-            ? bot.admetosPauseReason
-            : change.kind,
+        admetosPauseReason: nextPauseReason(bot.admetosPauseReason, change.kind),
       },
     });
     await cancelBotRuns(tx, bot.id);

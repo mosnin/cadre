@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { cancelBotRuns, recordInboundEvent } from "./admetos-agents.js";
+import { cancelBotRuns, nextPauseReason, recordInboundEvent } from "./admetos-agents.js";
 import { EXTERNAL_IDENTITY_AUDIT_ACTOR } from "./admetos-members.js";
 import type { Prisma, PrismaClient } from "./client.js";
 
@@ -16,6 +16,14 @@ import type { Prisma, PrismaClient } from "./client.js";
 export type ExternalOrgEnd = "organization_deleted" | "installation_removed";
 
 export type AppliedLifecycleEvent = "applied" | "duplicate" | "nothing_linked" | "no_person";
+
+/** The identifier prefixes better-auth's email one-time codes are stored under. */
+const EMAIL_CODE_PREFIXES = [
+  "email-verification-otp-",
+  "sign-in-otp-",
+  "forget-password-otp-",
+  "change-email-otp-",
+] as const;
 
 /** The name an erased person reads as, wherever Cadre shows them. */
 export const ERASED_PERSON_NAME = "Former member";
@@ -80,14 +88,15 @@ export async function applyExternalOrgEnd(
         admetosAgentId: { not: null },
         space: { organizationId: { in: organizationIds } },
       },
-      select: { id: true, admetosPausedAt: true },
+      select: { id: true, admetosPausedAt: true, admetosPauseReason: true },
     });
     for (const bot of bots) {
       await tx.bot.update({
         where: { id: bot.id },
         data: {
           admetosPausedAt: bot.admetosPausedAt ?? new Date(),
-          admetosPauseReason: change.kind,
+          // A revoked or deleted agent stays that way: a person must not lift it as a workspace end.
+          admetosPauseReason: nextPauseReason(bot.admetosPauseReason, change.kind),
         },
       });
       await cancelBotRuns(tx, bot.id);
@@ -237,7 +246,16 @@ async function erasePerson(
   const invitations = await tx.invitation.deleteMany({
     where: { email: { equals: email, mode: "insensitive" } },
   });
-  await tx.verification.deleteMany({ where: { identifier: { contains: email } } });
+  await tx.verification.deleteMany({
+    where: {
+      OR: [
+        // Password reset and account deletion tokens carry the user's id as their value.
+        { value: userId },
+        // One-time email codes are keyed by the exact address, never a substring of it.
+        { identifier: { in: EMAIL_CODE_PREFIXES.map((prefix) => `${prefix}${email}`) } },
+      ],
+    },
+  });
   const sessions = await tx.session.deleteMany({ where: { userId } });
   // Every other way in goes. The provider's link stays, emptied of what it held,
   // so the next org's event finds them and a late token resolves to a suspended account.
