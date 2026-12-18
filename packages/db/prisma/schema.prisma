@@ -1440,6 +1440,17 @@ model AdmetosInboundEvent {
   @@map("admetos_inbound_events")
 }
 
+/// Signing keys the issuer retired at once because they may be stolen. A token
+/// whose `kid` is here is refused whatever the cached key set still holds.
+model AdmetosRetiredSigningKey {
+  issuer    String
+  kid       String
+  retiredAt DateTime @default(now()) @db.Timestamptz
+
+  @@id([issuer, kid])
+  @@map("admetos_retired_signing_keys")
+}
+
 /// Disposable, forkable environments an agent runs on the deployment's hosted
 /// sandbox provider (environments and their snapshots), for search across forks.
 model SandboxEnvironment {

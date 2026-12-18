@@ -128,6 +128,17 @@ describe("Admetos agent tokens", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("refuses a token signed by a retired key at once, though the cached keys still hold it", async () => {
+    const retired = new Set<string>();
+    const isRetired = vi.fn(async (kid: string) => retired.has(kid));
+    const verify = createAdmetosTokenVerifier(config, issuer(), isRetired);
+    const token = await sign();
+    await expect(verify(token)).resolves.toMatchObject({ kind: "agent" });
+    retired.add("k1");
+    await expect(verify(token)).rejects.toMatchObject({ status: 401, message: "Invalid token" });
+    expect(isRetired).toHaveBeenLastCalledWith("k1");
+  });
+
   it("answers 503 when the issuer is unreachable, then recovers", async () => {
     const fetcher = issuer();
     fetcher.mockResolvedValueOnce(new Response("down", { status: 502 }));

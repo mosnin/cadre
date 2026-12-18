@@ -5,7 +5,7 @@ import {
   type ExternalTokenVerifier,
   readMembershipVersion,
 } from "@cadre/adapter-kit";
-import { type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
+import { decodeProtectedHeader, type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
 import {
   ADMETOS_APP_ID,
   ADMETOS_PROVIDER_ID,
@@ -25,6 +25,9 @@ import {
  *
  * Admetos scopes are translated here and nowhere else: `context:read` reads,
  * `context:write` also executes. A token with neither grants nothing.
+ *
+ * A token signed by a key the issuer retired (`isRetired`, fed by Accounts'
+ * `signing_key.retired`) is refused at once, whatever the cached keys hold.
  */
 export const ADMETOS_APP_AUDIENCE = `urn:admetos:app:${ADMETOS_APP_ID}`;
 export const ADMETOS_READ_SCOPE = "context:read";
@@ -68,6 +71,7 @@ const invalid = (message = "Invalid token") => new ExternalTokenError(401, messa
 export function createAdmetosTokenVerifier(
   config: AdmetosOAuthConfig,
   fetcher: typeof fetch = fetch,
+  isRetired: (kid: string) => Promise<boolean> = async () => false,
 ): ExternalTokenVerifier {
   let keys: Promise<JWTVerifyGetKey> | null = null;
   let loadedAt = 0;
@@ -107,6 +111,13 @@ export function createAdmetosTokenVerifier(
   };
 
   return async (token: string): Promise<ExternalPrincipal> => {
+    let kid: unknown;
+    try {
+      kid = decodeProtectedHeader(token).kid;
+    } catch {
+      throw invalid();
+    }
+    if (typeof kid === "string" && (await isRetired(kid))) throw invalid();
     const payload = await verify(token, false);
     if (
       typeof payload.exp !== "number" ||

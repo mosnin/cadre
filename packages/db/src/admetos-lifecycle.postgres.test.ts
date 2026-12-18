@@ -1,0 +1,363 @@
+import { afterAll, describe, expect, it } from "vitest";
+import {
+  applyExternalAgentEvent,
+  ExternalAgentRefusal,
+  externalAgentBot,
+  resolveExternalPerson,
+} from "./admetos-agents.js";
+import {
+  applyExternalOrgEnd,
+  applyExternalPersonErasure,
+  applySigningKeyRetired,
+  ERASED_PERSON_NAME,
+  isSigningKeyRetired,
+} from "./admetos-lifecycle.js";
+import { createDb, type PrismaClient } from "./client.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+const describePostgres =
+  process.env.VERIFY_DATABASE && databaseUrl ? describe.sequential : describe.skip;
+
+describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
+  const suffix = `${process.pid}-${Date.now()}`;
+  const issuer = "https://accounts.example.com";
+  const orgs = {
+    deleted: `org_deleted${process.pid}`,
+    uninstalled: `org_uninstalled${process.pid}`,
+    erased: `org_erased${process.pid}`,
+    erasedToo: `org_erasedtoo${process.pid}`,
+    agents: `org_revoked${process.pid}`,
+  };
+  const users: string[] = [];
+  const organizations: string[] = [];
+  let prisma: PrismaClient;
+  let close: () => Promise<void> = async () => undefined;
+  let n = 0;
+  const event = (type: string) => ({ eventId: `evt-${suffix}-${++n}`, type });
+
+  afterAll(async () => {
+    if (!prisma) return;
+    const orgIds = Object.values(orgs);
+    await prisma.admetosInboundEvent.deleteMany({ where: { orgId: { in: orgIds } } });
+    await prisma.admetosRetiredSigningKey.deleteMany({ where: { kid: `kid-${suffix}` } });
+    await prisma.adminAudit.deleteMany({
+      where: { requestId: { startsWith: "admetos:" }, reason: { contains: String(process.pid) } },
+    });
+    await prisma.organization.deleteMany({ where: { id: { in: organizations } } });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
+    await close();
+  });
+
+  const connect = () => {
+    if (prisma) return;
+    const db = createDb(databaseUrl!);
+    prisma = db.prisma;
+    close = async () => {
+      await db.prisma.$disconnect();
+      await db.pool.end();
+    };
+  };
+
+  /** A person signed in with Admetos, owning an organization linked to `orgId`. */
+  const person = async (name: string, orgId: string, role = "owner") => {
+    const id = `${name}-${suffix}`;
+    users.push(id);
+    organizations.push(id);
+    await prisma.user.create({
+      data: { id, name: `${name} Person`, email: `${id}@cadre.test`, emailVerified: true },
+    });
+    await prisma.account.create({
+      data: {
+        id: `acct-${id}`,
+        providerId: "admetos",
+        accountId: `sub-${id}`,
+        userId: id,
+        idToken: "eyJ.fixture.token",
+        refreshToken: "refresh-fixture",
+      },
+    });
+    await prisma.organization.create({
+      data: {
+        id,
+        name: id,
+        slug: id,
+        createdAt: new Date(),
+        admetosIssuer: issuer,
+        admetosOrgId: orgId,
+        admetosOrgRole: role,
+      },
+    });
+    await prisma.member.create({
+      data: { id, organizationId: id, userId: id, role: "owner", createdAt: new Date() },
+    });
+    await prisma.space.create({
+      data: { id, organizationId: id, name: id, isDefault: true, createdByUserId: id },
+    });
+    await prisma.spaceMember.upsert({
+      where: { spaceId_userId: { spaceId: id, userId: id } },
+      create: {
+        id,
+        spaceId: id,
+        organizationId: id,
+        userId: id,
+        role: "owner",
+        createdAt: new Date(),
+      },
+      update: {},
+    });
+    await prisma.session.create({
+      data: {
+        id: `s-${id}`,
+        token: `s-${id}`,
+        userId: id,
+        expiresAt: new Date(Date.now() + 3600_000),
+        admetosSid: `sid-${id}`,
+      },
+    });
+    return {
+      id,
+      external: { issuer, orgId, providerId: "admetos", accountId: `sub-${id}` },
+    };
+  };
+
+  /** `member` joins `owner`'s organization and its default space. */
+  const join = async (ownerId: string, memberId: string) => {
+    await prisma.member.create({
+      data: {
+        id: `${ownerId}-${memberId}`,
+        organizationId: ownerId,
+        userId: memberId,
+        role: "member",
+        createdAt: new Date(),
+      },
+    });
+    await prisma.spaceMember.upsert({
+      where: { spaceId_userId: { spaceId: ownerId, userId: memberId } },
+      create: {
+        id: `${ownerId}-${memberId}`,
+        spaceId: ownerId,
+        organizationId: ownerId,
+        userId: memberId,
+        role: "member",
+        createdAt: new Date(),
+      },
+      update: {},
+    });
+  };
+
+  const refusal = (promise: Promise<unknown>) =>
+    promise.then(
+      () => null,
+      (error) => (error instanceof ExternalAgentRefusal ? error.reason : error),
+    );
+
+  it("a deleted workspace ends every session, person token and agent token it held", async () => {
+    connect();
+    const orgId = orgs.deleted;
+    const owner = await person("deleted-owner", orgId);
+    const ada = await person("deleted-ada", orgId, "member");
+    const bystander = await person("deleted-bystander", `org_bystander${process.pid}`);
+    await join(owner.id, ada.id);
+    const agent = { issuer, orgId, agentId: `agt_${process.pid}deleted`, name: "Scout" };
+    const bot = await externalAgentBot(prisma, agent);
+    expect(await resolveExternalPerson(prisma, ada.external, owner.id)).not.toBeNull();
+
+    const deleted = event("com.admetos.accounts.organization.deleted");
+    expect(
+      await applyExternalOrgEnd(prisma, deleted, { issuer, orgId, kind: "organization_deleted" }),
+    ).toBe("applied");
+    expect(
+      await applyExternalOrgEnd(prisma, deleted, { issuer, orgId, kind: "organization_deleted" }),
+    ).toBe("duplicate");
+
+    expect(await resolveExternalPerson(prisma, ada.external)).toBeNull();
+    expect(await resolveExternalPerson(prisma, owner.external)).toBeNull();
+    expect(await refusal(externalAgentBot(prisma, agent))).toBe("elsewhere");
+    expect(
+      await prisma.bot.findUniqueOrThrow({
+        where: { id: bot.botId },
+        select: { admetosPausedAt: true, admetosPauseReason: true },
+      }),
+    ).toMatchObject({
+      admetosPausedAt: expect.any(Date),
+      admetosPauseReason: "organization_deleted",
+    });
+    expect(await prisma.session.count({ where: { userId: { in: [owner.id, ada.id] } } })).toBe(0);
+    // The membership the workspace granted in the owner's organization ends; organizations and work stay.
+    expect(
+      await prisma.member.findMany({ where: { userId: ada.id }, select: { organizationId: true } }),
+    ).toEqual([{ organizationId: ada.id }]);
+    expect(await prisma.organization.count({ where: { id: { in: [owner.id, ada.id] } } })).toBe(2);
+    expect(await prisma.bot.count({ where: { id: bot.botId } })).toBe(1);
+    // Another workspace's people are untouched.
+    expect(await prisma.session.count({ where: { userId: bystander.id } })).toBe(1);
+    expect(await resolveExternalPerson(prisma, bystander.external)).not.toBeNull();
+    expect(
+      await prisma.adminAudit.findFirst({
+        where: { requestId: `admetos:${orgId}:${deleted.eventId}` },
+      }),
+    ).toMatchObject({ actorId: "admetos", action: "external.org.organization_deleted" });
+  });
+
+  it("Cadre's removal from a workspace ends its access and keeps memberships", async () => {
+    const orgId = orgs.uninstalled;
+    const owner = await person("uninstalled-owner", orgId);
+    const ada = await person("uninstalled-ada", orgId, "member");
+    await join(owner.id, ada.id);
+    const agent = { issuer, orgId, agentId: `agt_${process.pid}uninstall`, name: "Scout" };
+    await externalAgentBot(prisma, agent);
+    expect(
+      await applyExternalOrgEnd(prisma, event("com.admetos.accounts.installation.removed"), {
+        issuer,
+        orgId,
+        kind: "installation_removed",
+      }),
+    ).toBe("applied");
+    expect(await resolveExternalPerson(prisma, ada.external)).toBeNull();
+    expect(await refusal(externalAgentBot(prisma, agent))).toBe("elsewhere");
+    expect(await prisma.session.count({ where: { userId: { in: [owner.id, ada.id] } } })).toBe(0);
+    expect(await prisma.member.count({ where: { userId: ada.id } })).toBe(2);
+    // A workspace Cadre holds nothing in asks nothing.
+    expect(
+      await applyExternalOrgEnd(prisma, event("com.admetos.accounts.installation.removed"), {
+        issuer,
+        orgId: `org_unknown${process.pid}`,
+        kind: "installation_removed",
+      }),
+    ).toBe("nothing_linked");
+  });
+
+  it("an erased person keeps no name, email or way in, and their work stays", async () => {
+    const owner = await person("erased-owner", orgs.erased);
+    const ada = await person("erased-ada", orgs.erased, "member");
+    const other = await person("erased-other", orgs.erasedToo);
+    await join(owner.id, ada.id);
+    await join(other.id, ada.id);
+    await prisma.account.create({
+      data: {
+        id: `pw-${ada.id}`,
+        providerId: "credential",
+        accountId: ada.id,
+        userId: ada.id,
+        password: "hash",
+      },
+    });
+    await prisma.session.create({
+      data: {
+        id: `l-${ada.id}`,
+        token: `l-${ada.id}`,
+        userId: ada.id,
+        expiresAt: new Date(Date.now() + 3600_000),
+      },
+    });
+    await prisma.invitation.create({
+      data: {
+        id: `inv-${ada.id}`,
+        organizationId: owner.id,
+        email: `${ada.id}@CADRE.test`,
+        status: "pending",
+        expiresAt: new Date(Date.now() + 3600_000),
+        inviterId: owner.id,
+      },
+    });
+    const email = `${ada.id}@cadre.test`;
+
+    const erased = event("com.admetos.accounts.person.erased");
+    expect(await applyExternalPersonErasure(prisma, erased, ada.external)).toBe("applied");
+    expect(await applyExternalPersonErasure(prisma, erased, ada.external)).toBe("duplicate");
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: ada.id } });
+    expect(user).toMatchObject({
+      name: ERASED_PERSON_NAME,
+      email: `erased-${ada.id}@erased.invalid`,
+      emailVerified: false,
+      image: null,
+      suspendedAt: expect.any(Date),
+    });
+    expect(JSON.stringify(user)).not.toContain("erased-ada Person");
+    expect(await prisma.session.count({ where: { userId: ada.id } })).toBe(0);
+    expect(
+      await prisma.account.findMany({
+        where: { userId: ada.id },
+        select: { providerId: true, idToken: true, refreshToken: true, password: true },
+      }),
+    ).toEqual([{ providerId: "admetos", idToken: null, refreshToken: null, password: null }]);
+    expect(await prisma.invitation.count({ where: { email: { contains: ada.id } } })).toBe(0);
+    expect(await resolveExternalPerson(prisma, ada.external)).toBeNull();
+    // The membership this workspace granted ends; another workspace's waits for its own event.
+    expect(
+      (
+        await prisma.member.findMany({
+          where: { userId: ada.id },
+          select: { organizationId: true },
+          orderBy: { organizationId: "asc" },
+        })
+      ).map((m) => m.organizationId),
+    ).toEqual([ada.id, other.id].sort());
+    // Their own organization and its work stay, under the erased name.
+    expect(await prisma.organization.count({ where: { id: ada.id } })).toBe(1);
+    expect(email).not.toBe(user.email);
+
+    // The other workspace's event still finds them, and ends what it granted.
+    expect(
+      await applyExternalPersonErasure(prisma, event("com.admetos.accounts.person.erased"), {
+        ...ada.external,
+        orgId: orgs.erasedToo,
+      }),
+    ).toBe("applied");
+    expect(await prisma.member.count({ where: { userId: ada.id, organizationId: other.id } })).toBe(
+      0,
+    );
+    expect(
+      await applyExternalPersonErasure(prisma, event("com.admetos.accounts.person.erased"), {
+        ...ada.external,
+        accountId: `sub-nobody-${suffix}`,
+      }),
+    ).toBe("no_person");
+  });
+
+  it("a revoked agent stays paused whatever Govern says next", async () => {
+    const orgId = orgs.agents;
+    await person("revoked-owner", orgId);
+    const agent = { issuer, orgId, agentId: `agt_${process.pid}revoked`, name: "Scout" };
+    const keeps = { issuer, orgId, agentId: `agt_${process.pid}keepsgoing`, name: "Keeper" };
+    const bot = await externalAgentBot(prisma, agent);
+    await externalAgentBot(prisma, keeps);
+    const at = { issuer, orgId };
+    expect(
+      await applyExternalAgentEvent(
+        prisma,
+        { ...at, ...event("com.admetos.accounts.agent.revoked") },
+        { agentId: agent.agentId, kind: "revoked" },
+      ),
+    ).toBe("applied");
+    expect(await refusal(externalAgentBot(prisma, agent))).toBe("paused");
+    expect(await refusal(externalAgentBot(prisma, keeps))).toBeNull();
+    await applyExternalAgentEvent(
+      prisma,
+      { ...at, ...event("com.admetos.govern.agent.status_changed") },
+      { agentId: agent.agentId, kind: "stopped" },
+    );
+    expect(
+      (await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } })).admetosPauseReason,
+    ).toBe("revoked");
+  });
+
+  it("a retired signing key is refused from the first delivery on", async () => {
+    const kid = `kid-${suffix}`;
+    expect(await isSigningKeyRetired(prisma, issuer, kid)).toBe(false);
+    const retired = { orgId: orgs.agents, ...event("com.admetos.accounts.signing_key.retired") };
+    expect(await applySigningKeyRetired(prisma, retired, { issuer, kid })).toBe("applied");
+    expect(await applySigningKeyRetired(prisma, retired, { issuer, kid })).toBe("duplicate");
+    // Another org's delivery of the same key is recorded and changes nothing more.
+    expect(
+      await applySigningKeyRetired(
+        prisma,
+        { orgId: orgs.deleted, ...event("com.admetos.accounts.signing_key.retired") },
+        { issuer, kid },
+      ),
+    ).toBe("applied");
+    expect(await isSigningKeyRetired(prisma, issuer, kid)).toBe(true);
+    expect(await isSigningKeyRetired(prisma, "https://other.example.com", kid)).toBe(false);
+  });
+});

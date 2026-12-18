@@ -201,7 +201,11 @@ export async function cancelBotRuns(tx: Prisma.TransactionClient, botId: string)
   });
 }
 
-export type ExternalAgentChange = "stopped" | "deleted";
+/** Stopped or deleted by the agent's authority (Govern); revoked by the identity provider's kill switch. */
+export type ExternalAgentChange = "stopped" | "deleted" | "revoked";
+
+/** A pause the agent's authority reporting it active again must not soften. */
+const LASTING_PAUSES: readonly string[] = ["deleted", "revoked"];
 
 export type AppliedAgentEvent = "applied" | "duplicate" | "no_bot";
 
@@ -209,7 +213,8 @@ export type AppliedAgentEvent = "applied" | "duplicate" | "no_bot";
  * Apply an agent lifecycle event from the agent's authority, once: the
  * delivery is recorded in the same transaction, so a redelivery is a no-op.
  * Stopped or deleted, the bot is paused and its active runs are cancelled at
- * once. A deleted agent stays paused for good (its reason is not downgraded).
+ * once. A deleted or revoked agent stays paused for good (its reason is not
+ * downgraded).
  * Reactivation is not an event here: Cadre may have reasons of its own, so a
  * person resumes the bot.
  */
@@ -234,7 +239,10 @@ export async function applyExternalAgentEvent(
       where: { id: bot.id },
       data: {
         admetosPausedAt: bot.admetosPausedAt ?? new Date(),
-        admetosPauseReason: bot.admetosPauseReason === "deleted" ? "deleted" : change.kind,
+        admetosPauseReason:
+          bot.admetosPauseReason && LASTING_PAUSES.includes(bot.admetosPauseReason)
+            ? bot.admetosPauseReason
+            : change.kind,
       },
     });
     await cancelBotRuns(tx, bot.id);

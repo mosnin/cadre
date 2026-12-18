@@ -73,7 +73,7 @@ Sign-in now also records the `org.role` of the ID token on the linked organizati
 
 ## Events Cadre consumes
 
-Optional. With Sign in with Admetos and the event bus on, and `ADMETOS_WEBHOOK_SECRET_KEY` set (32 random bytes, base64), Cadre consumes four types, so it acts at once rather than when a five-minute token expires:
+Optional. With Sign in with Admetos and the event bus on, and `ADMETOS_WEBHOOK_SECRET_KEY` set (32 random bytes, base64), Cadre consumes nine types, so it acts at once rather than when a five-minute token expires:
 
 | Type | What Cadre does |
 |---|---|
@@ -81,10 +81,15 @@ Optional. With Sign in with Admetos and the event bus on, and `ADMETOS_WEBHOOK_S
 | `com.admetos.govern.agent.deleted` | Pauses the agent's bot for good. |
 | `com.admetos.accounts.member.removed` | Ends the person's access in every organization linked to the Admetos org: their membership of other people's organizations (and its spaces) is deleted, their own organization is unlinked (person tokens for that org stop reaching it, and its agents lose their home there), and their Admetos sign-in sessions end. Invitations they sent stay. |
 | `com.admetos.accounts.member.role_changed` | Updates the role mirrored on their own linked organization. Cadre's own roles never change. |
+| `com.admetos.accounts.organization.deleted` | Ends the workspace's access: every organization linked to it is unlinked (person tokens reach nothing, agent tokens are refused), its agents' bots are paused and their active runs cancelled, its members' Admetos sign-in sessions end, and the memberships it granted in someone else's organization are deleted. Organizations, owners and work stay. |
+| `com.admetos.accounts.installation.removed` | When `appId` is `cadre`, the same as a deleted workspace, except that memberships stay. Another app's removal is ignored. |
+| `com.admetos.accounts.agent.revoked` | Pauses the agent's bot for good and cancels its active runs. Govern reporting the agent active again does not lift it. |
+| `com.admetos.accounts.person.erased` | Erases Cadre's copy of the person: their name reads "Former member", their email and picture are replaced, every other sign-in method and every session is deleted, the Admetos link keeps only its key (no ID token or tokens, so a late token reaches a suspended account), invitations sent to their address are withdrawn, the memberships that org granted them in someone else's organization end, and the account is suspended. Their own organizations and work stay. |
+| `com.admetos.accounts.signing_key.retired` | Records the key in `admetos_retired_signing_keys` for the whole deployment. From then on a token it signed is refused with 401, whatever the cached key set still holds. |
 
 Membership changes apply newest first, whatever order they arrive in. Accounts stamps `membershipVersion` on both events and on a token's `org` claim, and Cadre keeps the newest version it applied per (issuer, org, account) in `admetos_membership_marks`, a row with no foreign key that outlives the membership. An older change, or an unstamped one once a stamped change applied, is recorded and ignored (`stale`); a removal of someone Cadre has not seen yet still sets their mark. A sign-in whose ID token is older than the mark links nothing and opens no session, and a person token older than it reaches nothing. A token never moves the mark. The rule is `membershipChangeApplies` in `@cadre/adapter-kit`.
 
-Membership changes are written to the admin audit log with the actor `admetos`. The translation from Admetos payloads to Cadre's provider-neutral `ExternalMembershipChange` is in the adapter; a payload that names another org than the envelope's, or another person than its subject, is acknowledged and ignored.
+Membership and lifecycle changes are written to the admin audit log with the actor `admetos`. Apply migration `20261218100000_admetos_retired_signing_keys` before the API. The translation from Admetos payloads to Cadre's provider-neutral `ExternalMembershipChange` is in the adapter; a payload that names another org than the envelope's, or another person than its subject, is acknowledged and ignored.
 
 - The API keeps one bus subscription per type for every linked org (`POST /v1/subscriptions` with an `events:subscribe` machine token), now and every 10 minutes. Each signing secret is returned once; Cadre seals it with the key (AES-256-GCM) in `admetos_subscriptions`. A subscription whose secret Cadre no longer holds is deleted and made again.
 - Deliveries arrive at `https://<cadre-api-origin>/api/admetos/events` (override with `ADMETOS_EVENTS_WEBHOOK_URL`, HTTPS only). Each is checked against the org's secrets (`admetos-signature`, HMAC-SHA256, five-minute window) and refused with 401 otherwise, then recorded in `admetos_inbound_events` in the same transaction that applies it, so a redelivery is a no-op.
