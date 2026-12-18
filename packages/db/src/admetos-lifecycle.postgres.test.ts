@@ -32,6 +32,8 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     agents: `org_revoked${process.pid}`,
     revokedEnded: `org_revokedended${process.pid}`,
     endedRevoked: `org_endedrevoked${process.pid}`,
+    relinkedFrom: `org_relinkedfrom${process.pid}`,
+    relinkedTo: `org_relinkedto${process.pid}`,
   };
   const users: string[] = [];
   const organizations: string[] = [];
@@ -460,6 +462,52 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
       data: { admetosPauseReason: "installation_removed" },
     });
     expect(await resumeExternalAgentBot(prisma, ownerActor, bot.botId)).toBe(false);
+  });
+
+  it("an agent's events reach its bot after its organization links to another workspace", async () => {
+    const orgId = orgs.relinkedFrom;
+    const owner = await person("relink-owner", orgId);
+    const agent = { issuer, orgId, agentId: `agt_${process.pid}relink`, name: "Scout" };
+    const ended = { issuer, orgId, agentId: `agt_${process.pid}relinkend`, name: "Keeper" };
+    const bot = await externalAgentBot(prisma, agent);
+    const endedBot = await externalAgentBot(prisma, ended);
+    // The owner signs in to another workspace, which relinks their organization.
+    await prisma.organization.update({
+      where: { id: owner.id },
+      data: { admetosOrgId: orgs.relinkedTo },
+    });
+    expect(
+      await applyExternalAgentEvent(
+        prisma,
+        { issuer, orgId, ...event("com.admetos.accounts.agent.revoked") },
+        { agentId: agent.agentId, kind: "revoked" },
+      ),
+    ).toBe("applied");
+    const revoked = await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } });
+    expect(revoked.admetosPauseReason).toBe("revoked");
+    expect(revoked.admetosPausedAt).toEqual(expect.any(Date));
+    // Another workspace's revocation of the same id does not reach it.
+    const elsewhere = { issuer, orgId: orgs.relinkedTo };
+    expect(
+      await applyExternalAgentEvent(
+        prisma,
+        { ...elsewhere, ...event("com.admetos.accounts.agent.revoked") },
+        { agentId: ended.agentId, kind: "revoked" },
+      ),
+    ).toBe("no_bot");
+    // The first workspace ends: its other agent's bot is paused, and the relinked organization stays linked.
+    expect(
+      await applyExternalOrgEnd(prisma, event("com.admetos.accounts.organization.deleted"), {
+        issuer,
+        orgId,
+        kind: "organization_deleted",
+      }),
+    ).toBe("applied");
+    const paused = await prisma.bot.findUniqueOrThrow({ where: { id: endedBot.botId } });
+    expect(paused.admetosPauseReason).toBe("organization_deleted");
+    expect(
+      (await prisma.organization.findUniqueOrThrow({ where: { id: owner.id } })).admetosOrgId,
+    ).toBe(orgs.relinkedTo);
   });
 
   it("a sign-in already under way when the person was erased opens nothing and keeps no copy", async () => {

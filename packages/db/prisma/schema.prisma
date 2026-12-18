@@ -413,6 +413,9 @@ model Bot {
   /// A bot that is an outside agent's profile: the issuer and agent id that vouch for it (Govern's agt_ id).
   admetosIssuer     String?
   admetosAgentId    String?
+  /// The Admetos org the agent belongs to, recorded when its bot is provisioned. The organization
+  /// it lives in can link to another workspace later; this does not change.
+  admetosOrgId      String?
   /// Set when the agent's authority stops it ("stopped") or deletes it ("deleted"). Only a person clears it.
   admetosPausedAt   DateTime?
   admetosPauseReason String?

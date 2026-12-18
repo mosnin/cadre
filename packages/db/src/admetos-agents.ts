@@ -141,7 +141,7 @@ export async function externalAgentBot(
       description: "",
       instructions: "",
       notifyOnFinish: false,
-      admetos: { issuer: agent.issuer, agentId: agent.agentId },
+      admetos: { issuer: agent.issuer, agentId: agent.agentId, orgId: agent.orgId },
     });
     provisioned = true;
   } catch (error) {
@@ -274,11 +274,18 @@ export async function applyExternalAgentEvent(
       where: {
         admetosIssuer: event.issuer,
         admetosAgentId: change.agentId,
-        // A workspace end unlinks the organization and keeps its agents' bots: a later
-        // revocation still has to reach them.
-        space: {
-          organization: { OR: [linkedTo(event.issuer, event.orgId), { admetosOrgId: null }] },
-        },
+        OR: [
+          // The org the agent was provisioned for, whatever its organization links to now.
+          { admetosOrgId: event.orgId },
+          // A bot from before that was recorded: its organization's link, or none, since a
+          // workspace end unlinks the organization and keeps its agents' bots.
+          {
+            admetosOrgId: null,
+            space: {
+              organization: { OR: [linkedTo(event.issuer, event.orgId), { admetosOrgId: null }] },
+            },
+          },
+        ],
       },
       select: { id: true, admetosPausedAt: true, admetosPauseReason: true },
     });

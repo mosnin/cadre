@@ -343,7 +343,7 @@ export function createRepos(prisma: PrismaClient) {
         modelId?: string | null;
         thinkingLevel?: string | null;
         /** An outside agent's profile: the issuer and agent id that vouch for it. */
-        admetos?: { issuer: string; agentId: string };
+        admetos?: { issuer: string; agentId: string; orgId?: string };
         initialMessage?: {
           role: "user" | "bot" | "system";
           blocks: MessageBlock[];
@@ -410,6 +410,7 @@ export function createRepos(prisma: PrismaClient) {
             thinkingLevel,
             admetosIssuer: input.admetos?.issuer ?? null,
             admetosAgentId: input.admetos?.agentId ?? null,
+            admetosOrgId: input.admetos?.orgId ?? null,
           },
         });
         const thread = await tx.thread.create({

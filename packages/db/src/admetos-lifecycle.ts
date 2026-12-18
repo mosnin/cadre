@@ -90,16 +90,17 @@ export async function applyExternalOrgEnd(
       create: { ...key.issuer_orgId, reason: change.kind, organizationIds: remembered },
       update: { reason: change.kind, endedAt: new Date(), organizationIds: remembered },
     });
-    if (!organizations.length) return "nothing_linked";
     const userIds = [...new Set(organizations.flatMap((org) => org.members.map((m) => m.userId)))];
     const bots = await tx.bot.findMany({
       where: {
         admetosIssuer: change.issuer,
         admetosAgentId: { not: null },
-        space: { organizationId: { in: organizationIds } },
+        // Its organizations' bots, and its agents' bots wherever their organization links now.
+        OR: [{ space: { organizationId: { in: organizationIds } } }, { admetosOrgId: change.orgId }],
       },
       select: { id: true, admetosPausedAt: true, admetosPauseReason: true },
     });
+    if (!organizations.length && !bots.length) return "nothing_linked";
     for (const bot of bots) {
       await tx.bot.update({
         where: { id: bot.id },
