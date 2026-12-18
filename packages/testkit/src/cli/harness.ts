@@ -103,6 +103,7 @@ async function main() {
           "packages/adapters/src/model-oauth-storage.postgres.test.ts",
           "apps/api/src/thread-message-pages.postgres.test.ts",
           "apps/api/src/codex-oauth.postgres.test.ts",
+          "apps/api/src/credential-failures.postgres.test.ts",
           "packages/adapters/src/child-bots-delete.postgres.test.ts",
           "packages/adapters/src/computer-startup.postgres.test.ts",
         ].join(" "),

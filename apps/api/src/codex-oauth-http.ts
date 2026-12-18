@@ -1,6 +1,7 @@
 import { CODEX_CLIENT, createCodexOAuth, validRequest } from "@cadre/auth/codex-oauth";
 import type { Pool } from "@cadre/db";
 import type { Hono } from "hono";
+import { type FailureLimiter, RATE_LIMITED } from "./credential-failures.js";
 import { readBoundedBody } from "./http-body.js";
 export function mountCodexOAuth(
   app: Hono,
@@ -9,6 +10,8 @@ export function mountCodexOAuth(
     apiUrl: string;
     webOrigin: string;
     session: (headers: Headers) => Promise<{ user: { id: string; name: string } } | null>;
+    /** Refused grants count against their address; past the limit they get 429. */
+    failures?: FailureLimiter | null;
   },
 ) {
   const api = options.apiUrl.replace(/\/$/, ""),
@@ -108,7 +111,21 @@ export function mountCodexOAuth(
         if (!resourceOmitted && p.resource !== resource)
           return json({ error: "invalid_target" }, 400);
         const tokens = await service.exchange(p);
-        return tokens ? json(tokens) : json({ error: "invalid_grant" }, 400);
+        if (tokens) return json(tokens);
+        const wait = await options.failures?.fail(c);
+        if (wait)
+          return Response.json(
+            { error: RATE_LIMITED, retryAfter: wait },
+            {
+              status: 429,
+              headers: {
+                "Cache-Control": "no-store",
+                Pragma: "no-cache",
+                "Retry-After": String(wait),
+              },
+            },
+          );
+        return json({ error: "invalid_grant" }, 400);
       } catch {
         return json({ error: "temporarily_unavailable" }, 503);
       }

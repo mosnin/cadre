@@ -139,3 +139,30 @@ it("does not treat other RPC subpaths or query variants as the MCP resource", as
   }
   expect(service.exchange).not.toHaveBeenCalled();
 });
+it("answers refused grants 429 once their address has failed too often, and never a good one", async () => {
+  const fail = vi.fn().mockResolvedValue(null);
+  app = new Hono();
+  mountCodexOAuth(app, {
+    pool: {} as never,
+    apiUrl: api,
+    webOrigin: web,
+    session: async () => null,
+    failures: { fail },
+  });
+  const grant = { client_id: CODEX_CLIENT, grant_type: "refresh_token", refresh_token: "stale" };
+  service.exchange.mockResolvedValue(null);
+  const refused = await post("/api/oauth/codex/token", grant);
+  expect(refused.status).toBe(400);
+  expect(await refused.json()).toEqual({ error: "invalid_grant" });
+  expect(fail).toHaveBeenCalledTimes(1);
+  fail.mockResolvedValue(42);
+  const limited = await post("/api/oauth/codex/token", grant);
+  expect(limited.status).toBe(429);
+  expect(limited.headers.get("retry-after")).toBe("42");
+  expect(await limited.json()).toEqual({ error: "rate_limited", retryAfter: 42 });
+  // A good grant is served whatever its address has spent, and costs nothing.
+  service.exchange.mockResolvedValue({ access_token: "fixture" });
+  fail.mockClear();
+  expect((await post("/api/oauth/codex/token", grant)).status).toBe(200);
+  expect(fail).not.toHaveBeenCalled();
+});
