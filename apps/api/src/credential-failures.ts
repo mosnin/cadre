@@ -75,14 +75,59 @@ export function addressBucket(ip: string): string {
 }
 
 /**
- * Who a request comes from: the address the proxy in front of Cadre wrote
- * (Caddy, Fly and Render write X-Forwarded-For, the client first), else the
- * socket's peer.
+ * Where the client's address is read from. Only a value a proxy Cadre trusts
+ * wrote is used, never a header the client could set itself:
+ * - `forwarded`, `hops` proxies in front of the API, each appending the peer it
+ *   saw to X-Forwarded-For (Caddy, which replaces the header, counts as one).
+ *   The address is the one the outermost trusted proxy saw: the `hops`-th entry
+ *   from the right. Entries further left were sent by the client.
+ * - `header`, a header the trusted edge always sets and the client cannot reach
+ *   past it (`cf-connecting-ip` behind Cloudflare with direct origin access refused).
+ * - `socket`, the API is reached directly: the connection's peer.
  */
-export function clientAddress(c: Context): string {
-  const forwarded =
-    c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip")?.trim();
-  if (forwarded) return addressBucket(forwarded);
+export type ClientAddressSource =
+  | { kind: "forwarded"; hops: number }
+  | { kind: "header"; name: string }
+  | { kind: "socket" };
+
+/** The shipped topology: one proxy (Caddy, Fly or Render) in front of the API. */
+export const DEFAULT_CLIENT_ADDRESS: ClientAddressSource = { kind: "forwarded", hops: 1 };
+
+/**
+ * Read `CADRE_CLIENT_ADDRESS`: `forwarded` (one proxy), `forwarded:<n>`,
+ * `header:<name>` or `socket`. Unset is `forwarded`; anything else is refused at startup.
+ */
+export function parseClientAddressSource(value: string | undefined): ClientAddressSource {
+  const v = value?.trim().toLowerCase() ?? "";
+  if (!v) return DEFAULT_CLIENT_ADDRESS;
+  if (v === "socket") return { kind: "socket" };
+  if (v === "forwarded") return DEFAULT_CLIENT_ADDRESS;
+  const hops = /^forwarded:([1-9])$/.exec(v);
+  if (hops) return { kind: "forwarded", hops: Number(hops[1]) };
+  const header = /^header:([a-z0-9-]{1,64})$/.exec(v);
+  if (header) return { kind: "header", name: header[1]! };
+  throw new Error(
+    "CADRE_CLIENT_ADDRESS must be forwarded, forwarded:<1-9>, header:<name> or socket",
+  );
+}
+
+/** Who a request comes from, read from `source` only; the connection's peer when it holds nothing. */
+export function clientAddress(
+  c: Context,
+  source: ClientAddressSource = DEFAULT_CLIENT_ADDRESS,
+): string {
+  let address: string | undefined;
+  if (source.kind === "forwarded") {
+    const entries = (c.req.header("x-forwarded-for") ?? "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    // Fewer entries than trusted proxies: the request did not come through them all.
+    if (entries.length >= source.hops) address = entries[entries.length - source.hops];
+  } else if (source.kind === "header") {
+    address = c.req.header(source.name)?.split(",")[0]?.trim();
+  }
+  if (address) return addressBucket(address);
   const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)
     ?.incoming;
   return addressBucket(incoming?.socket?.remoteAddress ?? "");
@@ -92,6 +137,7 @@ export function createFailureLimiter(
   pool: Pick<Pool, "query">,
   rule: RateLimitRule = CREDENTIAL_FAILURE_RULE,
   now: () => number = Date.now,
+  source: ClientAddressSource = DEFAULT_CLIENT_ADDRESS,
 ): FailureLimiter {
   return {
     async fail(c) {
@@ -106,7 +152,7 @@ export function createFailureLimiter(
                             THEN "rate_limits"."count" + 1 ELSE 1 END,
              "window" = EXCLUDED."window"
            RETURNING "count"`,
-          [rule.name, clientAddress(c), window],
+          [rule.name, clientAddress(c, source), window],
         );
         const count = Number(counted.rows[0]?.count ?? 0);
         if (count === 1)

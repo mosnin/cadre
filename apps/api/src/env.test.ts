@@ -16,6 +16,16 @@ describe("loadEnv", () => {
     expect(env.nodeEnv).toBe("test");
   });
 
+  it("reads the client address from one proxy unless told otherwise", () => {
+    expect(loadEnv(base).clientAddress).toEqual({ kind: "forwarded", hops: 1 });
+    expect(
+      loadEnv({ ...base, CADRE_CLIENT_ADDRESS: "header:CF-Connecting-IP" }).clientAddress,
+    ).toEqual({ kind: "header", name: "cf-connecting-ip" });
+    expect(() => loadEnv({ ...base, CADRE_CLIENT_ADDRESS: "anything" })).toThrow(
+      /CADRE_CLIENT_ADDRESS/,
+    );
+  });
+
   it("keeps explicit emulator settings for pnpm test", () => {
     const env = loadEnv({
       ...base,
