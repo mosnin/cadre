@@ -6,6 +6,7 @@ import {
   resolveExternalPerson,
 } from "./admetos-agents.js";
 import {
+  admitOrgSignIn,
   applyExternalOrgEnd,
   applyExternalPersonErasure,
   applySigningKeyRetired,
@@ -40,6 +41,8 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     const orgIds = Object.values(orgs);
     await prisma.admetosInboundEvent.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.admetosRetiredSigningKey.deleteMany({ where: { kid: `kid-${suffix}` } });
+    await prisma.admetosOrgEnd.deleteMany({ where: { orgId: { in: orgIds } } });
+    await prisma.admetosAgentBlock.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.adminAudit.deleteMany({
       where: { requestId: { startsWith: "admetos:" }, reason: { contains: String(process.pid) } },
     });
@@ -197,6 +200,14 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
         where: { requestId: `admetos:${orgId}:${deleted.eventId}` },
       }),
     ).toMatchObject({ actorId: "admetos", action: "external.org.organization_deleted" });
+    // A sign-in whose ID token predates the deletion links nothing; a later token may.
+    const admit = (org: string, issuedAt: number | undefined) =>
+      prisma.$transaction((tx) => admitOrgSignIn(tx, { issuer, orgId: org }, issuedAt));
+    const before = Math.floor(Date.now() / 1000) - 60;
+    expect(await admit(orgId, before)).toBe(false);
+    expect(await admit(orgId, undefined)).toBe(false);
+    expect(await admit(orgId, before + 3600)).toBe(true);
+    expect(await admit(`${orgId}-elsewhere`, before)).toBe(true);
   });
 
   it("Cadre's removal from a workspace ends its access and keeps memberships", async () => {
@@ -331,7 +342,7 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
         { agentId: agent.agentId, kind: "revoked" },
       ),
     ).toBe("applied");
-    expect(await refusal(externalAgentBot(prisma, agent))).toBe("paused");
+    expect(await refusal(externalAgentBot(prisma, agent))).toBe("removed");
     expect(await refusal(externalAgentBot(prisma, keeps))).toBeNull();
     await applyExternalAgentEvent(
       prisma,

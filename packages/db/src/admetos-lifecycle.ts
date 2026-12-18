@@ -59,6 +59,13 @@ export async function applyExternalOrgEnd(
 ): Promise<AppliedLifecycleEvent> {
   return prisma.$transaction(async (tx) => {
     if (!(await recordInboundEvent(tx, { orgId: change.orgId, ...event }))) return "duplicate";
+    // Kept even when nothing is linked yet: a sign-in already under way must not link it afterwards.
+    await lockOrgLink(tx, change);
+    await tx.admetosOrgEnd.upsert({
+      where: { issuer_orgId: { issuer: change.issuer, orgId: change.orgId } },
+      create: { issuer: change.issuer, orgId: change.orgId, reason: change.kind },
+      update: { reason: change.kind, endedAt: new Date() },
+    });
     const linked = { admetosIssuer: change.issuer, admetosOrgId: change.orgId };
     const organizations = await tx.organization.findMany({
       where: linked,
@@ -107,6 +114,32 @@ export async function applyExternalOrgEnd(
     });
     return "applied";
   });
+}
+
+/**
+ * Whether a sign-in whose ID token was issued at `issuedAt` (seconds) may link
+ * a Cadre organization to the provider's org: not when the org ended at or
+ * after that moment. The same lock as applyExternalOrgEnd orders the two, so a
+ * sign-in that read no end cannot commit its link after the end unlinked.
+ * Call inside the transaction that links.
+ */
+export async function admitOrgSignIn(
+  tx: Prisma.TransactionClient,
+  org: { issuer: string; orgId: string },
+  issuedAt: number | undefined,
+): Promise<boolean> {
+  await lockOrgLink(tx, org);
+  const ended = await tx.admetosOrgEnd.findUnique({
+    where: { issuer_orgId: { issuer: org.issuer, orgId: org.orgId } },
+    select: { endedAt: true },
+  });
+  if (!ended) return true;
+  return issuedAt !== undefined && issuedAt * 1000 > ended.endedAt.getTime();
+}
+
+async function lockOrgLink(tx: Prisma.TransactionClient, org: { issuer: string; orgId: string }) {
+  const lock = JSON.stringify(["org-link", org.issuer, org.orgId]);
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))) AS locked`;
 }
 
 /**

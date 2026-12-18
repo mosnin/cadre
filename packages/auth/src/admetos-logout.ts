@@ -38,6 +38,17 @@ export function admetosBackchannelLogoutURI(baseURL: string) {
   return new URL(ADMETOS_BACKCHANNEL_LOGOUT_PATH, baseURL).href;
 }
 
+/** When a verified ID token Better Auth stored was issued, in seconds, or undefined. */
+export function admetosIssuedAt(idToken: string | null | undefined) {
+  if (!idToken) return undefined;
+  try {
+    const { iat } = decodeJwt(idToken);
+    return typeof iat === "number" && Number.isFinite(iat) ? iat : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The `sid` of a verified ID token Better Auth stored, or null. */
 export function admetosSid(idToken: string | null | undefined) {
   if (!idToken) return null;

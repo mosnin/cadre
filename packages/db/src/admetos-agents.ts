@@ -107,10 +107,11 @@ export async function externalAgentBot(
   prisma: PrismaClient,
   agent: ExternalAgent,
 ): Promise<ExternalAgentBot> {
+  // A deleted or revoked agent is never served or provisioned, whatever order the event and its
+  // token arrive in, and a person resuming its bot does not bring it back.
+  if (await isAgentBlocked(prisma, agent)) throw removedInAdmetos();
   const existing = await findAgentBot(prisma, agent);
   if (existing) return existing;
-  // A deleted or revoked agent is never provisioned, whatever order the event and its token arrive in.
-  if (await isAgentBlocked(prisma, agent)) throw removedInAdmetos();
   const home = await prisma.organization.findFirst({
     where: { ...linkedTo(agent.issuer, agent.orgId), admetosOrgRole: "owner" },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -312,6 +313,8 @@ export async function resumeExternalAgentBot(
       spaceId: actor.spaceId,
       userId: actor.userId,
       admetosPausedAt: { not: null },
+      // A deletion or revocation by the agent's authority is not a pause a person can lift.
+      OR: [{ admetosPauseReason: null }, { admetosPauseReason: { notIn: [...LASTING_PAUSES] } }],
     },
     data: { admetosPausedAt: null, admetosPauseReason: null },
   });

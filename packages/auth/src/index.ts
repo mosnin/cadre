@@ -2,6 +2,7 @@ import type { TransactionalEmail, TransactionalEmailProvider } from "@cadre/adap
 import { emailAllowed, parseAllowlist, signupPolicyFromEnv } from "@cadre/core";
 import {
   admitMembershipChange,
+  admitOrgSignIn,
   bootstrapUserSpace,
   type PrismaClient,
   personalOrganizationSlug,
@@ -20,6 +21,7 @@ import {
 } from "./admetos.js";
 import {
   admetosBackchannelLogout,
+  admetosIssuedAt,
   admetosOrgId,
   admetosOrgMembershipVersion,
   admetosOrgRole,
@@ -315,6 +317,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               const orgId = admetosOrgId(account?.idToken);
               const issuer = env.admetosOAuth.issuer;
               const admitted = await prisma.$transaction(async (tx) => {
+                // A token issued before the org was deleted or removed Cadre links nothing.
+                if (
+                  orgId &&
+                  !(await admitOrgSignIn(tx, { issuer, orgId }, admetosIssuedAt(account?.idToken)))
+                )
+                  return false;
                 // A token issued before the newest membership change Cadre applied
                 // (a removal, a demotion) links nothing and opens no session.
                 if (

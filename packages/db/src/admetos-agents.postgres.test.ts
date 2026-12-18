@@ -211,6 +211,17 @@ describePostgres("Admetos agents and people (PostgreSQL)", () => {
       { ...event, orgId: "org_other", eventId: `evt-other-early-${suffix}` },
       { agentId: other.agentId, kind: "revoked" },
     );
-    await expect(externalAgentBot(prisma, other)).resolves.toMatchObject({ provisioned: true });
+    const provisioned = await externalAgentBot(prisma, other);
+    expect(provisioned).toMatchObject({ provisioned: true });
+
+    // Revoked once its bot exists: refused, and the owner resuming the bot does not lift it.
+    await applyExternalAgentEvent(
+      prisma,
+      { ...event, eventId: `evt-other-own-${suffix}` },
+      { agentId: other.agentId, kind: "revoked" },
+    );
+    const ownerActor = { spaceId: home, userId: owner, email: "", isDeploymentOwner: false };
+    expect(await resumeExternalAgentBot(prisma, ownerActor, provisioned.botId)).toBe(false);
+    await expect(externalAgentBot(prisma, other)).rejects.toMatchObject({ reason: "removed" });
   });
 });

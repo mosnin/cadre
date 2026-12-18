@@ -8,3 +8,13 @@ CREATE TABLE "admetos_agent_blocks" (
 
     CONSTRAINT "admetos_agent_blocks_pkey" PRIMARY KEY ("issuer","agentId","orgId")
 );
+
+-- Admetos workspaces that were deleted or removed Cadre, so a sign-in from before that links nothing.
+CREATE TABLE "admetos_org_ends" (
+    "issuer" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "reason" TEXT NOT NULL,
+    "endedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "admetos_org_ends_pkey" PRIMARY KEY ("issuer","orgId")
+);

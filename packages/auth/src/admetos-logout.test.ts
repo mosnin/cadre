@@ -230,6 +230,18 @@ function fixture() {
         db.marks.set(markKey(args.where.issuer_orgId_accountId), args.update.version);
       },
     },
+    // admetos_org_ends, keyed "issuer orgId".
+    orgEnds: new Map<string, Date>(),
+    admetosOrgEnd: {
+      findUnique: async ({
+        where,
+      }: {
+        where: { issuer_orgId: { issuer: string; orgId: string } };
+      }) => {
+        const endedAt = db.orgEnds.get(`${where.issuer_orgId.issuer} ${where.issuer_orgId.orgId}`);
+        return endedAt ? { endedAt } : null;
+      },
+    },
     // The advisory lock; one test runs at a time.
     $queryRaw: async () => [],
   };
@@ -375,6 +387,45 @@ describe("Admetos sessions", () => {
         },
       },
     ]);
+  });
+
+  it("refuses a sign-in whose token predates the workspace's end, and links nothing", async () => {
+    vi.stubGlobal("fetch", issuerFetch());
+    const { auth, db } = fixture();
+    const signIn = async (sid: string) => {
+      const start = await auth.handler(
+        new Request(`${baseURL}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { origin: webOrigin, "content-type": "application/json" },
+          body: JSON.stringify({ provider: "admetos", callbackURL: `${webOrigin}/app` }),
+        }),
+      );
+      const authorize = new URL(((await start.json()) as { url: string }).url);
+      tokenClaims = {
+        nonce: authorize.searchParams.get("nonce"),
+        sid,
+        org: { id: "org_signin01", slug: "acme", name: "Acme", role: "member" },
+      };
+      const cookie = start.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      const callback = new URL(`${baseURL}/api/auth/oauth2/callback/admetos`);
+      callback.searchParams.set("code", "code");
+      callback.searchParams.set("state", authorize.searchParams.get("state")!);
+      callback.searchParams.set("iss", config.issuer);
+      await auth.handler(new Request(callback, { headers: { cookie } }));
+      return db.session.rows.some((r) => r.admetosSid === sid);
+    };
+    const key = `${config.issuer} org_signin01`;
+    // The workspace ended after this sign-in's token was issued.
+    db.orgEnds.set(key, new Date(Date.now() + 60_000));
+    expect(await signIn("sid_before_end")).toBe(false);
+    expect(db.organization.linked).toEqual([]);
+    // Installed again: a token issued after the end links as usual.
+    db.orgEnds.set(key, new Date(Date.now() - 60_000));
+    expect(await signIn("sid_after_end")).toBe(true);
+    expect(db.organization.linked).toHaveLength(1);
   });
 
   it("refuses a sign-in whose token predates the newest membership change, and links nothing", async () => {

@@ -1464,6 +1464,18 @@ model AdmetosAgentBlock {
   @@map("admetos_agent_blocks")
 }
 
+/// An Admetos workspace that was deleted or removed Cadre: an ID token issued before
+/// `endedAt` cannot link a Cadre organization to it again.
+model AdmetosOrgEnd {
+  issuer  String
+  orgId   String
+  reason  String
+  endedAt DateTime @default(now()) @db.Timestamptz
+
+  @@id([issuer, orgId])
+  @@map("admetos_org_ends")
+}
+
 /// Disposable, forkable environments an agent runs on the deployment's hosted
 /// sandbox provider (environments and their snapshots), for search across forks.
 model SandboxEnvironment {
