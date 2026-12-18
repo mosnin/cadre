@@ -96,7 +96,10 @@ export async function applyExternalOrgEnd(
         admetosIssuer: change.issuer,
         admetosAgentId: { not: null },
         // Its organizations' bots, and its agents' bots wherever their organization links now.
-        OR: [{ space: { organizationId: { in: organizationIds } } }, { admetosOrgId: change.orgId }],
+        OR: [
+          { space: { organizationId: { in: organizationIds } } },
+          { admetosOrgId: change.orgId },
+        ],
       },
       select: { id: true, admetosPausedAt: true, admetosPauseReason: true },
     });
