@@ -205,3 +205,38 @@ describe("Admetos tokens", () => {
     expect(access.verify).not.toHaveBeenCalled();
   });
 });
+describe("failing credentials", () => {
+  const fail = vi.fn();
+  beforeEach(() => {
+    fail.mockReset().mockResolvedValue(null);
+    app = new Hono();
+    mountCodexMcp(app, service, "https://api.cadre.test", null, { fail });
+  });
+  it("count against their address and get 429 past the limit, and a good token is still served", async () => {
+    service.authenticate.mockResolvedValue(null);
+    expect((await post("tools/list")).status).toBe(401);
+    expect(fail).toHaveBeenCalledTimes(1);
+    fail.mockResolvedValue(17);
+    const limited = await post("tools/list");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("17");
+    expect((await limited.json()).error).toEqual({
+      code: -32029,
+      message: "Too many requests. Retry after 17 seconds.",
+      data: { error: "rate_limited", retryAfter: 17 },
+    });
+    service.authenticate.mockResolvedValue({ scope: "cadre:read", userId: "u1" });
+    fail.mockClear();
+    expect((await post("tools/list")).status).toBe(200);
+    expect(fail).not.toHaveBeenCalled();
+  });
+  it("do not include a client asking without a credential", async () => {
+    fail.mockResolvedValue(17);
+    const r = await app.request("/rpc/mcp", {
+      method: "POST",
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    expect(r.status).toBe(401);
+    expect(fail).not.toHaveBeenCalled();
+  });
+});

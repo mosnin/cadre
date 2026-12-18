@@ -110,6 +110,7 @@ import { admetosToolListing, targetArguments } from "./admetos-tool-policy.js";
 import { EXTERNAL_RPC_ENV, type ExternalRpcCaller, mountCodexMcp } from "./codex-mcp-http.js";
 import { mountCodexOAuth } from "./codex-oauth-http.js";
 import { mountCompanyWorkspaceRoutes } from "./company-workspaces.js";
+import { CREDENTIAL_FAILURE_RULE, createFailureLimiter } from "./credential-failures.js";
 import { type AppEnv, loadEnv } from "./env.js";
 import { externalMcpAccess } from "./external-access.js";
 import { createMessagingInboundHandler } from "./messaging-inbound.js";
@@ -585,11 +586,16 @@ export async function createApp(
     }
     return auth.handler(c.req.raw);
   });
+  // Failing credentials on the MCP and OAuth endpoints, counted per address in Postgres.
+  const credentialFailures = created.pool
+    ? createFailureLimiter(created.pool, CREDENTIAL_FAILURE_RULE, Date.now, env.clientAddress)
+    : null;
   const codexOAuth = mountCodexOAuth(app, {
     pool: created.pool,
     apiUrl: env.apiUrl,
     webOrigin: env.webOrigin,
     session: getSession,
+    failures: credentialFailures,
   });
   mountCodexMcp(
     app,
@@ -609,6 +615,7 @@ export async function createApp(
           callArguments: targetArguments,
         }
       : null,
+    credentialFailures,
   );
   app.use("/rpc/*", async (c, next) => {
     const origin = c.req.header("origin");

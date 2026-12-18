@@ -1492,6 +1492,20 @@ model AdmetosErasedAccount {
   @@map("admetos_erased_accounts")
 }
 
+/// Fixed-window counters for rate limits, keyed by rule and subject (a client
+/// address). One row per pair, reused from window to window; rows from older
+/// windows are pruned as new ones are counted.
+model RateLimit {
+  name    String
+  subject String
+  window  BigInt
+  count   Int
+
+  @@id([name, subject])
+  @@index([name, window])
+  @@map("rate_limits")
+}
+
 /// Disposable, forkable environments an agent runs on the deployment's hosted
 /// sandbox provider (environments and their snapshots), for search across forks.
 model SandboxEnvironment {

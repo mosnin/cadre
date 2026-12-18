@@ -405,7 +405,7 @@ container logs, default no-new-privileges, and the kernel NAT path instead of Do
    `Caddyfile.cloudflare.example` to an operator-controlled path outside the public checkout. Set
    `CADDYFILE_PATH` to that absolute path. The example drops application requests that do not come
    from Cloudflare's [published IP ranges](https://www.cloudflare.com/ips/); reconcile those ranges
-   whenever Cloudflare publishes a change. A Cloudflare Tunnel can replace the public web listeners.
+   whenever Cloudflare publishes a change, and set `CADRE_CLIENT_ADDRESS=header:cf-connecting-ip` so the API counts failed credentials per client rather than per Cloudflare edge. A Cloudflare Tunnel can replace the public web listeners.
 2. Clone the repository on the VM and create a root `.env` with production-only values. At minimum set
    `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, `SCREEN_PROXY_SECRET`,
    `OPENROUTER_API_KEY`, the API key for your selected sandbox provider,

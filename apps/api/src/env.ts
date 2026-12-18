@@ -5,6 +5,7 @@ import {
   resolveScreenProxySecret,
   resolveSupervisorToken,
 } from "@cadre/core";
+import { type ClientAddressSource, parseClientAddressSource } from "./credential-failures.js";
 
 export { resolveSandboxProvider } from "@cadre/adapters";
 
@@ -20,6 +21,8 @@ export interface AppEnv {
   webOrigin: string;
   apiUrl: string;
   apiHost: string;
+  /** Where a request's client address is read from (CADRE_CLIENT_ADDRESS); one proxy when unset. */
+  clientAddress?: ClientAddressSource;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
   encryptionKey: string;
@@ -99,6 +102,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     webOrigin: source.WEB_ORIGIN ?? "http://127.0.0.1:5173",
     apiUrl: source.API_URL ?? "http://127.0.0.1:3100",
     apiHost: source.API_HOST ?? "127.0.0.1",
+    clientAddress: parseClientAddressSource(source.CADRE_CLIENT_ADDRESS),
     signupsEnabled: source.SIGNUPS_ENABLED,
     signupAllowlist: source.SIGNUP_ALLOWLIST,
     encryptionKey: resolveEncryptionKey(source),

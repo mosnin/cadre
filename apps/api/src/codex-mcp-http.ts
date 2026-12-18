@@ -7,8 +7,9 @@ import {
 import { looksLikeJwt } from "@cadre/auth";
 import { allowsRoute, type createCodexOAuth } from "@cadre/auth/codex-oauth";
 import { type Actor, codexMcpTools } from "@cadre/contracts";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { z } from "zod";
+import { type FailureLimiter, RATE_LIMITED, RATE_LIMITED_RPC_CODE } from "./credential-failures.js";
 import { readBoundedBody } from "./http-body.js";
 
 const requestSchema = z.object({
@@ -118,6 +119,7 @@ export function mountCodexMcp(
   service: ReturnType<typeof createCodexOAuth> | null,
   apiUrl: string,
   external: ExternalMcpAccess | null = null,
+  failures: FailureLimiter | null = null,
 ) {
   const api = apiUrl.replace(/\/$/, "");
   const metadata = `${api}/.well-known/oauth-protected-resource/rpc/mcp`;
@@ -143,6 +145,28 @@ export function mountCodexMcp(
         },
       },
     );
+  /**
+   * A refused credential: 401, or 429 once its address has failed too often.
+   * Only a presented credential counts; a client asking without one is
+   * discovering how to sign in.
+   */
+  const refused = async (c: Context, message: string, status: number) => {
+    const presented = Boolean(c.req.header("authorization"));
+    const wait = status === 401 && presented ? await failures?.fail(c) : null;
+    if (!wait) return failure(null, -32001, message, status);
+    return Response.json(
+      {
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: RATE_LIMITED_RPC_CODE,
+          message: `Too many requests. Retry after ${wait} seconds.`,
+          data: { error: RATE_LIMITED, retryAfter: wait },
+        },
+      },
+      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(wait) } },
+    );
+  };
   const result = (id: unknown, value: unknown) =>
     Response.json(
       { jsonrpc: "2.0", id, result: value },
@@ -161,8 +185,7 @@ export function mountCodexMcp(
       try {
         principal = await external.verify(jwt);
       } catch (error) {
-        if (error instanceof ExternalTokenError)
-          return failure(null, -32001, error.message, error.status);
+        if (error instanceof ExternalTokenError) return refused(c, error.message, error.status);
         throw error;
       }
       if (principal.kind === "agent") {
@@ -179,7 +202,7 @@ export function mountCodexMcp(
       }
     } else {
       const grant = token ? await service?.authenticate(token, "/rpc/me") : null;
-      if (!grant || !token) return failure(null, -32001, "Sign in to Cadre.", 401);
+      if (!grant || !token) return refused(c, "Sign in to Cadre.", 401);
       caller = { kind: "cadre", token, scope: grant.scope };
     }
     const raw = await readBoundedBody(c.req.raw, 65536);
