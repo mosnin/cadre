@@ -149,6 +149,7 @@ export async function externalAgentBot(
     if (!(error && typeof error === "object" && "code" in error && error.code === "P2002"))
       throw error;
   }
+  if (provisioned) await pauseIfWorkspaceEnded(prisma, agent);
   const created = await findAgentBot(prisma, agent);
   if (!created) throw new Error("Agent bot was not provisioned");
   // The event may have landed between the check above and the bot's creation.
@@ -215,6 +216,57 @@ async function findAgentBot(
 const ACTIVE_RUN_STATUSES = ["queued", "leased", "running", "waiting_input", "waiting_takeover"];
 
 /** Cancel a bot's active runs durably; the fenced worker releases provider work. */
+/**
+ * Serializes linking a Cadre organization to a provider org, ending that org,
+ * and provisioning an agent's bot in it. Call inside a transaction.
+ */
+export async function lockOrgLink(
+  tx: Prisma.TransactionClient,
+  org: { issuer: string; orgId: string },
+) {
+  const lock = JSON.stringify(["org-link", org.issuer, org.orgId]);
+  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))) AS locked`;
+}
+
+/**
+ * A workspace end that ran while this agent's bot was being provisioned read
+ * its bots before the new one existed. Under the end's lock, pause the bot as
+ * the end would have when its organization was unlinked by one. Nothing when
+ * the organization is still linked to the agent's org.
+ */
+export async function pauseIfWorkspaceEnded(prisma: PrismaClient, agent: ExternalAgent) {
+  await prisma.$transaction(async (tx) => {
+    await lockOrgLink(tx, agent);
+    const bot = await tx.bot.findFirst({
+      where: { admetosIssuer: agent.issuer, admetosAgentId: agent.agentId },
+      select: {
+        id: true,
+        admetosPausedAt: true,
+        admetosPauseReason: true,
+        space: {
+          select: { organization: { select: { admetosIssuer: true, admetosOrgId: true } } },
+        },
+      },
+    });
+    if (!bot) return;
+    const org = bot.space.organization;
+    if (org.admetosIssuer === agent.issuer && org.admetosOrgId === agent.orgId) return;
+    const ended = await tx.admetosOrgEnd.findUnique({
+      where: { issuer_orgId: { issuer: agent.issuer, orgId: agent.orgId } },
+      select: { reason: true },
+    });
+    if (!ended) return;
+    await tx.bot.update({
+      where: { id: bot.id },
+      data: {
+        admetosPausedAt: bot.admetosPausedAt ?? new Date(),
+        admetosPauseReason: nextPauseReason(bot.admetosPauseReason, ended.reason),
+      },
+    });
+    await cancelBotRuns(tx, bot.id);
+  });
+}
+
 export async function cancelBotRuns(tx: Prisma.TransactionClient, botId: string) {
   const active = { botId, status: { in: ACTIVE_RUN_STATUSES } };
   await tx.task.updateMany({ where: { runs: { some: active } }, data: { status: "cancelled" } });

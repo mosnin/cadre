@@ -3,6 +3,8 @@ import {
   applyExternalAgentEvent,
   ExternalAgentRefusal,
   externalAgentBot,
+  externalAgentRuns,
+  pauseIfWorkspaceEnded,
   resolveExternalPerson,
   resumeExternalAgentBot,
 } from "./admetos-agents.js";
@@ -34,6 +36,7 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     endedRevoked: `org_endedrevoked${process.pid}`,
     relinkedFrom: `org_relinkedfrom${process.pid}`,
     relinkedTo: `org_relinkedto${process.pid}`,
+    raced: `org_raced${process.pid}`,
   };
   const users: string[] = [];
   const organizations: string[] = [];
@@ -299,6 +302,36 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
       },
     });
     const email = `${ada.id}@cadre.test`;
+    // A run Ada started is still going when she is erased.
+    const helper = {
+      issuer,
+      orgId: orgs.erased,
+      agentId: `agt_${process.pid}erasedrun`,
+      name: "Aide",
+    };
+    const helperBot = await externalAgentBot(prisma, helper);
+    const thread = await prisma.thread.findFirstOrThrow({ where: { botId: helperBot.botId } });
+    const task = await prisma.task.create({
+      data: {
+        spaceId: owner.id,
+        botId: helperBot.botId,
+        threadId: thread.id,
+        userId: ada.id,
+        prompt: "x",
+        status: "running",
+      },
+    });
+    await prisma.run.create({
+      data: {
+        spaceId: owner.id,
+        botId: helperBot.botId,
+        threadId: thread.id,
+        taskId: task.id,
+        userId: ada.id,
+        status: "running",
+        trigger: "manual",
+      },
+    });
     const verification = (identifier: string, value: string) =>
       prisma.verification.create({
         data: { id: identifier, identifier, value, expiresAt: new Date(Date.now() + 3600_000) },
@@ -331,6 +364,9 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
       }),
     ).toEqual([{ providerId: "admetos", idToken: null, refreshToken: null, password: null }]);
     expect(await prisma.invitation.count({ where: { email: { contains: ada.id } } })).toBe(0);
+    expect((await externalAgentRuns(prisma, helperBot)).map((r) => r.status)).toEqual([
+      "cancelled",
+    ]);
     expect(
       (
         await prisma.verification.findMany({
@@ -508,6 +544,30 @@ describePostgres("Admetos lifecycle events (PostgreSQL)", () => {
     expect(
       (await prisma.organization.findUniqueOrThrow({ where: { id: owner.id } })).admetosOrgId,
     ).toBe(orgs.relinkedTo);
+  });
+
+  it("a bot provisioned while its workspace ended is paused as the end would have", async () => {
+    const orgId = orgs.raced;
+    const owner = await person("raced-owner", orgId);
+    const agent = { issuer, orgId, agentId: `agt_${process.pid}raced`, name: "Scout" };
+    const bot = await externalAgentBot(prisma, agent);
+    // Still linked: nothing to do.
+    await pauseIfWorkspaceEnded(prisma, agent);
+    expect((await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } })).admetosPausedAt).toBe(
+      null,
+    );
+    // The end committed after reading the workspace's bots and before this one existed.
+    await prisma.admetosOrgEnd.create({
+      data: { issuer, orgId, reason: "organization_deleted", organizationIds: [owner.id] },
+    });
+    await prisma.organization.update({
+      where: { id: owner.id },
+      data: { admetosIssuer: null, admetosOrgId: null, admetosOrgRole: null },
+    });
+    await pauseIfWorkspaceEnded(prisma, agent);
+    const after = await prisma.bot.findUniqueOrThrow({ where: { id: bot.botId } });
+    expect(after.admetosPauseReason).toBe("organization_deleted");
+    expect(after.admetosPausedAt).toEqual(expect.any(Date));
   });
 
   it("a sign-in already under way when the person was erased opens nothing and keeps no copy", async () => {

@@ -543,6 +543,12 @@ describe("Admetos sessions", () => {
         erasedAccounts.has(where.providerId_accountId.accountId) ? { erasedAt: new Date() } : null,
     };
     tx.invitation = table([]);
+    // Ada has no runs; erasure still asks to cancel them.
+    const noRuns = {
+      updateMany: async () => ({ count: 0 }),
+      deleteMany: async () => ({ count: 0 }),
+    };
+    for (const model of ["task", "attempt", "steeringMessage", "run"]) tx[model] = noRuns;
     const accounts = db.account as unknown as Record<string, unknown>;
     const findFirst = db.account.findFirst;
     accounts.findFirst = async (args: { where?: Row }) => {

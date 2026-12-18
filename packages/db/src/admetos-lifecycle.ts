@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
-import { cancelBotRuns, nextPauseReason, recordInboundEvent } from "./admetos-agents.js";
+import {
+  cancelBotRuns,
+  lockOrgLink,
+  nextPauseReason,
+  recordInboundEvent,
+} from "./admetos-agents.js";
 import { EXTERNAL_IDENTITY_AUDIT_ACTOR } from "./admetos-members.js";
+import { cancelUserRuns } from "./cancel-runs.js";
 import type { Prisma, PrismaClient } from "./client.js";
 
 /**
@@ -160,11 +166,6 @@ export async function admitOrgSignIn(
   return issuedAt !== undefined && issuedAt * 1000 > ended.endedAt.getTime();
 }
 
-async function lockOrgLink(tx: Prisma.TransactionClient, org: { issuer: string; orgId: string }) {
-  const lock = JSON.stringify(["org-link", org.issuer, org.orgId]);
-  await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))) AS locked`;
-}
-
 /**
  * The person deleted their account with the provider. Cadre's copy of them is
  * erased: their name, email and picture are replaced, every other way they
@@ -271,6 +272,8 @@ async function erasePerson(
     },
   });
   const sessions = await tx.session.deleteMany({ where: { userId } });
+  // Work they started stops, as it does for an account an administrator suspends.
+  await cancelUserRuns(tx, { userId });
   // Every other way in goes. The provider's link stays, emptied of what it held,
   // so the next org's event finds them and a late token resolves to a suspended account.
   const accounts = await tx.account.deleteMany({
