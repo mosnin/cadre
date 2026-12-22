@@ -1,8 +1,9 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 
-const migration = spawnSync("pnpm", ["--filter", "@rakazo/db", "migrate"], { stdio: "inherit" });
-if (migration.status !== 0) process.exit(migration.status ?? 1);
+process.env.GIT_SHA = process.env.RENDER_GIT_COMMIT ?? process.env.GIT_SHA;
 
+// One Render service can host both long-lived processes for a small deployment.
+// The same worker entrypoint can also run as an independent Render worker.
 const children = [
   spawn("pnpm", ["--filter", "@rakazo/api", "start"], {
     stdio: "inherit",
